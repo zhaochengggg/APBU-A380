@@ -1,6 +1,18 @@
 # 胡闹航班 · A380 CabinLab
 
-《All Passengers Buckle Up》试玩版 27472029 的单人离线实验 Mod 和网页布局设计器。开发中，建议从 02 复现问题。当前版本没有联机同步和断点续飞，退出会结束本局。
+《All Passengers Buckle Up》试玩版 27472029 的 A380 Mod 和网页布局设计器。开发中，建议从 02 复现问题。退出会结束本局。
+
+## 02 联机测试包
+
+[开房与加入说明](APBU-A380/CabinLab/multiplayer/README.md) · [联机逻辑](APBU-A380/CabinLab/src/multiplayer.lua) · [实测范围](docs/native-review.md#联机移植)
+
+玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。仅本机双进程通过握手验证，Steam 好友房为实验功能。
+
+打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
+
+```powershell
+python APBU-A380/CabinLab/bridge/package_mp.py
+```
 
 | 可编辑布局 | 版本标记 | 主舱 + 上舱 | 货位 | 楼梯 |
 |---|---|---|---|---|

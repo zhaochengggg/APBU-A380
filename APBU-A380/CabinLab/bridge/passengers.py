@@ -58,7 +58,7 @@ def aircraft(plan):
     config += vectors("mounts", mounts, 2)
     return config+ladders(plan)+envelope(plan)+cargo_header(plan)
 
-def compile_gate(plan, multiplier, folder):
+def compile_gate(plan, multiplier, folder, *, crew=False):
     if type(multiplier) is not int or multiplier not in (1,2,3):
         raise ValueError("载客倍率只能是 1、2 或 3")
     order = boarding_order(plan)
@@ -74,17 +74,18 @@ def compile_gate(plan, multiplier, folder):
     if target != Path(folder).absolute():
         raise ValueError("请使用离线项目实际路径")
     signature = hashlib.sha256(config.encode("ascii") + b"".join(f.read_bytes() for f in sorted((root/"native").glob("*")) if f.suffix in (".cpp",".hpp"))).hexdigest()[:16]
-    dll = target / f"CabinLabPassengers-{signature}.dll"
+    dll = target / ("CabinLabCrew.dll" if crew else f"CabinLabPassengers-{signature}.dll")
     with TemporaryDirectory(prefix="gate-",dir=target) as tmp:
         (Path(tmp)/"cabin.hpp").write_text(config,encoding="ascii")
         compiler = shutil.which("cl.exe",path=env["PATH"])
         if not compiler:
             raise RuntimeError("找不到 x64 C++ 编译器")
-        subprocess.run([compiler,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
+        defines = ["/DCABINLAB_CREW"] if crew else []
+        subprocess.run([compiler,*defines,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
                         "/I.",root/"native/passengers.cpp","/link","/INCREMENTAL:NO","/OUT:gate.dll",
                         "/IMPLIB:gate.lib","onecore.lib"],env=env,cwd=tmp,check=True)
         os.replace(Path(tmp)/'gate.dll',dll)
-    path = dll.as_posix()
+    path = "./CabinLabCrew.dll" if crew else dll.as_posix()
     if any(c in path for c in ("'", "\n", "\r")):
         raise ValueError("不支持的组件路径")
     return f"""local function loadLayoutFunction(symbol)

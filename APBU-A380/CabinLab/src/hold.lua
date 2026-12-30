@@ -69,6 +69,7 @@ function Hold:track()
   end
  end
  self:select(best)
+ if self.shareView and best and self.active[best.rail]==best then self.shareView(best)end
 end
 function Hold:observe(a,code,work)
  if not valid(a)then return end
@@ -102,15 +103,23 @@ function Hold:observe(a,code,work)
  self.stowing[view.rail]=true
  out('CARGO_NATIVE',work,key,code,mask,table.concat(cells,','),a.CargoTie.bTurned)
 end
+function Hold:viewer(p,s,c,pc,game)
+ return setmetatable({p=p,s=s,c=c,pc=pc,game=game,slots=aimSlots(),inputs={}},self)
+end
 function Hold:new(p,s,c,pc,game)
- assert(sys:IsStandalone(p) and #FindAllOf('TJCrew')==1,'Single player only')
- local h=setmetatable({p=p,s=s,c=c,pc=pc,game=game,slots=aimSlots(),inputs={}},self)
+ local session=game.opts and game.opts.session
+ assert((session and session.ready and session.host and session.p==p and p:HasAuthority()) or
+  (sys:IsStandalone(p) and #FindAllOf('TJCrew')==1),'Cargo authority required')
+ local h=Hold:viewer(p,s,c,pc,game)
  -- Observer only. The game's native handler receives the player's exact
  -- item, cell and action. Its rejection, animation, HUD and sounds stand.
  RegisterHook('/Script/TrashJet.TJCrew:ServerWorkCargo',function(ctx,expected,cell,work)
-  if valid(h.p)and valid(h.c)and name(ctx:get())==name(h.c)then
-   h.incoming={expected:get(),cell:get(),work:get()}
-  end
+  if not valid(h.p) or not valid(h.c) or (session and session.closed) then return end
+  h.incoming=nil
+  if session and not ctx:get():IsLocallyControlled() then
+   if not session:selectCargo(ctx:get(),cell:get()) then cell:set(-1);return end
+  elseif name(ctx:get())~=name(h.c)then return end
+  h.incoming={expected:get(),cell:get(),work:get()}
  end,function(ctx)
   local task=h.incoming;h.incoming=nil
   if task then h:observe(table.unpack(task))end

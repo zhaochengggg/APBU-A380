@@ -96,10 +96,16 @@ local function mountFans(A,p)
   A.fans[i]={source=source,follower=follower}
  end
 end
-local function fit(p)
- assert(sys:IsStandalone(p),'Standalone only')
+local function fit(p,session)
+ if type(session)=='table' then
+  assert(session.p==p and session.ready and not sys:IsStandalone(p),'Unknown crew session')
+ else
+  assert(sys:IsStandalone(p),'Standalone only')
+  session=nil
+ end
  local A={ground={},doors={},insideGrip={},old={},blocked={},boxes={},glass=nil,gear=nil,p=p,low={},lights={}}
  planeState=A
+ A.crew=session
  local Z=plan.baseZ
  local hidden={SM_Plane_Interior=1,SM_Plane_Exterior=1,SM_Plane_Wings=1,SM_RoofCatwalk=1,
   SM_Plane_GearBays=1,SM_Plane_ExitSigns=1,SM_Plane_CeilingLights=1,SM_CargoRack=1,SM_CargoFloorTrack=1,
@@ -217,7 +223,9 @@ local function fit(p)
  for _,a in ipairs(FindAllOf('TJStation'))do
   local k,i=a.Kind,a.Index
   local q=loc(a)
-  if k>=1 and k<=6 then move(a,q.X+plan.pilot.dx,q.Y,q.Z+Z)
+  local pose=session and session.poses[k..':'..i]
+  if pose then move(a,table.unpack(pose))
+  elseif k>=1 and k<=6 then move(a,q.X+plan.pilot.dx,q.Y,q.Z+Z)
   elseif k==22 then
    if WC then
     relocate(a,WC.x,WC.y-11.5*WC.s,WC.q,WC.s==1 and 0 or 180)
@@ -242,7 +250,9 @@ local function fit(p)
  end
  for _,d in ipairs(plan.doors)do
   local a
-  if d.kind==0 then
+  if d.kind==0 and session and not session.host then
+   a=station(d.s<0 and 9 or 10,d.id)
+  elseif d.kind==0 then
    -- Extra ground-only doors need their own native input target, motion
    -- and sound. Never share the wing's index or the hold selector.
    a=spawn(p,'TJStation',d.x,d.mid,d.z+d.h*.5,function(st)
@@ -296,7 +306,7 @@ local function fit(p)
  out('CABINLAB',plan.signature,'mainZ',Z,'oldOff',#A.old,'box',#A.boxes,'stairs',#plan.stairs,'doors',#plan.doors,'wc',#plan.wcs,'glass',name(A.glass))
  return A
 end
-local function seatlayout(p)
+local function seatlayout(p,session)
  local seat={}
  for _,o in ipairs(FindAllOf('TJStation'))do
   if o.Kind==18 then seat[o.Index]=o end
@@ -304,6 +314,7 @@ local function seatlayout(p)
  for n,s in ipairs(plan.seats)do
   local i=n-1
   if not valid(seat[i]) then
+   assert(not session or session.host,'Missing replicated seat')
    seat[i]=spawn(p,'TJStation',s.x,s.y,s.z,function(o)o.Kind=18;o.Index=i end)
   end
   local a=seat[i]

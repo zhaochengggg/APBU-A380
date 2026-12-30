@@ -8,11 +8,13 @@ local function toast(s,zh,en)
  if not ok then out('NOTICE',en)end
 end
 function A380:create(p,s,c,pc,opts)
- assert(sys:IsStandalone(p) and #FindAllOf('TJCrew')==1,'This version supports standalone play only')
+ local session=opts and opts.session
+ assert((session and session.ready and session.host and session.p==p and p:HasAuthority()) or
+  (sys:IsStandalone(p) and #FindAllOf('TJCrew')==1),'Room authority required')
  local z=setmetatable({p=p,s=s,c=c,pc=pc,opts=opts or {},turn=0,phase=-1},self)
  registerRoutes()
- fit(p,true)
- z.seats=seatlayout(p)
+ fit(p,session)
+ z.seats=seatlayout(p,session)
  z.systems=deckSystems(p,s,c,pc)
  z.hold=Hold:new(p,s,c,pc,z)
  z:reset()

@@ -1,4 +1,4 @@
-// 27472029, offline CabinLab only. Loaded once in L_Menu, before ATJGameMode
+// 27472029, isolated CabinLab only. Loaded once before ATJGameMode
 // builds the offers. Only the current process is touched. No new actor factory,
 // alternate desk, ticket, fare, or change to the simulated day.
 #define WIN32_LEAN_AND_MEAN
@@ -23,9 +23,17 @@ bool configure() {
     wchar_t path[MAX_PATH]{};
     if (!GetModuleFileNameW(nullptr, path, MAX_PATH) ||
         !wcsstr(path,L"\\lab\\TrashJet\\Binaries\\Win64\\TrashJet-Win64-Shipping.exe") ||
-        !wcsstr(cmd,L"-nosteam") || !wcsstr(cmd,L"-NoEOS") ||
-        !wcsstr(cmd,L"-NoOnlineSubsystem") || !wcsstr(cmd,L"DefaultPlatformService=Null") ||
         !wcsstr(cmd,L"-UserDir=")) return false;
+    const bool offline = wcsstr(cmd,L"-nosteam") && wcsstr(cmd,L"-NoEOS") &&
+        wcsstr(cmd,L"-NoOnlineSubsystem") && wcsstr(cmd,L"DefaultPlatformService=Null");
+#ifdef CABINLAB_CREW
+    // The separate co-op package checks the room and protocol before
+    // calling the adapter. Never opt a standalone build into a Steam session.
+    const bool steam = wcsstr(cmd,L"-CabinLabCrew=Friends") && !wcsstr(cmd,L"-nosteam");
+    if (!steam && !(offline && wcsstr(cmd,L"-CabinLabCrew=LAN"))) return false;
+#else
+    if (!offline) return false;
+#endif
 
     // Launcher already checks the executable SHA-256. Also require matching
     // image size and exact local operands. Never search for a near match.

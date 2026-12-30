@@ -5,7 +5,13 @@ local function deckSystems(p,s,c,pc)
   c=who or c;pc=ctrl or pc
   if not valid(c)or not valid(pc)or not valid(p)or not valid(s)then return end
   local q=loc(c)
-  selectRail(A,c,q)
+  local climber=c
+  if A.crew and not valid(c.ClimbLadder)then
+   for _,other in ipairs(FindAllOf('TJCrew')or{})do
+    if valid(other.ClimbLadder)then climber=other;break end
+   end
+  end
+  selectRail(A,climber,climber==c and q or loc(climber))
   -- The artificial horizon's native update resets its offset each frame.
   for _,o in ipairs(A.dynamic)do
    if valid(o)then
@@ -25,7 +31,7 @@ local function deckSystems(p,s,c,pc)
    end
    for _,r in ipairs(A.doors)do
     if r.d.kind==0 then
-     if not parked then r.station.State=0 end
+     if not parked and (not A.crew or A.crew.host)then r.station.State=0 end
      r.station.Trigger:SetCollisionEnabled(parked and 1 or 0)
     end
    end

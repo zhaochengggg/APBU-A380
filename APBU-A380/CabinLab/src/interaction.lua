@@ -26,8 +26,8 @@ local function lookRay(c)
  local cam=c.Cam
  return cam:K2_GetComponentLocation(),cam:GetForwardVector()
 end
--- The original climb target uses one rail at a time. This lab is
--- standalone. Select the fitted rail near the player and hold it stable
+-- The original climb target uses one rail at a time. Select the fitted
+-- rail near the player and hold it stable
 -- until the game releases the ladder. Never drive or relocate the crew.
 local function selectRail(A,c,q)
  if not selectHatch then return end

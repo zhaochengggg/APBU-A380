@@ -47,7 +47,7 @@ def select(versions,rate):
  win.mainloop()
  return chosen[0] if chosen else None
 
-def build(s,dest,rate=None):
+def build(s,dest,rate=None,*,crew_dir=None):
  key=snap.sig(s)
  print('本次使用',snap.label(s),key,flush=True)
  with TemporaryDirectory(prefix='CabinLab-build-') as tmp:
@@ -68,13 +68,17 @@ def build(s,dest,rate=None):
   init=[read(n) for n in before]
   if rate is not None:
    from passengers import compile_gate
-   init.append(compile_gate(p,rate,root/'native')+'installGate()')
+   if crew_dir is not None:
+    init.append(compile_gate(p,rate,crew_dir,crew=True))
+   else:
+    init.append(compile_gate(p,rate,root/'native')+'installGate()')
    print(f'原版候机人数 {rate}×，座位 {len(p["seats"])}',flush=True)
   else:
    # This file can be inspected on platforms without MSVC or the game.
    # If someone loads it as a mod, do not build a partial aircraft.
    init.insert(0,"do print('[A38] GATE_LOAD_FAILED preview only. Start CabinLab using the offline launcher.');return end")
-  code='\n'.join(init+[f.with_suffix('.lua').read_text('utf8')]+[read(n) for n in after])
+  modules=after if crew_dir is None else after[:-1]+('multiplayer',)
+  code='\n'.join(init+[f.with_suffix('.lua').read_text('utf8')]+[read(n) for n in modules])
   with Path(dest).open('xb') as out:out.write(code.encode('utf8'))
   print('已生成机身、楼板、楼梯及交互点。',flush=True)
 def main():
