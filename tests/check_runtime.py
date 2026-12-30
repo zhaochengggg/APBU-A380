@@ -14,6 +14,7 @@ import snapshots  # noqa: E402
 import passengers  # noqa: E402
 import ladders  # noqa: E402
 import cargo as freight  # noqa: E402
+from check_birds import check_birds  # noqa: E402
 
 
 def check_fixed_grid(plan):
@@ -45,6 +46,35 @@ def check_fixed_grid(plan):
                 assert shape <= neighbors, (code,shape,neighbors)
         assert len(neighbors) == sum(j >= 0 for j in query)
         assert all(0 <= j < len(ids) for j in query if j != -1)
+
+
+def check_events(plan, header):
+    rows = header.split("constexpr EventLayout eventData={",1)[1].split("};",1)[0]
+    values = {key:float(value) for value,key in re.findall(r"(-?\d+\.\d+)f? /\* (\w+) \*/",rows)}
+    main, upper, hold = plan["hull"]
+    assert values["hold"]==hold[2] and values["bagZ"]==main[2]+143
+    assert values["grill"]==plan["grill"][2]+1
+    assert values["microwave"]==plan["galley"]["q"]+2
+    assert main[2]<values["lipZ"]<main[3]
+    def supported(deck,x,y):
+        return any(abs(x-a)<=length/2+.01 and abs(y-b)<=width/2+.01
+                   for tag,a,b,c,length,width,*_ in plan["boxes"] if tag=="deck"+str(deck))
+    # Sweep full lateral ranges against the physical floor, including
+    # apertures, rather than checking the generated header in isolation.
+    for deck,zone in ((0,"main"),(2,"cargo")):
+        lo = -values[zone+"Offset"]
+        hi = lo+32767*values[zone+"Scale"]
+        assert hi>lo
+        for i in range(101):
+            for y in range(-60,61,15):
+                assert supported(deck,lo+(hi-lo)*i/100,y), (zone,i,y)
+    for dx in range(0,141,10):
+        assert all(supported(0,values["floodStart"]+dx,y) for y in (-70,0,70))
+    left,right,nose,tail,radio = plan["strikes"]
+    assert left[1]<-plan["width"] and right[1]>plan["width"]
+    assert nose[0] > plan["pilot"]["x"] and tail[0]<0 and tail[2]>plan["roofZ"]
+    assert radio==plan["radio"]
+    assert "/* lightning */" in rows
 
 
 def check_projection(data, version, signature, expected):
@@ -187,7 +217,9 @@ def check_projection(data, version, signature, expected):
         assert any(abs(stand[0]-x) < l/2 and abs(stand[1]-y) < w/2 and abs(stand[2]-z) < 12
                    for _, x, y, z, l, w, *_ in parts("wing"))
     assert len(set(map(tuple, service['faults']))) == 10
+    check_birds(p)
     header = passengers.aircraft(p)
+    check_events(p,header)
     assert "double faults" in header
     # Model, original pan, and native overflow must share one origin.
     x, y, z = wc["pan"]
@@ -280,6 +312,7 @@ def run():
             assert encoded == {tag: sorted(ids[b] for b in range(len(ids)) if mask & (1<<b))
                                for mask,tag in tags.items()}
             assert not re.search(r"spawn\([^,]+,\s*['\"]TJHazard", code)
+            assert all(tag not in code for tag in ("EventQA", "SpillQA", "EVENT_DONE"))
             assert "makePrompt" not in code and "K2_DrawText" not in code
             # Reject fake tickets and success states even if a scripted flight ends.
             assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)

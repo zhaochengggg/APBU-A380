@@ -81,7 +81,21 @@ local function syncDoors(t)
    if not r.mounted then
     -- Spawned hatches can build their mesh on the first game tick.
     hide(panel)
-    if d.kind==7 then hide(a.Body)end
+    -- A MainDoor station also owns the repair panel. The game switches
+    -- it on after a successful repair. Fit that mesh to this door opening
+    -- once, leaving visibility, materials and GateBlock to the station.
+    if d.kind==7 and valid(a.Body) and name(a.Body.StaticMesh)=='SM_DoorPatch' then
+     local patch=a.Body
+     local center,extent=V(0,0,0),V(0,0,0)
+     sys:GetComponentBounds(patch,center,extent,{})
+     if extent.X>0 and extent.Z>0 then
+      local scale=patch.RelativeScale3D
+      patch:SetRelativeScale3D(V(scale.X*d.l/(2*extent.X),scale.Y*math.min(1,11/math.max(1,extent.Y)),scale.Z*d.h/(2*extent.Z)))
+      sys:GetComponentBounds(patch,center,extent,{})
+      local at=patch:K2_GetComponentLocation()
+      put(patch,at.X+d.x-center.X,at.Y+d.mid-center.Y,at.Z+d.z+d.h/2-center.Z)
+     end
+    end
     if d.travel then a.Trigger:SetBoxExtent(V(d.l*.5,25,d.h*.5),true)end
     r.mounted=true
    end
@@ -95,7 +109,11 @@ local function syncDoors(t)
     blocked=-dx<d.l*.62
    elseif d.kind==7 then
     angle=-d.s*panel.RelativeRotation.Yaw
-    blocked=math.abs(angle)<59
+    local intact=a.State<2
+    blocked=intact and math.abs(angle)<59
+    if r.leaf and r.intact~=intact then
+     r.leaf:SetVisibility(intact,false);r.intact=intact
+    end
    else
     -- Original selector controls the pitch from -50 to +29 degrees.
     -- Turn the axis to the side of this hold. Its own surface is the

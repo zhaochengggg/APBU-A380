@@ -2,6 +2,8 @@
 import os, hashlib
 from ladders import ladders
 from space import envelope
+from events import event_header
+from birds import bird_header
 from cargo import cargo_header, cargo_script
 from pathlib import Path
 import subprocess
@@ -67,7 +69,7 @@ def aircraft(plan):
     # over the pylon, reachable from the top side of the wing.
     mounts = [[x - 40, y, z - 25] for x,y,z in service["engine"]]
     config += vectors("mounts", mounts, 2)
-    return config+door_stations(plan)+ladders(plan)+envelope(plan)+cargo_header(plan)
+    return config+door_stations(plan)+ladders(plan)+envelope(plan)+event_header(plan)+bird_header(plan)+cargo_header(plan)
 
 def compile_gate(plan, multiplier, folder, *, crew=False):
     if type(multiplier) is not int or multiplier not in (1,2,3):

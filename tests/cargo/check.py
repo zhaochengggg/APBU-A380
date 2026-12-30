@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
-    "spills": (), "edge": ("piano",), "late": (), "capacity": (),
+    "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
     "piano": ("piano",),
@@ -54,7 +54,7 @@ def load_kit(path, case):
         hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
         require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
-    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua"}.get(case, "concurrent.lua")
+    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "events":"../events.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
     return preamble + lua + b'\n' + probe.encode() + b'\n', lib
 
@@ -106,7 +106,7 @@ class Copy:
                  '-port='+str(hostport if self.side == 'host' else freeport())]
         self.previous = {p:p.read_bytes() for p in self.files}
         self.lib.write_bytes(lib)
-        self.script.write_bytes(body + trigger.encode())
+        self.script.write_bytes(body.replace(b"@@SIDE@@", self.side.encode()) + trigger.encode())
         self.log.write_bytes(b'')
         self.mods.write_text('DeckProbe : 1\n', 'ascii')
         self.child = sp.Popen([str(self.exe), *flags], cwd=self.bin,
@@ -240,6 +240,50 @@ def verify_late(logs):
 
 
 
+def verify_events(logs):
+    def xyz(point):
+        return tuple(map(float, point.split(',')))
+
+    results = {}
+    for side,text in logs.items():
+        lines = [row.split('[A38] EVENT_',1)[1].split()
+                 for row in text.splitlines() if '[A38] EVENT_' in row]
+        def records(tag):
+            return [row[2:] for row in lines if row[:2]==[tag,side]]
+        if side=='host':
+            draws = [row[1:] for row in lines if row[0]=='LAST']
+            require(draws==[['16','16'],['1','1'],['7','7']],f'event did not trigger {draws}')
+        crew = records('CREW')
+        require(len(crew)==1 and crew[0][1]=='false' and 250<xyz(crew[0][0])[2]<474, f'{side} lost crew')
+        hazards = records('HAZ')
+        visible = {row[3]:xyz(row[2]) for row in records('VIEW')}
+        water,fire = [],[]
+        for kind,at,sphere,actor,*_ in hazards:
+            point = xyz(at)
+            require(math.dist(point,xyz(sphere))<.1 and math.dist(point,visible[actor])<2,
+                    f'{side} misplaced volume or mesh {at}')
+            (water if kind=='3' else fire).append(point)
+        require(len(water)==3 and all(z==251 for x,y,z in water), f'{side} flood {water}')
+        require(fire and fire[0][2] in (86,252) and all(p[2]==fire[0][2] for p in fire),
+                f'{side} fire or spread changed decks {fire}')
+        bags = records('BAG')
+        settled = {row[3]:xyz(row[1]) for row in records('LATER')}
+        require(len(bags) in (2,3) and len(settled)==len(bags), f'{side} missing bag')
+        for kind,at,mesh,actor,*_ in bags:
+            require(250<=xyz(at)[2]<462 and 248<=settled[actor][2]<462,
+                    f'{side} falling bag {at} -> {settled[actor]}')
+        fog = records('FOG')
+        require(len(fog)==11 and all(xyz(pt)[2]==406 and shown=='true' for _,pt,shown,scale in fog),
+                f'{side} missing aircraft smoke {fog}')
+        results[side] = (water, fire, sorted((r[0],r[4]) for r in bags))
+    host,guest=results['host'], results['guest']
+    require(host[2]==guest[2], 'replicated bag kinds/seeds disagree')
+    for expected, actual in zip(host[:2],guest[:2]):
+        require(len(expected)==len(actual) and all(min(math.dist(a,b) for b in actual)<.1 for a in expected),
+                f'replication mismatch {expected} {actual}')
+    print(f'PASS events: 3 puddles, {len(host[1])} fire(s), {len(host[2])} bags, 11 smoke volumes')
+
+
 def verify_spills(logs):
     require('[A38] SPILL_DONE host 0 4' in logs['host'], 'expected four mop credits and no spill left')
     require('[A38] SPILL_DONE guest 0' in logs['guest'], 'guest still has a spill')
@@ -280,6 +324,8 @@ def main():
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
         if case=='spills':
             done='[A38] SPILL_DONE '
+        if case=='events':
+            done='[A38] EVENT_DONE '
         start=time.monotonic()
         while time.monotonic()-start<(100 if case=='capacity' else 62):
             host.refresh()
@@ -305,7 +351,9 @@ def main():
         require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='spills':
+    if case=='events':
+        verify_events(logs)
+    elif case=='spills':
         verify_spills(logs)
     elif case=='late':
         verify_late(logs)

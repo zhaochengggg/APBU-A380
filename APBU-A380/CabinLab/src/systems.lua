@@ -4,6 +4,26 @@ local function deckSystems(p,s,c,pc)
  local function tick(t,who,ctrl)
   c=who or c;pc=ctrl or pc
   if not valid(c)or not valid(pc)or not valid(p)or not valid(s)then return end
+  -- A joining client can already have its eleven smoke components before
+  -- the layout loads. Fit the existing set exactly once after creation.
+  -- TJPlane still decides when they are visible and how dense the fog is.
+  if not A.smokeFitted and #p.SmokeVols==11 then
+   local hold=plan.hull[3]
+   local z=(hold[3]+plan.roofZ)/2
+   local radius=math.max(plan.width/2,z-hold[3])
+   local aft,front=hold[1]+radius,plan.hull[1][2]-radius
+   local scale=.38*radius/190
+   local count=0
+   for i=1,11 do
+    local volume=p.SmokeVols[i]
+    if valid(volume)then
+     put(volume,aft+(i-1)*(front-aft)/10,0,z)
+     volume:SetRelativeScale3D(V(scale,scale,scale))
+     count=count+1
+    end
+   end
+   A.smokeFitted=count==11
+  end
   local q=loc(c)
   local climber=c
   if A.crew and not valid(c.ClimbLadder)then

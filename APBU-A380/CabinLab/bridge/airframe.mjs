@@ -176,5 +176,31 @@ for(const {part,key,c,a} of chunks.values()){
  }
 }
 fs.writeSync(out,'end\n');fs.closeSync(out)
+// Only the native fit needs the windshield triangles. Keep them out of crew.lua.
+const windshield=new Map()
+for(const {part,key,a} of chunks.values()){
+ if(part!=='Glass'||!['2a495d','183348'].includes(key))continue
+ for(let i=0;i<a.length;i+=12)for(const j of [i,i+3,i+6]){
+  const pt=a.slice(j,j+3)
+  windshield.set(pt.join(','),pt)
+ }
+}
+plan.birdHull={belly:h.belly,nose:h.nose,glass:[...windshield.values()]}
+// Fit the original five strike targets to actual exterior vertices. Work
+// only on the compiler report, not game geometry or the editable snapshot.
+const strikes=[null,null,null,null,plan.radio]
+for(const {part,a} of chunks.values()){
+ if(!['SkinL','SkinR','AMV'].includes(part))continue
+ for(let j=0;j<a.length;j+=3){
+  if(j%12===9)continue // normal
+  const [x,y,z]=a.slice(j,j+3)
+  if(part==='AMV'){
+   const side=y<0?0:1
+   if(!strikes[side]||Math.abs(y)>Math.abs(strikes[side][1]))strikes[side]=[x,y,z]
+   if(x<-h.len*.3&&(!strikes[3]||z>strikes[3][2]))strikes[3]=[x,y,z]
+  }else if(!strikes[2]||x>strikes[2][0])strikes[2]=[x,y,z]
+ }
+}
+plan.strikes=strikes
 fs.writeFileSync(f+'.audit',JSON.stringify({plan,report}))
 console.log('CabinLab '+input.sig+'  '+counts.join('+')+' seats, '+st.length+' stairs, '+plan.mounts.reduce((n,t)=>n+t.points.length,0)+' cells, '+report.triangles+' faces, '+plan.boxes.length+' collision boxes.')

@@ -8,7 +8,7 @@
 
 玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。本机双进程已验证握手和货舱交互，Steam 好友房为实验功能。
 
-打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R8.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
+打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R9.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
 
 ```powershell
 python APBU-A380/CabinLab/bridge/package_mp.py
@@ -20,6 +20,8 @@ python APBU-A380/CabinLab/bridge/package_mp.py
 | [01](layouts/01.json) | 8a4cf80552e8 | 8 + 18 | 44 地绑 + 16 矮架 | 前直梯、纵向货梯 |
 
 两份布局保留了早期名称“折返梯 · 8 + 12 座”。实际人数由座位部件计算。这两份快照保存的是飞机布局，不含任何游戏进度。
+
+R9 适配机舱进水、掉行李、客货舱起火、厨房火灾、物品泼洒、烟雾、雷击和鸟击等事件位置，修正客舱门吹脱后的门洞与原版修补板。所有人都要使用这次生成的同一份包。
 
 R8 让马桶溢水和水渍跟随马桶位置，呕吐物落到乘客所在的客舱地板。保留游戏原有的事件触发条件和拖把清理规则。
 

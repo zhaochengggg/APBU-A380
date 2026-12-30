@@ -11,11 +11,20 @@
 #include "space.hpp"
 #include "doors.hpp"
 #include "cargo.hpp"
+#include "events.hpp"
+#include "birds.hpp"
 #include "cabin.hpp"
 #include "fixed_cargo.hpp"
 
 // Read-only operands for the passenger surface lookup in surfaces.asm.
 extern "C" {
+    extern const double MainDeckZ = geometry.mainFloor;
+    extern const double WingRootZ = (faults[2]+faults[17])*.5;
+    extern const double UnitZ = 1.0;
+    extern const double CargoSurfaceZ = eventData.hold + 1.0;
+    extern const double MainFireZ = geometry.mainFloor + 2.0;
+    extern const double UpperFireZ = geometry.upperFloor + 2.0;
+    extern const double CargoFireZ = eventData.hold + 2.0;
     extern const double UpperDeckZ = geometry.upperFloor;
     extern const double MainSurfaceZ = geometry.mainFloor + 1.0;
     extern const double UpperSurfaceZ = geometry.upperFloor + 1.0;
@@ -51,7 +60,7 @@ bool configure() {
         base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
     if (pe->OptionalHeader.SizeOfImage != 0xA6C5000 || !ladder::matches(base) ||
         !cabinDoors::matches(base) || !space27472029::matches(base) || !cargo27472029::matches(base) ||
-        !fixedCargo::matches(base)) return false;
+        !events::matches(base) || !birds::matches(base) || !fixedCargo::matches(base)) return false;
 
     // Two plane-local tables in the writable gameplay data section.
     // The same ten indices are used by icing, leaks and repairs.
@@ -95,11 +104,17 @@ bool configure() {
     static_assert(sizeof(rowX) / sizeof(float) == (capacity+1)/2);
     memcpy(seats+capacity,rowX,sizeof rowX);
     constexpr auto doorOffset=sizeof seatOrder+sizeof rowX;
-    static_assert(doorOffset+sizeof doorStations<=512 && 512+sizeof geometry<=4096);
+    static_assert(doorOffset+sizeof doorStations<=512 && 512+sizeof geometry<=1536);
     auto stations=reinterpret_cast<byte*>(seats)+doorOffset;
     memcpy(stations,doorStations,sizeof doorStations);
     const auto cabinSpace=reinterpret_cast<CabinBounds*>(seats+128);
     memcpy(cabinSpace,&geometry,sizeof geometry);
+    static_assert(1536+sizeof eventData<=3072);
+    const auto eventsTable=reinterpret_cast<EventLayout*>(seats+384);
+    memcpy(eventsTable,&eventData,sizeof eventData);
+    static_assert(3072+sizeof birdLayout<=4096);
+    const auto birdTable=reinterpret_cast<BirdLayout*>(seats+768);
+    memcpy(birdTable,&birdLayout,sizeof birdLayout);
     DWORD prev;
     if (!VirtualProtect(seats,4096,PAGE_READONLY,&prev) ||
         !fixedCargo::prepare(base,reinterpret_cast<byte*>(seats)+8192)) {
@@ -124,6 +139,8 @@ bool configure() {
         0x4917000,0x4918000,0x491e000,0x4920000,0x4929000,0x4941000,
         0x4925000,0x4926000,0x492c000,0x493d000,0x493e000,0x4940000,
         0x49e7000,0x4ae7000,0x4b55000,0x495b000,0x4a89000,
+        0x4959000,0x4a5f000,0x4a61000,0x4a6d000,0x4a6e000,0x4b2a000,0x4a9c000,
+        0x4bc4000,0x4bc5000,0x4a98000,0x4a8d000,0x4a94000,0x4a96000,0x4aa8000,0x4a9f000,0x4aa2000,
         0x4a95000,0x4a52000,0x4a6b000,0x4a9e000,0x4a8e000,0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
     constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
     DWORD original[pageCount]{};
@@ -137,6 +154,8 @@ bool configure() {
         static_assert(sizeof(Rail)<=1024 && sizeof(CargoSpace)<=3072);
         cargo27472029::fit(base,reinterpret_cast<CargoSpace*>(seats+1280),initialCargo);
         fixedCargo::install(base,reinterpret_cast<byte*>(seats)+8192);
+        events::fit(base,eventsTable);
+        birds::fit(base,birdTable);
         space27472029::fit(base,cabinSpace);
         cabinDoors::fit(base,stations);
         ladder::fit(base,reinterpret_cast<Rail*>(seats+1024),exterior);

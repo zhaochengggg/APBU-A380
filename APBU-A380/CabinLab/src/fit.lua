@@ -38,7 +38,7 @@ local function placeDoor(d,st)
  local left=d.s
  if d.kind==7 then
   move(st,table.unpack(d.pivot))
-  hide(st.Part);hide(st.Body)
+  hide(st.Part)
   put(st.Trigger,d.x,d.mid-left*10,d.z+d.h/2)
   st.Trigger:SetBoxExtent(V(d.l/2+4,27,d.h/2),true)
   if valid(st.GateBlock)then put(st.GateBlock,d.x,d.mid,d.z+d.h/2);st.GateBlock:SetBoxExtent(V(d.l/2,3,d.h/2),true)end
