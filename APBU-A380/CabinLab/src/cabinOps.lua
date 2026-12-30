@@ -9,24 +9,10 @@ function A380:message(text)
  toast(self.s,text,text)
  out('NOTICE',text)
 end
--- Warn the player upstairs if the flight deck needs attention. Read only.
+-- Include cockpit status only in a player-requested report.
 local function flightIssue(f)
  if not f.bPower then return '供电中断' end
  if not f.bEng0 or not f.bEng1 then return '发动机故障' end
-end
-function A380:monitorCockpit()
- local f=self.p.F
- if not f.bAirborne or f.bCrashed then return end
- local issue=flightIssue(f)
- local away=not valid(self.c.Seat)
- local dropped=self.autopilotSeen and not f.bAP
- local changed=issue and self.powerWarning~=issue
- if away and (dropped or changed) then
-  local label=dropped and '自动驾驶已断开' or issue
-  self:message(label..'，请返回驾驶舱')
-  out('FLIGHT_ALERT',label,issue or '-')
- end
- self.autopilotSeen=f.bAP;self.powerWarning=issue or false
 end
 -- Count all active cargo lots, even kinds for which we have no slot rule.
 -- This is a gate-time physical count, independent of fare or delivery logic.

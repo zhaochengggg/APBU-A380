@@ -38,7 +38,7 @@ const units=list('door').map((o,i)=>{
  // sits on the sill when the game lowers it.
  const pivot=kind===8?[o.x,o.y-o.side*(h.skin-.16),z(o.deck)]:M.hinge(h,o)
  if(kind!==8)pivot[2]+=baseZ
- return {id:i+1,kind,rear:o===aft,x:o.x,y:o.y,z:z(o.deck),s:o.side,l:o.l,h:o.h,pivot,deck:o.deck,
+ return {id:i+1,kind,...([0,9,10].includes(kind)?{travel:Math.max(96,o.l+10)}:{}),rear:o===aft,x:o.x,y:o.y,z:z(o.deck),s:o.side,l:o.l,h:o.h,pivot,deck:o.deck,
   mid:M.half(h,o.x,M.floorZ(h,o.deck)+o.h*.5)*o.side}
 })
 const seats=list('seat').map(o=>({x:o.x,y:o.y,z:z(o.deck),d:o.deck,a:o.a,l:o.l,w:o.w,h:o.h}))
@@ -70,6 +70,20 @@ for(const s of [1,-1])for(const [lo,hi,b,t] of G.windows(h,list('door').filter(o
  let x=(lo+hi)/2
  plan.windows.push([x,s*(M.half(h,x,(b+t)/2)-3),baseZ+(b+t)/2,s])
 }
+// The demo has ten breakable windows in five paired rows. Choose actual
+// apertures on the straight cabin sides, clear of every sliding panel.
+const panes=plan.windows.filter(([x,y,z,s])=>s>0&&
+ plan.windows.some(([u,v,w,t])=>t<0&&Math.abs(u-x)<.01&&Math.abs(y+v)<.01)&&
+ !units.some(d=>d.travel&&x>d.x-d.travel-d.l/2-27&&x<d.x+d.l/2+27))
+const damageRows=[]
+for(const nominal of [620,410,200,-10,-220]){
+ const best=panes.filter(w=>!damageRows.includes(w)&&Math.abs(w[1]-h.width/2)<12)
+   .sort((a,b)=>Math.abs(a[0]-nominal)-Math.abs(b[0]-nominal))[0]
+ requireFit(best,'主舱需要五对远离滑动门的舷窗')
+ damageRows.push(best)
+}
+plan.damageRows=damageRows.sort((a,b)=>b[0]-a[0]).map(([x,y,z])=>[x,y,z])
+plan.windowWidth=2*Math.max(11,Math.min(20,.203*Math.max(65,Math.min(108,h.len*.0215))))
 const holds=[...list('tie'),...list('shelf')]
 for(const o of holds){
  requireFit(o.deck===2,'货物锚点应放在底舱')
@@ -100,6 +114,11 @@ function meshObject(o,name,offset=[0,0,baseZ]){
     a.push(round(vec.x+offset[0],2),round(vec.z+offset[1],2),round(vec.y+offset[2],2))
    }
    let [x,y,z,u,v,w,l,q,t]=a
+   // A live native pane occupies each of these ten openings. A second
+   // permanent skin would still show glass when that window is broken.
+   if(part==='Glass'&&plan.damageRows.some(([cx,cy,cz])=>
+      Math.abs((x+u+l)/3-cx)<plan.windowWidth/2+.1 &&
+      Math.abs((z+w+t)/3-cz)<25 && Math.abs(Math.abs((y+v+q)/3)-cy)<16))continue
    let nx=(v-y)*(t-z)-(w-z)*(q-y),ny=(w-z)*(l-x)-(u-x)*(t-z),nz=(u-x)*(q-y)-(v-y)*(l-x)
    let size=Math.hypot(nx,ny,nz)
    if(size<1e-4)continue

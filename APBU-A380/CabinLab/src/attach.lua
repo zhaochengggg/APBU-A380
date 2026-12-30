@@ -63,6 +63,13 @@ local function model(p)
 end
 local function syncDoors(t)
  local A=planeState
+ for _,r in ipairs(A.insideGrip)do
+  local v,a=r.source.RelativeLocation,r.source.RelativeRotation
+  if v.X~=r.x or v.Y~=r.y or v.Z~=r.z or a.Pitch~=r.pitch or a.Yaw~=r.yaw or a.Roll~=r.roll then
+   r.o:K2_SetRelativeLocationAndRotation(V(v.X,3-v.Y,v.Z),R(a.Pitch,-a.Yaw,-a.Roll),false,{},true)
+   r.x,r.y,r.z,r.pitch,r.yaw,r.roll=v.X,v.Y,v.Z,a.Pitch,a.Yaw,a.Roll
+  end
+ end
  for _,fan in ipairs(A.fans)do
   local src=fan.source
   fan.follower:K2_SetWorldRotation(src:K2_GetComponentRotation(),false,{},true)

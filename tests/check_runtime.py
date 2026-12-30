@@ -72,6 +72,25 @@ def check_projection(data, version, signature, expected):
         if door["deck"] == 2:
             assert parts("apron" + str(door["id"]))
 
+    # A broken window has a real aperture on both sides, even with a
+    # sliding panel parked behind the adjacent door. No duplicate rows.
+    rows = p["damageRows"]
+    assert len(rows) == len({x for x, _, _ in rows}) == 5
+    assert all(a[0] > b[0] for a, b in zip(rows, rows[1:]))
+    for x, y, z in rows:
+        assert p["baseZ"] < z < p["hull"][0][3]
+        for side in (-1, 1):
+            assert any(sign == side and math.dist((x, side*y, z), (a, b, c)) < .02
+                       for a,b,c,sign in p["windows"])
+        for d in p["doors"]:
+            if d["deck"] == 0:
+                gap = (d["l"] + p["windowWidth"]) / 2
+                assert x < d["x"]-gap-d.get("travel",0) or x > d["x"]+gap
+    bx, by, bz, roll = cargo["bail"]
+    assert 8 <= abs(bx-cargo["x"]) - cargo["l"]/2 <= 35
+    assert cargo["z"] + 40 < bz < cargo["z"] + cargo["h"] - 10
+    assert by*cargo["s"] > 0 and abs(roll) < 60
+
     decks = p["mounts"]
     ground = [point for m in decks if m["rail"] for point in m["points"]]
     shelves = [point for m in decks if not m["rail"] for point in m["points"]]
@@ -126,7 +145,15 @@ def check_projection(data, version, signature, expected):
         assert any(abs(stand[0]-x) < l/2 and abs(stand[1]-y) < w/2 and abs(stand[2]-z) < 12
                    for _, x, y, z, l, w, *_ in parts("wing"))
     assert len(set(map(tuple, service['faults']))) == 10
-    assert 'double faults' in passengers.aircraft(p)
+    header = passengers.aircraft(p)
+    assert "double faults" in header
+    assert "/* windowRows */" in header and "/* headLimit */" in header
+    assert all(ladders.fmt(x-20, "f") in header for x,y,z in rows)
+    # The cabin ladder permits the interior approach. The exterior ladder
+    # must keep the outside-only condition even near a wing exit.
+    for tag, flag in (("exterior",1),("cabin",0)):
+        section = header.split("constexpr Rail " + tag + "={",1)[1].split("};",1)[0]
+        assert section.strip().endswith(",\n    " + str(flag))
     for index, (x, y, z) in enumerate(service['faults']):
         assert (index < 5) == (y < 0)
         if index % 5:
@@ -192,7 +219,11 @@ def run():
             assert not re.search(r"spawn\(\w+,\s*['\"]TJPassenger", code)
             assert all(i not in code for i in ("startClimb(", "climbStep(", "serviceHazards(", "SetMovementMode(5"))
             assert all(i not in code for i in ("transferCabinBags", "reclaimDropped", "ServerUse(", "SetActorTickEnabled("))
-            assert "TJCrew:ServerWorkCargo" in code
+            assert "TJCrew:ServerWorkCargo" in code and "TJCrew:ServerRelease" in code
+            assert all(i not in code for i in ("ServerInteract(", "ServerRelease(", "monitorCockpit(",
+                                               "ServerClimbOff(", "ServerStowHeld("))
+            assert not re.search(r"[\x27\x22]F[45679][\x27\x22]", code)
+            assert "F8" in code and "F10" in code
             assert all(i not in code for i in ("SetWorldOriginLocation", "GetWorldOriginLocation", "framePending",
                 "ServerWorkCargo(", "ServerGrab(", "CargoTie.bTurned=", "GrabComponentAtLocation",
                 "SetActorTickEnabled", "strap_fasten", "strap_release", "hold:place(", "hold:press("))

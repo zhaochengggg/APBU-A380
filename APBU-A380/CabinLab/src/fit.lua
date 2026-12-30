@@ -50,13 +50,24 @@ local function placeDoor(d,st)
   local anchor=m.mid-m.s*13
   relocate(st,xx-390,anchor+197.99,m.z-11,0)
   hide(st.Part)
-  local lever=station(8,1)
-  if lever then
-   -- Native bail faces -Y. Rotate the entire assembly for a starboard port.
-   local at=d.x-d.l*.5-18
-   relocate(lever,at,d.mid+d.s*8,d.z+d.h*.51,d.s>0 and 180 or 0)
-   lever.Trigger:SetBoxExtent(V(21,18,19),true)
-   lever.Trigger:SetCollisionEnabled(1)
+  local lever=assert(station(8,1),'Missing original cargo handle')
+  local x,y,z,roll=table.unpack(d.bail)
+  move(lever,x,y,z)
+  lever:K2_SetActorRotation(R(0,d.s>0 and 180 or 0,roll),true)
+  lever.Trigger:SetBoxExtent(V(19,16,15),true)
+  lever.Trigger:SetCollisionEnabled(1)
+  -- Its original handle is only visible on the apron side. Mount a
+  -- matching grip inside the hold, on the very same interactive actor.
+  -- Both sides share the original selector, trigger, angle and sound.
+  for _,source in ipairs({lever.Body,lever.Part2})do
+   assert(valid(source) and valid(source.StaticMesh),'Missing handle mesh')
+   local o=component(lever,'StaticMeshComponent',0,0,0)
+   o:SetCollisionEnabled(0)
+   o:SetStaticMesh(source.StaticMesh)
+   for k=0,source:GetNumMaterials()-1 do o:SetMaterial(k,source:GetMaterial(k))end
+   local sc=source.RelativeScale3D
+   o:SetRelativeScale3D(V(sc.X,-sc.Y,sc.Z))
+   planeState.insideGrip[#planeState.insideGrip+1]={source=source,o=o}
   end
   planeState.bail=lever
  elseif st then
@@ -87,7 +98,7 @@ local function mountFans(A,p)
 end
 local function fit(p)
  assert(sys:IsStandalone(p),'Standalone only')
- local A={ground={},doors={},old={},blocked={},boxes={},glass=nil,gear=nil,p=p,low={},lights={}}
+ local A={ground={},doors={},insideGrip={},old={},blocked={},boxes={},glass=nil,gear=nil,p=p,low={},lights={}}
  planeState=A
  local Z=plan.baseZ
  local hidden={SM_Plane_Interior=1,SM_Plane_Exterior=1,SM_Plane_Wings=1,SM_RoofCatwalk=1,
@@ -130,18 +141,6 @@ local function fit(p)
     if WC then put(o,table.unpack(WC.pan)) else hide(o)end
    elseif k=='SM_TrolleyDock' then put(o,table.unpack(plan.dock))
    elseif k=='SM_CabinCam' then put(o,q.X,q.Y,q.Z+Z-28)
-   elseif k=='SM_Plane_WindowPane' or k=='SM_OxygenMask' or k=='SM_PatchPanel' or k=='SM_Plane_WindowTorn' then
-    local best,score=nil,1e8
-    for _,w in ipairs(plan.windows)do
-     local s=math.abs(q.X-w[1])+(q.Y*w[4]<0 and 10000 or 0)
-     if s<score then best=w;score=s end
-    end
-    if best then
-     if k=='SM_OxygenMask' then put(o,best[1],best[4]*132,Z+math.min(plan.gap-32,186))
-     else put(o,best[1],best[2],best[3]);o:SetWorldScale3D(V(.41,.42,.47))
-      if k=='SM_Plane_WindowPane'then o:SetHiddenInGame(true,false)end
-     end
-    else hide(o)end
    end
   elseif k=='SM_StairTruck' and math.abs(q.X-860)<2 then
    local d=plan.entry;local scale=plan.gate.scale
@@ -151,6 +150,21 @@ local function fit(p)
    out('APRONTOP',vec(o:K2_GetComponentLocation()),vec(at),vec(sz))
   elseif k=='SM_BoardingArch' and math.abs(q.X-860)<2 then put(o,plan.entry.x,plan.gate.y-73,-160)
   elseif k=='SM_BoardingCarpet' then put(o,plan.entry.x,plan.gate.y-231,q.Z)
+  end
+ end
+ -- Preserve paired pane, torn edge, patch and mask indices, mirror and
+ -- native visibility. Only replace their mounting point and aperture scale.
+ local panes,torn,patches,masks=p.Panes,p.Torn,p.Patches,p.Masks
+ assert(#panes==10 and #torn==10 and #patches==10 and #masks==10,'Window layout mismatch')
+ for i,row in ipairs(plan.damageRows)do
+  for j,sign in ipairs({-1,1})do
+   local k=(i-1)*2+j
+   for _,o in ipairs({panes[k],torn[k],patches[k]})do
+    local scale=o:K2_GetComponentScale()
+    put(o,row[1],(row[2]+2.2)*sign,row[3])
+    o:SetWorldScale3D(V((plan.windowWidth+2)/89,scale.Y<0 and -.105 or .105,51/111.5))
+   end
+   put(masks[k],row[1]-2,sign*132,Z+math.min(plan.gap-32,186))
   end
  end
  -- An independent widget layer is present with the renderer enabled.

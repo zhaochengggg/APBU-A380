@@ -26,17 +26,6 @@ local function lookRay(c)
  local cam=c.Cam
  return cam:K2_GetComponentLocation(),cam:GetForwardVector()
 end
-local function aimScore(u,r,x,y,z)
- local a,b,d=x-u.X,y-u.Y,z-u.Z
- local length=math.max(.1,math.sqrt(a*a+b*b+d*d))
- return (r.X*a+r.Y*b+r.Z*d)/length,length
-end
-local function nearAim(c,pt,maxDist,limit)
- local u,r=lookRay(c)
- local dot,dist=aimScore(u,r,pt[1],pt[2],pt[3])
- return dist<maxDist and dot>limit
-end
-
 -- The original climb target uses one rail at a time. This lab is
 -- standalone. Select the fitted rail near the player and hold it stable
 -- until the game releases the ladder. Never drive or relocate the crew.

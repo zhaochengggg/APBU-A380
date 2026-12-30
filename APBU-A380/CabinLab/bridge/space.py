@@ -40,6 +40,25 @@ def dimensions(plan):
 
 def envelope(plan):
     fields=dimensions(plan)
-    raw=[fmt(v,'f' if k.endswith('F') else '') for k,v in fields.items()]
+    rows=plan['damageRows']
+    if (len(rows)!=5 or len(set(r[0] for r in rows))!=5 or
+        any(abs(y-rows[0][1])>1.5 or abs(z-rows[0][2])>.1 for _,y,z in rows)):
+        raise ValueError("需要五对同高度、侧壁平直的舷窗")
+    # Stock breakage and hammer checks use the row coordinate + 20 cm.
+    extent=sum(w[1] for w in rows)/5+3.38
+    fields.update(leftGlass=-extent,rightGlass=extent,glassZ=rows[0][2],
+                  windowRows=[w[0]-20 for w in rows])
+    aft, fore=plan['hull'][0][:2]
+    floor=plan['hull'][2][2]
+    roof=plan['roofZ']
+    # Original offsets relative to the floor (0) and the roof (252).
+    fields.update(centerLo=floor-10,centerHi=roof+60,headLimit=roof-6,footLimit=floor-5,searchTop=roof+48,
+             cabinFront=fore-160,aisleFront=plan['entry']['x'],aisleAft=aft+90,cabinBack=-aft-22)
+
+    def value(key, number):
+        if key == 'windowRows':
+            return '{' + ','.join(fmt(x, 'f') for x in number) + '}'
+        return fmt(number,'f' if key.endswith('F') or key == 'cabinBack' else '')
+
     return "constexpr CabinBounds geometry={\n    "+",\n    ".join(
-        f"{v} /* {n} */" for n,v in zip(fields,raw))+"\n};\n"
+        f"{value(k, v)} /* {k} */" for k,v in fields.items())+"\n};\n"

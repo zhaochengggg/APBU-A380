@@ -97,10 +97,10 @@ bool configure() {
     int endOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+last+7));
     int rowOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+routeRows+7));
     constexpr std::size_t pages[] = {0x4a4d000,0x4a53000,0x4a58000,0x4a73000,
-        0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a29000,
+        0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a21000,0x4a29000,
         0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000,
         0x4917000,0x4918000,0x491e000,0x4920000,0x4929000,0x4941000,
-        0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
+        0x4a8e000,0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
     constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
     DWORD original[pageCount]{};
     int count=0;

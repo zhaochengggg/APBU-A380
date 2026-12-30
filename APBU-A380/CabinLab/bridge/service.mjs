@@ -69,7 +69,6 @@ export function serviceArea(ctx,chunks){
   // use separate instances of those stations. Keep their full open stop
   // clear of both the sill and the starboard ladder.
   if(d.kind===9 || d.kind===10 || d.kind===0) {
-   d.travel=max(96,d.l+10)
    // Measured native plug travel is 15 cm. Increase only where a
    // curved door would cross the shell while sliding aft.
    let depth=15
@@ -86,6 +85,11 @@ export function serviceArea(ctx,chunks){
    continue
   }
   if(d.kind!==8)continue
+  // One through-handle just aft of the cut-out, normal to the actual skin.
+  const handleX=d.x-d.l*.5-18,handleZ=d.h*.51
+  const side=q=>M.half(h,handleX,d.z-Z+q)
+  const slope=atan2(side(handleZ+9)-side(handleZ-9),18)
+  d.bail=[handleX,d.s*side(handleZ),d.z+handleZ,-slope*deg]
   // Follow the cargo skin in four strips. Each box rotates with the
   // visual leaf, so a partially open ramp is a real sloping surface.
   const yy=z=>M.half(h,d.x,d.z-Z+z)-abs(d.y)

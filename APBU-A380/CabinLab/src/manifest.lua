@@ -23,7 +23,6 @@ function A380:reset()
  self.turn=self.turn+1
  self.people={};self.byActor={};self.scanAt=0;self.count=0;self.seated=0
  self.begun=false;self.finished=false
- self.autopilotSeen=false;self.powerWarning=false
  self.day=self.s.Day;self.cycle=self.s.Cycle
  out('RESET',self.turn,self.day,self.cycle)
 end
@@ -97,6 +96,5 @@ function A380:pulse(t)
   if self.phase==0 and old>0 then self:reset()end
  end
  if self.phase==1 then self:board(t)
- elseif self.phase==3 then self:monitorCockpit()
  elseif self.phase==5 then self:deplane(t)end
 end
