@@ -3,6 +3,7 @@ import os, hashlib
 from ladders import ladders
 from space import envelope
 from events import event_header
+from layers import layer_header
 from birds import bird_header
 from cargo import cargo_header, cargo_script
 from pathlib import Path
@@ -69,7 +70,7 @@ def aircraft(plan):
     # over the pylon, reachable from the top side of the wing.
     mounts = [[x - 40, y, z - 25] for x,y,z in service["engine"]]
     config += vectors("mounts", mounts, 2)
-    return config+door_stations(plan)+ladders(plan)+envelope(plan)+event_header(plan)+bird_header(plan)+cargo_header(plan)
+    return config+door_stations(plan)+ladders(plan)+envelope(plan)+event_header(plan)+layer_header(plan)+bird_header(plan)+cargo_header(plan)
 
 def compile_gate(plan, multiplier, folder, *, crew=False):
     if type(multiplier) is not int or multiplier not in (1,2,3):
@@ -96,7 +97,7 @@ def compile_gate(plan, multiplier, folder, *, crew=False):
         assembler = shutil.which("ml64.exe",path=env["PATH"])
         if not assembler:
             raise RuntimeError("找不到 x64 MASM 编译器")
-        frames = ["cargo_frame", "surfaces"]
+        frames = ["cargo_frame", "surfaces", "layers"]
         for source in frames:
             subprocess.run([assembler, "/nologo", "/c", f"/Fo{source}.obj", root/f"native/{source}.asm"],
                            env=env, cwd=tmp, check=True)

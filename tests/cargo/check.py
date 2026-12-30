@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
-    "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
+    "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
     "piano": ("piano",),
@@ -54,7 +54,7 @@ def load_kit(path, case):
         hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
         require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
-    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "events":"../events.lua"}.get(case, "concurrent.lua")
+    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "events":"../events.lua", "layers":"../layers.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
     return preamble + lua + b'\n' + probe.encode() + b'\n', lib
 
@@ -240,6 +240,49 @@ def verify_late(logs):
 
 
 
+def verify_layers(logs):
+    host, guest = logs['host'], logs['guest']
+
+    def rows(log, key):
+        marker = '[A38] LAYER_' + key + ' '
+        return [line.split(marker,1)[1].split() for line in log.splitlines() if marker in line]
+
+    def xyz(value):
+        return tuple(map(float, value.split(',')))
+
+    steps = {int(v[0]): v[1:] for v in rows(host, 'STEP')}
+    people = {(int(v[0]), int(v[1])): v[2:] for v in rows(host, 'PAX')}
+    require(steps[2][0]=='16', 'flight did not draw flooding')
+    for i in (1,2):
+        v = people[2,i]
+        x,y,z = xyz(v[1])
+        require(math.hypot(x-690, y-60)<300 and abs(z-(318 if i==1 else 542))<10,
+                f'passenger {i} outside flood test area')
+        require(float(people[1,i][3])==0 and (float(v[3])>0)==(i==1), 'incorrect passenger reaction')
+
+    for i in (3,4,5,6,7,8):
+        require(steps[i][3]=='1' and abs(xyz(steps[i][1])[2]-(542 if i<6 else 318))<5,
+                'expected extinguisher held on the intended floor')
+    levels = [float(steps[i][4]) for i in range(3,9)]
+    require(levels[0]<=levels[1]<=levels[2] and 0<levels[-1]<levels[3]-.25,
+            f'wrong fire response {levels}')
+    remote = [float(level) for _, level, at in rows(guest,'REMOTE') if math.dist(xyz(at),(22,-55,252))<1]
+    require(remote and max(remote)>=levels[2]-.025 and min(remote)<levels[-1]+.06,
+            f'peer fire did not follow host {remote}')
+    require(xyz(steps[10][1])[0]>-395 and abs(xyz(steps[10][1])[2]-152)<5 and
+            float(steps[11][5])==0 and steps[11][3]=='1', 'slipped under a solid floor or missed the puddle')
+    require(float(steps[13][5])>0 and steps[13][3]=='-1', 'same-floor slip was not observed')
+    for i, floor, seat, approach in ((3,250,(550,-145,311),630),(4,474,(335,-135,535),420)):
+        states = [people[k,i] for k in range(14,35)]
+        require(states[0][0]=='4' and states[-1][0]=='3' and
+                all(floor<xyz(v[1])[2]<floor+148 for v in states), 'passenger changed floors')
+        require(float(states[1][2])<1 and math.dist(xyz(states[0][1]),xyz(states[1][1]))>1,
+                'stuck recovery was not observed')
+        require(any(v[0]=='5' and len(v)>6 and v[6].startswith(f'/{approach}.0') for v in states)
+                and math.dist(xyz(states[-1][1]),seat)<1, 'return did not reach assigned seat')
+    print('PASS layers: flood, spray and replication, slip, two recoveries and seated returns')
+
+
 def verify_events(logs):
     def xyz(point):
         return tuple(map(float, point.split(',')))
@@ -324,6 +367,8 @@ def main():
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
         if case=='spills':
             done='[A38] SPILL_DONE '
+        if case=='layers':
+            done='[A38] LAYER_DONE '
         if case=='events':
             done='[A38] EVENT_DONE '
         start=time.monotonic()
@@ -351,7 +396,9 @@ def main():
         require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='events':
+    if case=='layers':
+        verify_layers(logs)
+    elif case=='events':
         verify_events(logs)
     elif case=='spills':
         verify_spills(logs)

@@ -14,6 +14,7 @@ import snapshots  # noqa: E402
 import passengers  # noqa: E402
 import ladders  # noqa: E402
 import cargo as freight  # noqa: E402
+from check_layers import check_layers  # noqa: E402
 from check_birds import check_birds  # noqa: E402
 
 
@@ -291,6 +292,8 @@ def run():
             subprocess.run(["node", js, out], cwd=CABIN, input=source, check=True)
             data = json.loads(out.with_suffix(".audit").read_text("utf-8"))
             check_projection(data, version, signature, expected)
+            if "--native" in sys.argv:
+                check_layers(data["plan"])
             player = folder / (version + "-player.lua")
             subprocess.run([sys.executable, CABIN / "bridge" / "launch.py",
                             "--version", version, "--dest", player], check=True)

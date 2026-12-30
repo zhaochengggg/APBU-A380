@@ -10,6 +10,14 @@ extern "C" {
     void SpreadFire();
     void FloodNormal();
     void FlapSound();
+    void WalkPath();
+    void FireRange();
+    void ItemRange();
+    void CrewRange();
+    void PassengerRange();
+    void SlipHeight();
+    void FloodPassengers();
+    void BinPassengers();
 }
 using HeightFn=void (*)();
 struct alignas(16) EventPoint { double x,y,z,padding=0; };
@@ -21,6 +29,9 @@ struct EventLayout {
     float cargoScale,cargoOffset,mainScale,mainOffset;
     HeightFn impact=ImpactWater,trail=TrailWater,explosion=ItemFire,firework=PassengerFire;
     HeightFn ignition=RandomFire,spread=SpreadFire,normal=FloodNormal,flaps=FlapSound;
+    HeightFn path=WalkPath, aim=FireRange, slip=SlipHeight;
+    HeightFn loose=ItemRange, crew=CrewRange, passenger=PassengerRange;
+    HeightFn splash=FloodPassengers, overhead=BinPassengers;
 };
 namespace events {
 using byte=unsigned char;
@@ -68,6 +79,14 @@ constexpr Read reads[]={
 };
 struct Surface {int at,size; size_t field; const char* original;};
 constexpr Surface surfaces[]={
+    {0x4a75dd0,7,E(path),"\x48\x63\x93\x78\x0b\x00\x00"},
+    {0x4a1f5dd,8,E(aim),"\xf2\x0f\x51\xc2\x66\x0f\x5a\xe8"},
+    {0x4a1f75b,8,E(loose),"\xf2\x0f\x51\xc2\x66\x0f\x5a\xf0"},
+    {0x4a1f9d2,8,E(crew),"\x66\x0f\x51\xc2\x66\x0f\x5a\xe8"},
+    {0x4a1fdcb,8,E(passenger),"\x66\x0f\x51\xc2\x66\x0f\x5a\xf0"},
+    {0x495b2b4,9,E(slip),"\xf2\x0f\x5c\x44\x24\x50\x0f\x54\xc6"},
+    {0x4a966d6,12,E(splash),"\xf2\x0f\x59\xc0\xf2\x0f\x59\xc9\xf2\x0f\x58\xc1"},
+    {0x4a94995,12,E(overhead),"\xf2\x0f\x59\xc0\xf2\x0f\x59\xc9\xf2\x0f\x58\xc1"},
     {0x4a5f50f,8,E(impact),"\xf2\x0f\x10\x05\x91\xb5\xe3\x02"},
     {0x4a5f63a,8,E(impact),"\xf2\x0f\x10\x05\x66\xb4\xe3\x02"},
     {0x4a6deb3,6,E(trail),"\xf2\x44\x0f\x11\x55\xd0"},

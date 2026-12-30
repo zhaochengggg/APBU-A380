@@ -7,9 +7,10 @@
 在仓库根目录运行，使用新标签保留之前的日志。第二个位置参数是标签，第三个是本地编译的压缩包。
 
 ```powershell
-python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R9.zip all
-python -B tests/cargo/check.py $QaRoot trial2 out/A380-Native-Coop-02-R9.zip spills
-python -B tests/cargo/check.py $QaRoot trial3 out/A380-Native-Coop-02-R9.zip events
+python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R10.zip all
+python -B tests/cargo/check.py $QaRoot trial2 out/A380-Native-Coop-02-R10.zip spills
+python -B tests/cargo/check.py $QaRoot trial3 out/A380-Native-Coop-02-R10.zip events
+python -B tests/cargo/check.py $QaRoot trial4 out/A380-Native-Coop-02-R10.zip layers
 ```
 
 | 末尾参数 | 复查内容 |
@@ -19,6 +20,7 @@ python -B tests/cargo/check.py $QaRoot trial3 out/A380-Native-Coop-02-R9.zip eve
 | rotate | 两边被占后原版自动转向 |
 | edge | 钢琴占最后四格，检查超过 32767 的编号 |
 | late | 晚加入、两个身份字段相同的箱子，取下再绑 |
+| layers | 02 巡航布置。原生抽取进水，比较两层乘客的惊吓计时。测试火点用实际灭火器隔层和同层喷射，队友观察火势。主舱水渍先从货舱跑过，再从主舱跑过，检查原版摔倒冷却及掉工具。限制两名旅客的加速度并推进卡住计时，检查原生复位、楼层和坐回指定座位。请勿把测试脚本放进玩家包。 |
 | events | 用同一隔离环境检查独立进水、火点、原生顶柜掉包、烟雾和两端同步。蔓延受随机条件影响，用例会检查所有已发生的蔓延是否同层，输出实际火点数。仅有一个火点时不能证明蔓延成功。详见[事件排查](../../docs/event-audit.md) |
 | spills | 复用同一双进程环境，检查原生溢水、扩散、两个客舱的呕吐物、拖把清理计数和两端同步。另见[测试条件](../../docs/native-review.md) |
 | capacity | 单独启动房主，暂停机舱业务更新，逐格绑货并核对 60 件物品和绑带 |

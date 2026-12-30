@@ -8,7 +8,7 @@
 
 玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。本机双进程已验证握手和货舱交互，Steam 好友房为实验功能。
 
-打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R9.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
+打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R10.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
 
 ```powershell
 python APBU-A380/CabinLab/bridge/package_mp.py
@@ -20,6 +20,8 @@ python APBU-A380/CabinLab/bridge/package_mp.py
 | [01](layouts/01.json) | 8a4cf80552e8 | 8 + 18 | 44 地绑 + 16 矮架 | 前直梯、纵向货梯 |
 
 两份布局保留了早期名称“折返梯 · 8 + 12 座”。实际人数由座位部件计算。这两份快照保存的是飞机布局，不含任何游戏进度。
+
+R10 适配巡航时的离座、回座和卡住复位。灭火器喷射及踩水判定使用实际楼板，保留楼梯开口。主舱进水和顶柜掉包只惊动主舱范围内的乘客。房主和队友都要使用同一份 R10 包。
 
 R9 适配机舱进水、掉行李、客货舱起火、厨房火灾、物品泼洒、烟雾、雷击和鸟击等事件位置，修正客舱门吹脱后的门洞与原版修补板。所有人都要使用这次生成的同一份包。
 
@@ -42,7 +44,7 @@ python APBU-A380/CabinLab/bridge/launch.py --list
 python APBU-A380/CabinLab/bridge/launch.py --version 02 --dest preview.local.lua
 ```
 
-`python tests/check_runtime.py` 在临时目录编译两份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。货舱实机验证另见[隔离副本测试](tests/cargo/README.md)。
+`python tests/check_runtime.py` 在临时目录编译两份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。在装有 Visual Studio x64 C++ 工具链的 Windows 上，运行 `python tests/check_runtime.py --native` 还会编译测试楼板遮挡、楼梯开口、离座及回座目标。货舱实机验证另见[隔离副本测试](tests/cargo/README.md)。
 
 上面的 preview.local.lua 用于离线检查转换结果。实际游戏要使用下方的启动器，它会为所选布局编译原生适配组件。生成脚本只会写新文件，再次编译请换输出文件名。打开生成的 `A380-Studio/index.html`，导入 [02.json](layouts/02.json) 再编辑。网页初始样例与 02 不同。要给朋友共享修改，导出“可编辑方案 · JSON”，以新文件名放进 `layouts/`，例如 `03.json`。网页的本地保存不会自动提交到 Git。仓库版启动器只读这个目录。
 
