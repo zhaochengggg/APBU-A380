@@ -8,7 +8,7 @@
 
 玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。仅本机双进程通过握手验证，Steam 好友房为实验功能。
 
-打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R5.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
+打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R6.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
 
 ```powershell
 python APBU-A380/CabinLab/bridge/package_mp.py
@@ -20,6 +20,8 @@ python APBU-A380/CabinLab/bridge/package_mp.py
 | [01](layouts/01.json) | 8a4cf80552e8 | 8 + 18 | 44 地绑 + 16 矮架 | 前直梯、纵向货梯 |
 
 两份布局保留了早期名称“折返梯 · 8 + 12 座”。实际人数由座位部件计算。这两份快照保存的是飞机布局，不含任何游戏进度。
+
+原版按同一组编号处理 6 个地绑格和 8 个矮架格。A380 的 44 个地绑格和 16 个矮架格有固定位置，Mod 按准星位置把当前一组映射到这些编号。游戏负责判断能否绑货、占格、动作和结算。联机时还需要同步这组编号所指的位置。若更新中断，部分货位可能失去提示。
 
 ## 先看模型或改布局
 

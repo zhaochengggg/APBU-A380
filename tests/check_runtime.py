@@ -40,12 +40,22 @@ def check_projection(data, version, signature, expected):
     assert abs(wc["keyX"] - wc["x"]) > wc["l"]
     cargo = p["cargo"]
     assert cargo["deck"] == 2 and cargo["kind"] == 8
-    assert p["rear"]["kind"] == 0 and p["rear"]["deck"] == 0
-    assert p["entry"]["kind"] == 7
-    assert {d["kind"] for d in p["doors"]} == {0, 7, 8, 9, 10}
+    main = [d for d in p["doors"] if d["kind"] == 7]
+    assert len(main) == 3 and all(d["deck"] == 0 and "travel" not in d for d in main)
+    assert p["entry"] in main and p["entry"]["index"] == 0
+    assert p["rear"] in main and p["rear"]["index"] != 0
+    assert len({d["index"] for d in main}) == 3
+    assert sorted(d["kind"] for d in p["doors"]) == [7, 7, 7, 8, 9, 10]
+    # The stock attitude ball is 103.05 cm ahead of the pilot. Its full
+    # observed pitch travel must stay above the same console on both layouts.
+    for cx, cz in [(1256.05, 114.26), (1255.64, 113.31), (1256.41, 115.10), (1255.51, 113.00)]:
+        x, y, z = p["pilot"]["dx"] + cx, -76.5, p["baseZ"] + cz
+        assert p["hull"][0][2] < z < p["hull"][0][3]
+        assert any(abs(x-a) < length/2 and abs(y-b) < width/2 and 25 < z-c-height/2 < 40
+                   for _, a,b,c,length,width,height,*_ in parts("dash"))
     for door in p["doors"]:
         art = meshes["Leaf" + str(door["id"])]
-        if door["kind"] in (0, 9, 10):
+        if door["kind"] in (9, 10):
             # The panel's origin is the forward jamb. Fully aft, the
             # forward-most point of the panel must be clear of the opening.
             assert door["travel"] >= door["l"] + 10

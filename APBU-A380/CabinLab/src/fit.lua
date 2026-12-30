@@ -110,10 +110,10 @@ local function fit(p,session)
  local hidden={SM_Plane_Interior=1,SM_Plane_Exterior=1,SM_Plane_Wings=1,SM_RoofCatwalk=1,
   SM_Plane_GearBays=1,SM_Plane_ExitSigns=1,SM_Plane_CeilingLights=1,SM_CargoRack=1,SM_CargoFloorTrack=1,
   SM_Plane_PortholePane=1,SM_Plane_Glass_Windshield=1}
- local deck={SM_Cockpit_Panel=1,SM_Compass_Card=1,SM_Gauge_Needle=1,SM_Horizon_Ball=1,SM_Lamp=1,SM_Throttle=1,SM_Radar_Sweep=1,SM_CabinMonitor=1}
+ local deck={SM_Cockpit_Panel=1,SM_Compass_Card=1,SM_Gauge_Needle=1,SM_Lamp=1,SM_Throttle=1,SM_Radar_Sweep=1,SM_CabinMonitor=1}
  local WC=plan.wcs[1]
  local staged={}
- A.dynamic={}
+ local panel,horizon
  -- The Chinese cabin plaques and display quads are built separately from
  -- the shell. Retain the pilot displays. Retire the removed floor's labels.
  for _,o in ipairs(FindAllOf('ProceduralMeshComponent')or{})do
@@ -140,9 +140,10 @@ local function fit(p,session)
    if k=='SM_Plane_Glass_Windshield' and not valid(A.glass) then A.glass=o:GetMaterial(0)end
    if hidden[k]then hide(o)
    elseif k=='SM_Plane_Gear' then A.gear=o;o:SetHiddenInGame(true,false);o:SetCollisionEnabled(0)
+   elseif k=='SM_Horizon_Ball' then horizon=o
    elseif deck[k] then
     staged[#staged+1]={o,q.X+plan.pilot.dx,q.Y,q.Z+Z}
-    if k=='SM_Horizon_Ball' then A.dynamic[#A.dynamic+1]=o end
+    if k=='SM_Cockpit_Panel' then panel=o end
    elseif k=='SM_Toilet' then
     if WC then put(o,table.unpack(WC.pan)) else hide(o)end
    elseif k=='SM_TrolleyDock' then put(o,table.unpack(plan.dock))
@@ -158,6 +159,12 @@ local function fit(p,session)
   elseif k=='SM_BoardingCarpet' then put(o,plan.entry.x,plan.gate.y-231,q.Z)
   end
  end
+ -- In this build the stock panel starts at the plane origin. The game
+ -- writes the attitude ball's *relative* pose every frame. Keep that
+ -- pose intact and move it exactly once, with the panel, in the pass below.
+ assert(valid(panel) and valid(horizon),'Missing native attitude indicator')
+ assert(horizon:K2_AttachToComponent(panel,FName('None'),0,0,0,false),
+  'Cannot mount native attitude indicator on cockpit panel')
  -- Preserve paired pane, torn edge, patch and mask indices, mirror and
  -- native visibility. Only replace their mounting point and aperture scale.
  local panes,torn,patches,masks=p.Panes,p.Torn,p.Patches,p.Masks

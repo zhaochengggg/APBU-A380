@@ -12,15 +12,6 @@ local function deckSystems(p,s,c,pc)
    end
   end
   selectRail(A,climber,climber==c and q or loc(climber))
-  -- The artificial horizon's native update resets its offset each frame.
-  for _,o in ipairs(A.dynamic)do
-   if valid(o)then
-    local u=o:K2_GetComponentLocation()
-    if u.X>1220 and u.X<1288 and u.Z>80 and u.Z<145 then
-     o:K2_SetWorldLocation(V(u.X+plan.pilot.dx,u.Y,u.Z+plan.baseZ),false,{},true)
-    end
-   end
-  end
   syncDoors(t)
   local parked=s.Phase<=1 or s.Phase==5
   if parked~=A.parked then
