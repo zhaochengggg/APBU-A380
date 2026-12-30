@@ -45,6 +45,7 @@ def profile(tag,rail,lower,upper):
             "    "+','.join(fmt(a) for a in (x,-x,split,split+42,end_y-10,0)) + ","]
     for a in [lower,upper]:
         lines.append("    {"+','.join(fmt(v) for v in a)+"},")
+    lines.append("    1" if tag=='exterior' else "    0")
     return '\n'.join(lines+["};",""])
 
 def ladders(plan):

@@ -10,6 +10,7 @@ struct Rail {
     float length,upperY,upperY2,upperZ,topOffset,negativeFoot,firstGrab,lastGrab,pad;
     double x,negativeX,split,cameraSplit,gripY,pad2;
     Landing lower,upper;
+    unsigned char exteriorOnly;
 };
 static_assert(alignof(Rail)==16 && sizeof(Rail)<2048);
 namespace ladder {
@@ -55,6 +56,15 @@ constexpr Reference points[] = {
 };
 constexpr int railX[] = {0x4b1f0f9,0x4b1f283};
 constexpr int label=0x4a29c44;
+constexpr int approach=0x4a29ba1, sameExit=0x4a29bdd;
+// Stock approach: no plane -> skip. Inside the plane -> skip.
+// The second rule is specific to the *exterior* ladder.
+constexpr byte checkApproach[]={
+    0x0f,0x84,0xbf,0x01,0x00,0x00,
+    0x48,0x8d,0x54,0x24,0x68,0x48,0x8b,0xcb,0xe8,0xac,0xa8,0xfd,0xff,
+    0x48,0x8b,0xd0,0x49,0x8b,0xcf,0xe8,0xf1,0xd5,0x06,0x00,
+    0x84,0xc0,0x0f,0x85,0x9f,0x01,0x00,0x00
+};
 inline Rail *mounted=nullptr;
 inline bool matches(const byte *base) {
     for (auto p:points) {
@@ -64,6 +74,8 @@ inline bool matches(const byte *base) {
     }
     for (auto at:railX)
         if (memcmp(base+at,"\x48\xb8\0\0\0\0\0\xc0\x5c\xc0",10)) return false;
+    if (memcmp(base+approach,checkApproach,sizeof checkApproach) ||
+        memcmp(base+sameExit,"\x0f\x84\x83\x01\x00\x00",6)) return false;
     return !memcmp(base+label,"\x48\x8d\x55\xd0\x48\x8b\xcb\xe8\xf0\xab\xf3\xff\x66\x44\x0f\x2f\x40\x10",18);
 }
 inline void fit(byte *base, Rail *slot, const Rail &wing) {
@@ -81,6 +93,23 @@ inline void fit(byte *base, Rail *slot, const Rail &wing) {
         memcpy(xRead+3,&d,4);
         memcpy(base+at,xRead,sizeof xRead);
     }
+    // Reuse the nearby JE to the very same no-plane exit, preserving ZF.
+    // Move the two original calls up by four bytes. Use that space to test
+    // inside & active.exteriorOnly at this one station lookup. The stock
+    // distance, line of sight, free hands and grab checks still follow.
+    constexpr int end=approach+32;
+    auto code=base+approach;
+    code[0]=0x74;
+    code[1]=byte(sameExit-approach-2);
+    memcpy(code+2,checkApproach+6,24);
+    int crewLocation=0x4a04460-(approach+15);
+    int inside=0x4a971b0-(approach+26);
+    memcpy(code+11,&crewLocation,4);
+    memcpy(code+22,&inside,4);
+    code[26]=0x84;code[27]=0x05;
+    int exteriorRule=rail+int(offsetof(Rail,exteriorOnly))-end;
+    memcpy(code+28,&exteriorRule,4);
+
     // The HUD shared a 250 cm Z threshold with its general trace length.
     // Compare the ladder ray origin Z to the per-rail camera split here
     // only. The existing strings, target test and action are unchanged.
