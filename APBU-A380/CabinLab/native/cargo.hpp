@@ -1,5 +1,3 @@
-// 27472029. Keep the game's fourteen native cell IDs. The component only
-// supplies coordinates of the rows actually in reach in this aircraft.
 #pragma once
 #include <cstddef>
 struct CargoFloor {
@@ -19,7 +17,7 @@ struct CargoSpace {
 };
 namespace cargo27472029 {
 using byte=unsigned char;
-inline CargoSpace* installed=nullptr;
+
 struct Anchor { int coordinate,stock; std::size_t member; };
 constexpr Anchor anchors[]={
     // Native reticle projections
@@ -97,6 +95,13 @@ inline void fit(byte* base,CargoSpace* local,const CargoSpace& first) {
         memcpy(base+v.at+3,&offset,4);
         memcpy(base+v.at+7,"\x0f\x1f\x00",3);
     }
-    installed=local;
+
 }
 }
+
+struct CellPoint { double x,y,z; };
+struct CellBox { CellPoint lo,hi; unsigned char valid,pad[7]; };
+struct CellQuery { int bit,slots[14]; };
+struct RackFace { double offset; int slots[8]; };
+struct TieShape { uint64_t cells; uint16_t tag; };
+static_assert(sizeof(CellBox)==56);

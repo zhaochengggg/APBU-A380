@@ -3,9 +3,9 @@
 local MP={}
 local mpSession
 local base=38000
-local protocol='A380/N2/'..plan.signature..'/'..mpBuild
-local HELLO,REPORT,ESCAPE,VIEWS=1,2,3,3
-local BINS=VIEWS+#cargoViews
+local protocol='A380/N3/'..plan.signature..'/'..mpBuild
+local HELLO,REPORT,ESCAPE=1,2,3
+local BINS=ESCAPE
 local count=BINS+#plan.seats
 -- The game builds the day's queue during level startup, before the room
 -- polling loop sees a local pawn. Prime only a listen host, after the
@@ -39,9 +39,6 @@ local function quiet(a)
  hide(a.Body);hide(a.Trigger);hide(a.Part);hide(a.Part2);hide(a.Glow)
  a:SetActorEnableCollision(false)
 end
-local function setDetail(a,v)
- if a.Detail:ToString()~=v then a.Detail=v;a:ForceNetUpdate()end
-end
 local function positions()
  local rows={}
  for _,a in ipairs(FindAllOf('TJStation')or{})do
@@ -63,170 +60,21 @@ local function decodePoses(s)
  end
  if poses['1:0']then return poses end
 end
--- The server is the only source of physical cell IDs. A 16-bit mask is
--- meaningful only in the process's currently selected native bank.
-local function identity(kind,seed,lot)
- return kind..':'..seed..':'..lot
-end
-function MP:publish(t)
- if t<(self.nextState or 0)then return end
- self.nextState=t+.10
- local rows={}
- for _,r in pairs(self.game.hold.tied)do
-  if valid(r.a) and r.a.CargoTie.Cells~=0 then
-   rows[#rows+1]=table.concat({r.kind,r.seed,r.lot,r.a.CargoTie.bTurned and 1 or 0,table.concat(r.cells,'.')},',')
-  end
- end
- table.sort(rows)
- setDetail(self.pads[1],'N2/'..table.concat(rows,';'))
-end
-
--- The client tells the host which group of columns is under its cursor.
--- Validate the requested group against the actual sender before the stock
--- RPC handles the item, orientation, occupied cells and reach as usual.
-function MP:selectCargo(c,code)
- local user=self.users[name(c)]
- if not user or not inHold(c) or code<0 or code>13 then return false end
- local h=self.game.hold
- local view=user.views[code>=8]
- if not view then return false end
- local v=loc(c)
- for id,bit in pairs(view.map)do
-  if bit==code then
-   local slot=h.slots[id]
-   if (slot.x-v.X)^2+(slot.y-v.Y)^2>385^2 then return false end
-   h:select(view)
-   return h.active[view.rail]==view
-  end
- end
- return false
-end
-
-local function parseCargo(h,text)
- if #text>4096 or text:sub(1,3)~='N2/' then return end
- local result,used={},{}
- for row in text:sub(4):gmatch('[^;]+')do
-  local k,s,l,turn,ids=row:match('^(%d+),(%-?%d+),(%d+),([01]),([%d%.]+)$')
-  if not ids then return end
-  local cells,x,y={},0,0
-  for token in ids:gmatch('%d+')do
-   local id=tonumber(token)
-   local slot=h.slots[id]
-   if not slot or used[id]then return end
-   used[id]=true
-   cells[#cells+1]=id
-   x=x+slot.x;y=y+slot.y
-  end
-  local n=#cells
-  if (n~=1 and n~=2 and n~=4) or table.concat(cells,'.')~=ids then return end
-  local r={cell=h.slots[cells[1]],cells=cells,x=x/n,y=y/n,kind=tonumber(k),
-    seed=tonumber(s),lot=tonumber(l),turned=turn=='1',token=row}
-  for _,view in ipairs(cargoViews)do
-   local _,full=localBits(view,r)
-   if full then r.view=view;break end
-  end
-  if not r.view then return end
-  result[#result+1]=r
- end
- return result
-end
-
--- Prefer the replicated target for duplicate item signatures. Do not bind
--- a random actor when a pooled item is ambiguous or not yet replicated.
-local function findCargo(list,r)
- if not list then return end
- if #list==1 then return list[1]end
- local hit
- for _,a in ipairs(list)do
-  local v=a.ReplicatedMovement.Location
-  if math.abs(r.x-v.X)<2 and math.abs(r.y-v.Y)<2 and math.abs(r.cell.z-v.Z)<3 then
-   if hit then return end
-   hit=a
-  end
- end
- return hit
-end
--- CargoTie replicates before the native stow animation has necessarily
--- finished. The same 14 bits can mean different cells on these two PCs.
--- Keep occupancy projected for the local cursor. Only retry a completed
--- web if the game actually placed the cargo in the wrong physical cell.
-local function alignCargo(h,a,r)
- local rail=r.cell.rail
- local mask=localBits(h.active[rail],r)
- if mask==0 then mask=offGrid end
- a.CargoTie.Cells=mask
- a.CargoTie.bTurned=r.turned
- r.mask=mask;r.a=a;r.key=name(a);r.done=true
- h.tied[r.key]=r
- for _,id in ipairs(r.cells)do h.owner[id]=r end
- out('MP_CARGO',r.token)
-end
-local function verifyCargo(m,h,r,t)
- local a=r.a
- if r.checked or not valid(a.CargoWeb)then return end
- local pos=loc(a)
- if math.abs(r.x-pos.X)<2 and math.abs(r.y-pos.Y)<2 and math.abs(r.cell.z-pos.Z)<36 then
-  r.checked=true
-  return
- end
- local rail=r.cell.rail
- if h.stowing[rail] then return end
- if r.retried then
-  out('MP_CARGO_MISMATCH',r.token,vec(pos))
-  r.checked=true
-  return
- end
- -- OnRep starts native work which finishes on an item tick. Keep this
- -- group selected through that tick. Never hold the cursor indefinitely.
- h:select(r.view)
- if h.active[rail]~=r.view then return end
- m.rendering=true
- local ok,err=pcall(function()a:OnRep_CargoTie()end)
- m.rendering=false
- if not ok then error(err)end
- r.retried=true
- r.done=false
- r.untilTime=t+.65
- h.stowing[rail]=true
- out('MP_CARGO_REPROJECT',r.token,vec(pos))
-end
-function MP:receive(t)
- if t<(self.readAt or 0)then return end
- self.readAt=t+.10
- local h=self.game.hold
- local text=self.pads[1].Detail:ToString()
- local rows=parseCargo(h,text)
- if not rows then return end
- local wanted={}
- for _,r in ipairs(rows)do wanted[r.token]=true end
- for _,r in pairs(h.tied)do
-  if not wanted[r.token]then h:clear(r)end
- end
- if #rows==0 then return end
- local index={}
+-- The stock item and CargoTie carry the full attachment. No extra view
+-- packet, pooled-item identity matching or per-frame occupancy updates.
+-- Initial replication may have finished a stow before this client learned
+-- the room protocol. Re-read that initial snapshot with the correct layout
+-- once, without changing a single tie, item transform or server state.
+local function initializeExistingCargo()
+ local n=0
  for _,a in ipairs(FindAllOf('TJItem')or{})do
-  if valid(a) and a.CargoLot>=0 and a.CargoTie.Cells~=0 and not valid(a.Holder) and shown(a) then
-   local key=identity(a.Kind,a.Seed,a.CargoLot)
-   index[key]=index[key]or{}
-   table.insert(index[key],a)
+  if valid(a) and valid(a.CargoWeb) and not valid(a.Holder) and tiedCells[a.CargoTie.Cells]then
+   a:OnRep_CargoTie()
+   n=n+1
   end
  end
- for _,r in ipairs(rows)do
-  local a=findCargo(index[identity(r.kind,r.seed,r.lot)],r)
-  if a then
-   local key=name(a)
-   local prev=h.tied[key]
-   if not prev or prev.token~=r.token or a.CargoTie.Cells~=prev.mask or self.dirty[key] then
-    if prev then h:clear(prev)end
-    alignCargo(h,a,r)
-    prev=r
-    self.dirty[key]=nil
-   end
-   verifyCargo(self,h,prev,t)
-  end
- end
+ if n>0 then out('MP_INITIAL_CARGO',n)end
 end
-
 -- Match an overhead-bin hint with a real release from that crew member.
 function MP:bags(t)
  for _,u in pairs(self.users)do
@@ -248,16 +96,13 @@ function MP:command(c,id)
  local who=name(c)
  local u=self.users[who]
  if id==HELLO then
-  if not u then self.users[who]={views={},last={}};out('MP_JOIN',who,protocol)end
+  if not u then self.users[who]={last={}};out('MP_JOIN',who,protocol)end
   return
  end
  if not u or c.bLost or g.p.F.bCrashed or g.s.Phase>=6 then return end
  local t=now(g.s)
  if id>BINS then
   u.bin=id-BINS;u.binTime=t
- elseif id>VIEWS then
-  local view=cargoViews[id-VIEWS]
-  if view then u.views[view.rail]=view end
  elseif t-(u.last[id]or -1)>.25 then
   u.last[id]=t
   if id==REPORT then g:summary(false)
@@ -294,7 +139,7 @@ function MP:hostStart(c,pc)
  self.pads[1].Label=positions()
  self.pads[0].Label=protocol
  self.pads[0]:ForceNetUpdate()
- out('MP_HOST',protocol,#g.hold.slots,#plan.seats)
+ out('MP_HOST',protocol,#fixedCells,#plan.seats)
 end
 function MP:join(c,pc)
  local seats=0
@@ -334,27 +179,14 @@ function MP:join(c,pc)
  g.systems=deckSystems(self.p,self.s,c,pc)
  g.hold=Hold:viewer(self.p,self.s,c,pc,g)
  g.hold:reset()
- self.dirty={}
- g.hold.shareView=function(v)
-  if self.sentViews[v.rail]==v then return end
-  for i,a in ipairs(cargoViews)do
-   if a==v then
-    g.c:ServerInteract(self.pads[VIEWS+i])
-    self.sentViews[v.rail]=v
-    return
-   end
-  end
- end
+ initializeExistingCargo()
  model(self.p)
- RegisterHook('/Script/TrashJet.TJItem:OnRep_CargoTie',function(ctx)
-  if not self.closed and not self.rendering then self.dirty[name(ctx:get())]=true end
- end,function()end)
  out('MP_CLIENT',protocol,seats)
 end
 function MP:inputs(t)
  local g=self.game
  if self.sent~=name(g.c)then
-  self.sent=name(g.c);self.sentViews={};self.keys={}
+  self.sent=name(g.c);self.keys={}
   g.c:ServerInteract(self.pads[HELLO])
  end
  if g.pc.bShowMouseCursor or gs:IsGamePaused(g.c)then return end
@@ -441,11 +273,11 @@ local function update()
  g.c,g.pc=c,pc
  local t=now(m.s)
  if m.host then
-  g:keys(t);g:pulse(t);m:bags(t);m:publish(t)
+  g:keys(t);g:pulse(t);m:bags(t)
  else
   g.hold.c,g.hold.pc=c,pc
-  m:receive(t);m:inputs(t)
-  g.systems(t,c,pc);g.hold:tick(t,c,pc)
+  m:inputs(t)
+  g.systems(t,c,pc)
  end
  if t>=(m.reportAt or 0)then
   m.reportAt=t+6

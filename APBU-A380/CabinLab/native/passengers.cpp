@@ -12,6 +12,7 @@
 #include "doors.hpp"
 #include "cargo.hpp"
 #include "cabin.hpp"
+#include "fixed_cargo.hpp"
 
 namespace {
 using byte = unsigned char;
@@ -42,7 +43,8 @@ bool configure() {
     const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
         base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
     if (pe->OptionalHeader.SizeOfImage != 0xA6C5000 || !ladder::matches(base) ||
-        !cabinDoors::matches(base) || !space27472029::matches(base) || !cargo27472029::matches(base)) return false;
+        !cabinDoors::matches(base) || !space27472029::matches(base) || !cargo27472029::matches(base) ||
+        !fixedCargo::matches(base)) return false;
 
     // Two plane-local tables in the writable gameplay data section.
     // The same ten indices are used by icing, leaks and repairs.
@@ -77,7 +79,7 @@ bool configure() {
     MEM_EXTENDED_PARAMETER param{};
     param.Type = MemExtendedParameterAddressRequirements;
     param.Pointer = &range;
-    auto seats = static_cast<int*>(VirtualAlloc2(GetCurrentProcess(),nullptr,8192,
+    auto seats = static_cast<int*>(VirtualAlloc2(GetCurrentProcess(),nullptr,12288,
         MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE,&param,1));
     if (!seats) return false;
     memcpy(seats,seatOrder,sizeof seatOrder);
@@ -92,7 +94,8 @@ bool configure() {
     const auto cabinSpace=reinterpret_cast<CabinBounds*>(seats+128);
     memcpy(cabinSpace,&geometry,sizeof geometry);
     DWORD prev;
-    if (!VirtualProtect(seats,4096,PAGE_READONLY,&prev)) {
+    if (!VirtualProtect(seats,4096,PAGE_READONLY,&prev) ||
+        !fixedCargo::prepare(base,reinterpret_cast<byte*>(seats)+8192)) {
         VirtualFree(seats,0,MEM_RELEASE);
         return false;
     }
@@ -112,6 +115,8 @@ bool configure() {
         0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a21000,0x4a29000,
         0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000,
         0x4917000,0x4918000,0x491e000,0x4920000,0x4929000,0x4941000,
+        0x4925000,0x4926000,0x492c000,0x493d000,0x493e000,0x4940000,
+        0x49e7000,0x4ae7000,0x4b55000,
         0x4a95000,0x4a52000,0x4a6b000,0x4a9e000,0x4a8e000,0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
     constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
     DWORD original[pageCount]{};
@@ -124,6 +129,7 @@ bool configure() {
     if (ready) {
         static_assert(sizeof(Rail)<=1024 && sizeof(CargoSpace)<=3072);
         cargo27472029::fit(base,reinterpret_cast<CargoSpace*>(seats+1280),initialCargo);
+        fixedCargo::install(base,reinterpret_cast<byte*>(seats)+8192);
         space27472029::fit(base,cabinSpace);
         cabinDoors::fit(base,stations);
         ladder::fit(base,reinterpret_cast<Rail*>(seats+1024),exterior);

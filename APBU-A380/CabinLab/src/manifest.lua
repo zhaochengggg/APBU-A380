@@ -89,7 +89,6 @@ function A380:pulse(t)
  self.systems(t,self.c,self.pc)
  self.hold.c,self.hold.pc=self.c,self.pc
  self.hold:inputsTick(t)
- self.hold:tick(t,self.c,self.pc)
  local s=self.s
  if s.Phase~=self.phase then
   local old=self.phase

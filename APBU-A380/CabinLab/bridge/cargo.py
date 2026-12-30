@@ -67,38 +67,86 @@ def shelf_data(x, y, z, cols):
             bottom+72, bottom, bottom+72.5, -left, -(left+84), face-80, -face-2, -face-3]
 
 
+def fixed_grid(plan):
+    """Compile permanent physical addresses. Only Fit's scratch space uses bits."""
+    windows = groups(plan)
+    points = [pt for mount in plan["mounts"] for pt in mount["points"]]
+    floors = [w for w in windows if w[0]]
+    racks = [w for w in windows if not w[0]]
+    if not floors or not racks:
+        raise ValueError("需要一段地板和矮架")
+    floors.sort(key=lambda w:w[1])
+    if any(abs(w[1]-floors[0][1]-88*i)>.01 or w[2:4]!=floors[0][2:4]
+           for i,w in enumerate(floors)):
+        raise ValueError("地绑位必须形成一段连续的双排轨道")
+    if any(w[2:4]!=racks[0][2:4] for w in racks):
+        raise ValueError("各组矮架的正面和底面需要对齐")
+    cols = len(floors)+2
+    shelf_ids = sorted({i for w in racks for i in w[-1]})
+    ground_ids = sorted({i for w in floors for i in w[-1]},
+                        key=lambda i: (points[i-1][1],points[i-1][0]))
+    ids = shelf_ids+ground_ids
+    if len(ground_ids)!=cols*2 or len(ids)>64:
+        raise ValueError("此布局的货位超出固定编号表范围")
+    # Wire codes use a single byte for each class so the stock floor vs
+    # shelf test stays valid. Zero remains untied. The other two bytes of
+    # TJCargoTie (including bTurned) belong exclusively to the game.
+    tags = {1<<i:i+1 for i in range(len(shelf_ids))}
+    index = 0
+    for width in range(1,4):
+        for rows in ((0,), (1,), (0,1)):
+            for col in range(cols-width+1):
+                mask = sum(1<<(len(shelf_ids)+j*cols+col+i) for i in range(width) for j in rows)
+                index += 1
+                tags[mask]=index<<8
+    if index>255:
+        raise ValueError("连续轨道的矩形占格组合超过编码容量")
+    def view(w):
+        bits = [-1]*14
+        for identifier, bit in w[-1].items():
+            bits[bit]=ids.index(identifier)
+        return bits
+    local=[]
+    for i in ids:
+        w=min((w for w in floors+racks if i in w[-1]),
+              key=lambda w:abs(w[1]+(88 if w[0] else 126)-points[i-1][0]))
+        local.append((w[-1][i],view(w)))
+    return ids, cols, floors, racks, local, tags, [view(w)[:8] for w in racks]
+
+
 def cargo_header(plan):
-    aft, fore, floor, ceiling = plan["hull"][2][:4]
-    width = max(abs(y)+w*.5 for typ, _, y, _, _, w, *_ in plan["boxes"] if typ == "deck2")
-    values = [aft-30,fore+9,ceiling,width+5,aft,fore,floor+10,ceiling,width]
-    def table(values, f32=False):
-        return "{" + ",".join(fmt(x, "f" if f32 and i == len(values)-1 else "")
-                             for i,x in enumerate(values)) + "}"
-    floors, racks, methods = [], [], []
-    for i,(rail,x,y,z,mask) in enumerate(groups(plan),1):
-        kind = "floor" if rail else "rack"
-        data = (floor_data if rail else shelf_data)(x,y,z,len(mask)//2)
-        target = floors if rail else racks
-        target.append(table(data,rail))
-        methods.append(f'extern "C" __declspec(dllexport) int CabinLabCargo{i}(void*) {{\n'
-                       f'    auto p=cargo27472029::installed; if (!p) return 0;\n'
-                       f'    p->{kind}={kind}Rows[{len(target)-1}]; return 1;\n}}\n')
-    # A layout without one of the banks has an empty selection interval.
-    if not floors:
-        floors.append(table(floor_data(aft,0,floor,0),True))
-    if not racks:
-        racks.append(table(shelf_data(aft,-130,floor,0)))
-    return ("constexpr CargoFloor floorRows[]={\n" + ",\n".join(floors) + "};\n"
-            "constexpr CargoRack rackRows[]={\n" + ",\n".join(racks) + "};\n"
-            "constexpr CargoSpace initialCargo=" + table(values)[:-1] +
-            ",floorRows[0],rackRows[0]};\n" + "".join(methods))
+    ids,cols,floors,racks,local,tags,shelves=fixed_grid(plan)
+    aft,fore,floor,ceiling=plan["hull"][2][:4]
+    width=max(abs(y)+w*.5 for typ,_,y,_,_,w,*_ in plan["boxes"] if typ=="deck2")
+    values=[aft-30,fore+9,ceiling,width+5,aft,fore,floor+10,ceiling,width]
+    def nums(values, f32=False):
+        return "{" + ",".join(fmt(x,"f" if f32 and i==len(values)-1 else "")
+                               for i,x in enumerate(values)) + "}"
+    def seq(values):
+        return "{"+",".join(map(str,values))+"}"
+    def arr(kind,name,rows):
+        return f"constexpr {kind} {name}[]={{\n    "+",\n    ".join(rows)+"};\n"
+    points=[pt for mount in plan['mounts'] for pt in mount['points']]
+    def box(code,i):
+        x,y,z=points[i-1]
+        floor=code>=len(ids)-2*cols
+        d=44 if floor else 42
+        z-=.55
+        return "{"+nums([x-d,y-40,z])+","+nums([x+d,y+40,z+(152 if floor else 72)])+",1,{}}"
+    geom="constexpr CargoSpace initialCargo="+nums(values)[:-1]+",\n    "
+    geom+=nums(floor_data(*floors[0][1:4],cols),True)+",\n    "+nums(shelf_data(*racks[0][1:4],4))+"};\n"
+    geom+=f"constexpr int cargoCols={cols},cargoRacks={len(ids)-cols*2},cargoCount={len(ids)};\n"
+    geom+=arr("CellBox","cargoBoxes",[box(code,i) for code,i in enumerate(ids)])
+    geom+=arr("CellQuery","queries",["{"+str(bit)+","+seq(m)+"}" for bit,m in local])
+    geom+=arr("RackFace","rackFaces",["{"+fmt(racks[0][1]-w[1])+","+seq(row)+"}" for w,row in zip(racks,shelves)])
+    return geom+arr("TieShape","shapes",["{"+hex(mask)+"ULL,"+str(t)+"}" for mask,t in tags.items()])
 
 
 def cargo_script(plan):
-    rows = ["local cargoViews={}"]
-    for i,(rail,x,y,z,mask) in enumerate(groups(plan),1):
-        bits = ",".join(f"[{cell}]={bit}" for cell,bit in mask.items())
-        mx = x + (len(mask)//2-1)*(44 if rail else 42)
-        rows.append(f"cargoViews[{i}]={{rail={str(rail).lower()},x={fmt(mx)},y={fmt(y)},"
-                    f"map={{{bits}}},load=loadLayoutFunction('CabinLabCargo{i}')}}")
-    return "\n".join(rows) + "\n"
+    ids,_,_,_,_,tags,_=fixed_grid(plan)
+    mapping="local fixedCells={"+",".join(map(str,ids))+"}\n"
+    shapes=[]
+    for mask,tag in tags.items():
+        cells=sorted(i for bit,i in enumerate(ids) if mask&(1<<bit))
+        shapes.append("["+str(tag)+"]={"+",".join(map(str,cells))+"}")
+    return mapping+"local tiedCells={"+",".join(shapes)+"}\n"

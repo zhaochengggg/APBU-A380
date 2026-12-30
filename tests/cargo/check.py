@@ -1,0 +1,291 @@
+"""Run a targeted regression in two *prepared, isolated* local copies.
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race]
+"""
+from __future__ import annotations
+from pathlib import Path
+import hashlib
+import math
+import re
+import socket
+import subprocess as sp
+import sys
+import time
+import zipfile
+import psutil
+
+HERE = Path(__file__).resolve().parent
+ROOT: Path
+SIDES = ("host", "guest")
+CASES = {
+    "edge": ("piano",), "late": (), "capacity": (),
+    "parallel": ("parallel", "take", "reload"),
+    "bike": ("bike",),
+    "piano": ("piano",),
+    "race": ("race",),
+    "rotate": ("blockleft", "blockright", "rotate"),
+    "all": ("parallel", "bike", "unbike", "piano", "race"),
+}
+HASHES = {
+    "TrashJet-Win64-Shipping.exe": "02efd8ba20a441a63b78250d552bbc270397a8c71c5a9c895247319e8d5f0406",
+    "dwmapi.dll": "21fafb3e49958e2b16721d57d5c1af3efcaaae6d91a430bb6124a67e80f5fb42",
+    "ue4ss/UE4SS.dll": "3843d81a8280096b0de3c750eebf15507e374c250dc551cbf07e7be7acc1e2ba",
+}
+STOP = ("[A38] JOIN_FAIL", "[A38] GRID_FAIL", "[A38] FIXED_FAIL", "[A38] EXCEPTION", "[A38] MP_ERROR", "[A38] MP_INPUT_ERROR",
+        "[A38] MP_LEFT", "[A38] MP_PUBLIC", "[A38] MP_MISMATCH", "[A38] MP_UPDATE_RETRY",
+        "[A38] MP_CARGO_MISMATCH", "[A38] MP_CARGO_REPROJECT", "Error executing Lua script",
+        "LUA_ERRRUN", "Ref was not function")
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def freeport():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def load_kit(path, case):
+    with zipfile.ZipFile(path) as z:
+        lua, lib = z.read("crew.lua"), z.read("CabinLabCrew.dll")
+        launcher = z.read("start.ps1").decode("utf-8-sig")
+        hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
+        require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
+    preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
+    source = {"late":"late.lua", "capacity":"capacity.lua"}.get(case, "concurrent.lua")
+    probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
+    return preamble + lua + b'\n' + probe.encode() + b'\n', lib
+
+
+class Copy:
+    child = None
+    previous = None
+    text = ""
+
+    def __init__(self, side, label):
+        self.side = side
+        b = self.bin = ROOT / side / "lab/TrashJet/Binaries/Win64"
+        self.exe = b / "TrashJet-Win64-Shipping.exe"
+        require(b.resolve() == b, "bad isolated game path")
+        for p in psutil.process_iter(["exe"]):
+            require(not p.info["exe"] or Path(p.info["exe"]) != self.exe, f"{side} copy busy")
+        for f, d in HASHES.items():
+            with (b / f).open("rb") as stream:
+                require(hashlib.file_digest(stream, "sha256").hexdigest() == d, f"unexpected {side} {f}")
+        self.profile = ROOT / side / "queue-profile"
+        require(self.profile.resolve() == self.profile and self.profile.is_dir(), "bad isolated profile")
+        self.log = b / 'ue4ss/UE4SS.log'
+        self.mods = b / 'ue4ss/Mods/mods.txt'
+        self.script = b / 'ue4ss/Mods/DeckProbe/Scripts/main.lua'
+        self.lib = b / 'CabinLabCrew.dll'
+        self.files = (self.log, self.mods, self.script, self.lib)
+        require(all(p.is_file() and p.resolve() == p and p.stat().st_nlink == 1 for p in self.files), "non-isolated fixture")
+        require(self.mods.read_text().strip() == "DeckProbe : 0", "fixture mod enabled")
+        self.archive = ROOT / 'logs' / f'cargo-{label}-{side}.log'
+        require(not self.archive.exists() and self.archive.resolve()==self.archive, f"choose a new label: {label}")
+
+    def start(self, body, lib, hostport):
+        url = ("'/Game/TJ/Maps/L_Game'),true,'listen?friends'" if self.side == "host" else
+               f"'127.0.0.1:{hostport}'),true,''")
+        trigger = (
+            "local function farqaEnter()\n"
+            " local w=get('World')\n"
+            " if name(w)=='L_Menu' then gs:OpenLevel(w,FName(" + url + ")\n"
+            " else later(200,farqaEnter)end\n"
+            "end\nlater(1100,farqaEnter)\n"
+        )
+        flags = ['-CabinLabCrew=LAN','-nosteam','-NoEOS','-NoOnlineSubsystem','-NoSound','-unattended',
+                 '-NoCrashDialog','-NoSend','-NoAnalytics','-NoScreenMessages',
+                 '-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=Null','-nullrhi','-multiprocess',
+                 '-NoSplash','-NoLoadingScreen','-NoMessaging','-NoLiveCoding','-NoXGE','-NoVoice',
+                 '-ini:Engine:[Voice]:bEnabled=false','-ini:Engine:[OnlineSubsystem]:bHasVoiceEnabled=false',
+                 '-MULTIHOME=127.0.0.1','-NoSteamNetDriver','-NoSteamSockets',
+                 '-UserDir='+str(self.profile),'-ExecCmds=t.MaxFPS 45',
+                 '-port='+str(hostport if self.side == 'host' else freeport())]
+        self.previous = {p:p.read_bytes() for p in self.files}
+        self.lib.write_bytes(lib)
+        self.script.write_bytes(body + trigger.encode())
+        self.log.write_bytes(b'')
+        self.mods.write_text('DeckProbe : 1\n', 'ascii')
+        self.child = sp.Popen([str(self.exe), *flags], cwd=self.bin,
+                              creationflags=sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS,
+                              stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+        self.proc = psutil.Process(self.child.pid)
+
+    def refresh(self):
+        if not self.child:
+            return
+        require(self.child.poll() is None, f"{self.side} copy exited")
+        connections=getattr(self.proc,"net_connections",None) or self.proc.connections
+        for conn in connections(kind="inet"):
+            for addr in (conn.laddr,conn.raddr):
+                require(not addr or addr.ip in ("127.0.0.1","::1","::ffff:127.0.0.1"),f"{self.side} non-local address")
+        self.text = self.log.read_text('utf-8','replace')
+        for reason in STOP:
+            if reason in self.text:
+                raise RuntimeError(f"{self.side} {reason}: "+self.text.split(reason,1)[1].split('\n',1)[0][:400])
+
+    def close(self):
+        if not self.previous:
+            return
+        if self.child and self.child.poll() is None:
+            self.child.terminate()
+            try:
+                self.child.wait(timeout=6)
+            except sp.TimeoutExpired:
+                self.child.kill()
+                self.child.wait(timeout=4)
+        try:
+            self.text = self.log.read_text("utf8","replace")
+            lines = [line for line in self.text.splitlines() if any(
+                kw in line for kw in ("[A38]", "Error", "main.lua:", "LUA_ERRRUN", "Ref was not function"))]
+            with self.archive.open('x', encoding='utf8') as f:
+                f.write('\n'.join(lines)+'\n')
+        finally:
+            for p,data in self.previous.items():
+                p.write_bytes(data)
+            require(all(p.read_bytes()==data for p,data in self.previous.items()), "restore mismatch")
+        print(f'{self.side} log: {self.archive}',flush=True)
+        for line in lines:
+            if any(word in line for word in ('FIXED_PASS','FIXED_FAIL','FIXED_TURN','FIXED_DONE','MP_ERROR','JOIN_DONE','JOIN_FAIL','GRID_END')):
+                print(line.split('[A38] ')[-1][:260],flush=True)
+
+
+def verify(logs, case):
+    both = {}
+    submitted, received = [], []
+    timestamps = {}
+    for side, text in logs.items():
+        events = [x.split('[A38] ',1)[-1].split() for x in text.splitlines() if '[A38] FIXED_' in x]
+        passes = tuple(e[2] for e in events if e[0]=='FIXED_PASS')
+        require(passes==CASES[case],f"{side} incomplete {passes}")
+        require("[A38] FIXED_DONE " + side + " " + case in text, f'{side} missing completion')
+        acts = tuple(e[2] for e in events if e[0]=='FIXED_PRESS')
+        requested = tuple(tag for tag in CASES[case] if side == 'guest' or tag in ('parallel','race'))
+        require(acts==requested, f"{side} incorrect submission list {acts}")
+        submitted.extend(e[1:6] for e in events if e[0]=='FIXED_PRESS')
+        if side=='host':
+            for e in events:
+                if e[0]=='FIXED_ARRIVE':
+                    received.append(e[1:6])
+                    timestamps.setdefault(e[2],[]).append(float(e[6]))
+        if 'bike' in passes and side=='guest':
+            require(any(e[0]=='FIXED_TURN' and e[4]=='false' for e in events), "turn outside stow")
+        obs = {(e[2],e[3]):e[4:] for e in events if e[0]=='FIXED_OBS'}
+        for tag in passes:
+            require(any(k[0]==tag for k in obs), f"{side} no observations for {tag}")
+        if 'rotate' in passes:
+            rotated=obs[('rotate','159')]
+            require(rotated[2]=='19.41' and rotated[-1]=='true',f"{side} orientation mismatch {rotated}")
+        both[side]=obs
+    require(sorted(submitted)==sorted(received), f"native requests changed or lost: {submitted} vs {received}")
+    for tag in ('parallel','race'):
+        if tag in CASES[case]:
+            times=timestamps[tag]
+            require(len(times)==2 and max(times)-min(times)<.12,f"{tag} requests not concurrent: {times}")
+            print(f'{tag} native arrivals {max(times)-min(times):.4f}s apart',flush=True)
+    require(both['host'].keys()==both['guest'].keys(),'different item lists')
+    for key,row in both['host'].items():
+        peer=both['guest'][key]
+        if row[0]=='hand':
+            require(row==peer,f"holders differ {key}: {row}, {peer}")
+            continue
+        require(row[:2]==peer[:2] and row[-1]==peer[-1],f"tie or rotation mismatch {key}: {row}, {peer}")
+        for i,field in enumerate(('actor','web','extents'),3):
+            a,b = (tuple(map(float,x[i].split(','))) for x in (row,peer))
+            require(math.dist(a,b)<.5, f'{key} {field} position mismatch {a} vs {b}')
+    print(f'PASS {case}: {len(both["host"])} matching item readbacks across both copies',flush=True)
+
+
+def verify_late(logs):
+    require('[A38] JOIN_READY both_stowed' in logs['host'], 'host did not preload both items')
+    require('[A38] MP_JOIN ' in logs['host'] and '[A38] MP_CLIENT ' in logs['guest'], 'session failed to handshake')
+    before,late=logs['host'].split('[A38] JOIN_READY both_stowed',1)
+    require('[A38] MP_JOIN ' not in before and '[A38] MP_JOIN ' in late,'guest already present')
+    ref={}
+    submitted=[]
+    received=[]
+    for side,text in logs.items():
+        require('[A38] JOIN_DONE '+side in text and '[A38] JOIN_FAIL' not in text,'incomplete '+side)
+        events=[x.split('[A38] ',1)[1].split() for x in text.splitlines() if '[A38] JOIN_' in x]
+        data={(e[2],e[3]):e[4:] for e in events if e[0]=='JOIN_OBS'}
+        ids={}
+        for i in ('44','60'):
+            phases=['arrival','restored']
+            if side=='host': phases+=['before']
+            if i=='44': phases+=['held']
+            for phase in phases:
+                row=data[(phase,i)]
+                actor,kind,seed,lot,mask,actual,v,w,e,turned=row
+                require(ids.setdefault(i,actor)==actor, f'{side} case changed in slot {i}')
+                require([kind,seed,lot]==['20','181','50'] and actual==i, f'{side} wrong identity or cell {row}')
+                prior=ref.setdefault(i,row)
+                require(prior[4:6]==row[4:6] and prior[-1]==turned,f'{side} {phase} changed tie {row}')
+                for index,label in ((6,'actor'),(7,'web'),(8,'extents')):
+                    a,b=(tuple(map(float,r[index].split(','))) for r in (row,prior))
+                    require(math.dist(a,b)<.5,f'{side} {phase} {label} drift: {a} vs {b}')
+        require(ids['44']!=ids['60'], 'collapsed identical items')
+        held=[e[2:] for e in events if e[0]=='JOIN_HELD']
+        require(held==[[ids['60'],ids['60'],'0','false']],f'{side} wrong actor in hand {held}')
+        aims=[e for e in events if e[0]=='JOIN_AIM']
+        require([(e[2],e[5]) for e in aims]==([('44','0'),('60','0')] if side=='host' else [('60','2'),('60','0')]),f'{side} actions {aims}')
+        for e in aims:
+            require(e[3]==ids[e[2]] and e[6]=='LMB',f'{side} reticle {e}')
+            submitted.append((side,ref[e[2]][0],e[4],e[5]))
+        if side=='host': received=[tuple(e[1:]) for e in events if e[0]=='JOIN_RX']
+    require(received==submitted,f'host did not receive original item and reticle: {received} vs {submitted}')
+    print('PASS late join: two matching signatures, original floor 44 and rack 60, guest removed and replaced the same rack item; actor and web bounds agree.', flush=True)
+
+
+
+def main():
+    global ROOT
+    require(len(sys.argv) in (4,5), __doc__)
+    ROOT = Path(sys.argv[1]).absolute()
+    require(ROOT.resolve() == ROOT and (ROOT/'logs').is_dir(), "need a prepared isolated QA directory")
+    label, kit = sys.argv[2:4]
+    case = sys.argv[4] if len(sys.argv) == 5 else 'all'
+    require(re.fullmatch('[A-Za-z0-9_-]{1,60}',label) and case in CASES, __doc__)
+    body,lib=load_kit(kit,case)
+    host = Copy('host',label)
+    guest = None if case=='capacity' else Copy('guest',label)
+    try:
+        port=freeport()
+        host.start(body,lib,port)
+        ready='[A38] JOIN_READY both_stowed' if case=='late' else '[A38] MP_HOST '
+        done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
+        start=time.monotonic()
+        while time.monotonic()-start<(100 if case=='capacity' else 62):
+            host.refresh()
+            if guest is None:
+                if '[A38] CARGO_END' in host.text:
+                    break
+            else:
+                if not guest.child and ready in host.text:
+                    guest.start(body,lib,port)
+                guest.refresh()
+                if all(done in p.text for p in (host,guest)):
+                    break
+            time.sleep(.12)
+        else:
+            raise RuntimeError("isolated run timed out")
+    finally:
+        try:
+            if guest is not None:
+                guest.close()
+        finally:
+            host.close()
+    if guest is None:
+        require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
+        return
+    logs={p.side:p.text for p in (host,guest)}
+    if case=='late':
+        verify_late(logs)
+    else:
+        verify(logs,case)
+
+
+if __name__=='__main__':
+    main()

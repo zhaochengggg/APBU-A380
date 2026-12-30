@@ -6,9 +6,9 @@
 
 [开房与加入说明](APBU-A380/CabinLab/multiplayer/README.md) · [联机逻辑](APBU-A380/CabinLab/src/multiplayer.lua) · [实测范围](docs/native-review.md#联机移植)
 
-玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。仅本机双进程通过握手验证，Steam 好友房为实验功能。
+玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。本机双进程已验证握手和货舱交互，Steam 好友房为实验功能。
 
-打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R6.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
+打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R7.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
 
 ```powershell
 python APBU-A380/CabinLab/bridge/package_mp.py
@@ -21,7 +21,7 @@ python APBU-A380/CabinLab/bridge/package_mp.py
 
 两份布局保留了早期名称“折返梯 · 8 + 12 座”。实际人数由座位部件计算。这两份快照保存的是飞机布局，不含任何游戏进度。
 
-原版按同一组编号处理 6 个地绑格和 8 个矮架格。A380 的 44 个地绑格和 16 个矮架格有固定位置，Mod 按准星位置把当前一组映射到这些编号。游戏负责判断能否绑货、占格、动作和结算。联机时还需要同步这组编号所指的位置。若更新中断，部分货位可能失去提示。
+R7 为每个货位分配固定编号。准星选择和原版装卸请求使用同一个编号。Mod 在游戏判断物品能否放下时换算附近的占用情况，游戏负责尺寸、转向、碰撞、装卸、动画和结算。已绑物品通过原版网络字段同步固定占格。房主和队友必须使用同一版，旧版不能混用。
 
 ## 先看模型或改布局
 
@@ -38,7 +38,7 @@ python APBU-A380/CabinLab/bridge/launch.py --list
 python APBU-A380/CabinLab/bridge/launch.py --version 02 --dest preview.local.lua
 ```
 
-`python tests/check_runtime.py` 在临时目录编译两份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。
+`python tests/check_runtime.py` 在临时目录编译两份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。货舱实机验证另见[隔离副本测试](tests/cargo/README.md)。
 
 上面的 preview.local.lua 用于离线检查转换结果。实际游戏要使用下方的启动器，它会为所选布局编译原生适配组件。生成脚本只会写新文件，再次编译请换输出文件名。打开生成的 `A380-Studio/index.html`，导入 [02.json](layouts/02.json) 再编辑。网页初始样例与 02 不同。要给朋友共享修改，导出“可编辑方案 · JSON”，以新文件名放进 `layouts/`，例如 `03.json`。网页的本地保存不会自动提交到 Git。仓库版启动器只读这个目录。
 
@@ -89,7 +89,8 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 | 原机交互、舱门和楼梯定位 | [fit.lua](APBU-A380/CabinLab/src/fit.lua)、[interaction.lua](APBU-A380/CabinLab/src/interaction.lua)、[systems.lua](APBU-A380/CabinLab/src/systems.lua) |
 | 机体范围、竖梯与货位坐标 | [space.hpp](APBU-A380/CabinLab/native/space.hpp)、[ladder.hpp](APBU-A380/CabinLab/native/ladder.hpp)、[cargo.hpp](APBU-A380/CabinLab/native/cargo.hpp) |
 | 登机包与行李架 | [overhead.lua](APBU-A380/CabinLab/src/overhead.lua) |
-| 货位、脱困、键位和主循环 | [hold.lua](APBU-A380/CabinLab/src/hold.lua)、[cabinOps.lua](APBU-A380/CabinLab/src/cabinOps.lua)、[live.lua](APBU-A380/CabinLab/src/live.lua) |
+| 固定格号、可用空间和网络占格编码 | [cargo.py](APBU-A380/CabinLab/bridge/cargo.py)、[fixed_cargo.hpp](APBU-A380/CabinLab/native/fixed_cargo.hpp)、[cargo_frame.asm](APBU-A380/CabinLab/native/cargo_frame.asm) |
+| 货位清点、脱困、键位和主循环 | [hold.lua](APBU-A380/CabinLab/src/hold.lua)、[cabinOps.lua](APBU-A380/CabinLab/src/cabinOps.lua)、[live.lua](APBU-A380/CabinLab/src/live.lua) |
 | 乘客、服务和离机 | [manifest.lua](APBU-A380/CabinLab/src/manifest.lua)、[routing.lua](APBU-A380/CabinLab/src/routing.lua)、[passengers.cpp](APBU-A380/CabinLab/native/passengers.cpp) |
 
 从 main 建分支，一个 PR 处理一类问题。记录版本标记、复现路线、预期与实际结果，区分网页测试、脚本走位和真人操作。修改布局时尽量新增快照，保留 01 和 02 用于回归。提交前运行上文的测试并编译受影响布局。

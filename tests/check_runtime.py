@@ -16,6 +16,37 @@ import ladders  # noqa: E402
 import cargo as freight  # noqa: E402
 
 
+def check_fixed_grid(plan):
+    ids, cols, _, _, local, tags, racks = freight.fixed_grid(plan)
+    assert cols == 22 and len(ids) == len(local) == 60
+    assert sorted(ids) == list(range(1, 61))
+    assert ids[16:] == list(range(1,45))
+    assert sorted(k for rack in racks for k in rack) == list(range(16))
+    assert len(tags) == len(set(tags.values())) == 16 + 3*(22+21+20)
+    # Decode independently of solver view order. The entire rectangle must
+    # survive the game's UInt16 field, including IDs above 31 and the far row.
+    by_code = {code: {ids[b] for b in range(60) if mask & (1 << b)}
+               for mask,code in tags.items()}
+    assert all(0 < t <= 65535 and bool(t & 255) == (min(s) >= 45)
+               for t,s in by_code.items())
+    expected = [{i} for i in range(45,61)]
+    for n in (1,2,3):
+        for i in range(1,24-n):
+            front = set(range(i,i+n))
+            back = {c+22 for c in front}
+            expected.extend([front,back,front|back])
+    assert sorted(map(sorted, expected)) == sorted(map(sorted, by_code.values()))
+    for code,(target,query) in enumerate(local):
+        assert query[target] == code
+        neighbors = {ids[j] for j in query if j >= 0}
+        # A player can aim at either end of a 2x1 or any corner of a 2x2.
+        for shape in expected:
+            if ids[code] in shape and len(shape) in (1,2,4):
+                assert shape <= neighbors, (code,shape,neighbors)
+        assert len(neighbors) == sum(j >= 0 for j in query)
+        assert all(0 <= j < len(ids) for j in query if j != -1)
+
+
 def check_projection(data, version, signature, expected):
     p = data["plan"]
     meshes = data["report"]["meshes"]
@@ -122,6 +153,7 @@ def check_projection(data, version, signature, expected):
             else:
                 assert (x, y) == (x0 + 84 * col, y0)
                 assert abs(z - z0 - 80 * row) < 9
+    check_fixed_grid(p)
     views = freight.groups(p)
     assert len(views) == 22
     assert sorted(set().union(*(set(view[-1]) for view in views))) == list(range(1,61))
@@ -226,14 +258,29 @@ def run():
             assert "GATE_LOAD_FAILED preview only" in code.splitlines()[0]
             assert "package.loadlib" not in code
             cargo = freight.cargo_script(data["plan"])
-            assert cargo.count("loadLayoutFunction(") == len(freight.groups(data["plan"]))
+            assert "loadLayoutFunction(" not in cargo
+            ids,_,_,_,_,tags,_ = freight.fixed_grid(data["plan"])
+            assert list(map(int, re.findall(r"\d+",cargo.splitlines()[0]))) == ids
+            encoded = {int(tag): list(map(int, slots.split(",")))
+                       for tag,slots in re.findall(r"\[(\d+)\]=\{([\d,]+)\}",cargo)}
+            assert encoded == {tag: sorted(ids[b] for b in range(len(ids)) if mask & (1<<b))
+                               for mask,tag in tags.items()}
             assert "makePrompt" not in code and "K2_DrawText" not in code
             # Reject fake tickets and success states even if a scripted flight ends.
             assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)
             assert not re.search(r"spawn\(\w+,\s*['\"]TJPassenger", code)
             assert all(i not in code for i in ("startClimb(", "climbStep(", "serviceHazards(", "SetMovementMode(5"))
             assert all(i not in code for i in ("transferCabinBags", "reclaimDropped", "ServerUse(", "SetActorTickEnabled("))
-            assert "TJCrew:ServerWorkCargo" in code and "TJCrew:ServerRelease" in code
+            assert "TJCrew:ServerRelease" in code
+            # Neither the standalone script nor co-op may rewrite the item
+            # under another player or submit a synthetic placement request.
+            runtime = code + (CABIN / "src/multiplayer.lua").read_text("utf-8")
+            assert all(k not in runtime for k in ("TJCrew:ServerWorkCargo", "ServerWorkCargo(",
+                       "CargoTie.bTurned=", "cargoViews", "shareView", "offGrid"))
+            assert runtime.count(":OnRep_CargoTie()") == 1
+            assert runtime.count("initializeExistingCargo()") == 2
+            assert runtime.index(" g.hold:reset()") < runtime.rindex(" initializeExistingCargo()") < runtime.index("out('MP_CLIENT'")
+            assert not re.search(r"\.CargoTie\.(Cells|bTurned)\s*=(?!=)", runtime)
             assert all(i not in code for i in ("ServerInteract(", "ServerRelease(", "monitorCockpit(",
                                                "ServerClimbOff(", "ServerStowHeld("))
             assert not re.search(r"[\x27\x22]F[45679][\x27\x22]", code)
@@ -241,7 +288,6 @@ def run():
             assert all(i not in code for i in ("SetWorldOriginLocation", "GetWorldOriginLocation", "framePending",
                 "ServerWorkCargo(", "ServerGrab(", "CargoTie.bTurned=", "GrabComponentAtLocation",
                 "SetActorTickEnabled", "strap_fasten", "strap_release", "hold:place(", "hold:press("))
-            assert not re.search(r"\.CargoTie\.Cells\s*=(?!=)\s*(?!mask)", code)
             assert "SetGlobalTimeDilation" not in code and "ServerPilot(" not in code
 
 

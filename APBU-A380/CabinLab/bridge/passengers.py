@@ -84,16 +84,21 @@ def compile_gate(plan, multiplier, folder, *, crew=False):
     target = Path(folder).resolve()
     if target != Path(folder).absolute():
         raise ValueError("请使用离线项目实际路径")
-    signature = hashlib.sha256(config.encode("ascii") + b"".join(f.read_bytes() for f in sorted((root/"native").glob("*")) if f.suffix in (".cpp",".hpp"))).hexdigest()[:16]
+    signature = hashlib.sha256(config.encode("ascii") + b"".join(f.read_bytes() for f in sorted((root/"native").glob("*")) if f.suffix in (".cpp",".hpp",".asm"))).hexdigest()[:16]
     dll = target / ("CabinLabCrew.dll" if crew else f"CabinLabPassengers-{signature}.dll")
     with TemporaryDirectory(prefix="gate-",dir=target) as tmp:
         (Path(tmp)/"cabin.hpp").write_text(config,encoding="ascii")
         compiler = shutil.which("cl.exe",path=env["PATH"])
         if not compiler:
             raise RuntimeError("找不到 x64 C++ 编译器")
+        assembler = shutil.which("ml64.exe",path=env["PATH"])
+        if not assembler:
+            raise RuntimeError("找不到 x64 MASM 编译器")
+        subprocess.run([assembler, "/nologo", "/c", "/Focargo_frame.obj", root/"native/cargo_frame.asm"],
+                       env=env, cwd=tmp, check=True)
         defines = ["/DCABINLAB_CREW"] if crew else []
         subprocess.run([compiler,*defines,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
-                        "/I.",root/"native/passengers.cpp","/link","/INCREMENTAL:NO","/OUT:gate.dll",
+                        "/I.",root/"native/passengers.cpp","cargo_frame.obj","/link","/INCREMENTAL:NO","/OUT:gate.dll",
                         "/IMPLIB:gate.lib","onecore.lib"],env=env,cwd=tmp,check=True)
         os.replace(Path(tmp)/'gate.dll',dll)
     path = "./CabinLabCrew.dll" if crew else dll.as_posix()

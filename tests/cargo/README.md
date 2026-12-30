@@ -1,0 +1,22 @@
+# 货舱隔离回归
+
+面向 Windows 试玩版 27472029，须使用可信的本地构建。请用单独的测试目录，禁止指向正式安装、个人存档或正常游玩的 A380 副本。测试调用原生装卸，不自动操作系统键鼠。按检查项布置角色和物品，读取游戏选中的格号、原物引用、占格、转向、绑带组件位置和包围盒。不会验证按键绑定、音效、画面或结算。
+
+准备 Python 3.11 以上、psutil、两个与游戏安装独立的完整副本和 UE4SS v4。目录参数下需有 logs、host 和 guest。两个角色目录各含独立的 queue-profile 目录和 lab/TrashJet/Binaries/Win64。Win64 下预置 CabinLabCrew.dll、dwmapi.dll、ue4ss/UE4SS.dll、ue4ss/UE4SS.log、ue4ss/Mods/DeckProbe/Scripts/main.lua，ue4ss/Mods/mods.txt 只写一行 DeckProbe : 0。各文件不得为硬链接或重解析点。运行前检查副本空闲、路径及游戏和加载器散列，临时换入当前构建，退出后恢复四个工作文件。测试使用独立用户目录，禁用 Steam 和声音，仅连接本机。不要强行中断恢复过程。
+
+在仓库根目录运行，使用新标签保留之前的日志。第二个位置参数是标签，第三个是本地编译的压缩包。
+
+```powershell
+python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R7.zip all
+```
+
+| 末尾参数 | 复查内容 |
+| --- | --- |
+| all | 两端同时装货、动画未完成时转头、跨列自行车和钢琴、同格竞争 |
+| parallel | 远端同时绑货，取下再绑 |
+| rotate | 两边被占后原版自动转向 |
+| edge | 钢琴占最后四格，检查超过 32767 的编号 |
+| late | 晚加入、两个身份字段相同的箱子，取下再绑 |
+| capacity | 单独启动房主，暂停机舱业务更新，逐格绑货并核对 60 件物品和绑带 |
+
+可单独使用 bike、piano 或 race 排查失败步骤。对应测试用 Lua 仅在测试副本临时加载，不能随玩家包分发。测试结果和游戏文件不要提交。
