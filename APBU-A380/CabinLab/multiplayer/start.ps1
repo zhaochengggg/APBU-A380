@@ -143,6 +143,8 @@ function Start-CrewGame{
    $reader=[IO.StreamReader]::new($fs,$utf)
    $text=$reader.ReadToEnd();$cursor=$fs.Position
   }finally{$fs.Dispose()}
+  if($text -match '\[A38\] MP_GATE_LATE '){Write-Warning '载客倍率启用过晚，本轮旅客可能仍是原版人数。请从一开始创建仅限好友的房间。'}
+  if($text -match '\[A38\] MP_QUEUE (\d+) (\d+)'){Write-Host ("第 {0} 天，待检旅客 {1} 人。" -f $Matches[1],$Matches[2])}
   if($text -match '\[A38\] MP_HOST '){Write-Host '房间已就绪，可以邀请朋友。' -ForegroundColor Green}
   if($text -match '\[A38\] MP_LEFT'){Write-Warning '已离开本局，请关闭游戏并重新启动联机包后再进入其他房间。'}
   if($text -match '\[A38\] MP_JOIN '){Write-Host '一位机组成员已完成同步。' -ForegroundColor Green}

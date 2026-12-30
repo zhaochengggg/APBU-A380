@@ -7,6 +7,26 @@ local protocol='A380/N2/'..plan.signature..'/'..mpBuild
 local HELLO,REPORT,ESCAPE,VIEWS=1,2,3,3
 local BINS=VIEWS+#cargoViews
 local count=BINS+#plan.seats
+-- The game builds the day's queue during level startup, before the room
+-- polling loop sees a local pawn. Prime only a listen host, after the
+-- lobby's privacy flag is known. Clients still wait for a matching host.
+local gatePrimed=false
+local function primeHost(ctx)
+ if gatePrimed or mpSession or mpMode=='join' then return end
+ local a=ctx:get()
+ if not valid(a)then return end
+ local cls=name(a:GetClass())
+ if cls~='TJGameMode' and cls~='TJPlane' and cls~='TJStation' then return end
+ local s=get('TJGameState')
+ if not valid(s) or sys:IsStandalone(s) or not s:HasAuthority() or s.Phase~=0 then return end
+ if mpMode~='host' and not (mpMode=='steam' and s.bFriendsOnly) then return end
+ local before=#(FindAllOf('TJPassenger')or{})
+ installGate()
+ gatePrimed=true
+ out('MP_GATE_PRIMED',cls,s.Day,before)
+end
+if mpMode~='join' then RegisterBeginPlayPreHook(primeHost)end
+
 local function localCrew()
  for _,pc in ipairs(FindAllOf('TJPlayerController') or {})do
   if valid(pc) and pc:IsLocalController()then
@@ -225,7 +245,16 @@ function MP:command(c,id)
  end
 end
 function MP:hostStart(c,pc)
- installGate()
+ if not gatePrimed then
+  out('MP_GATE_LATE',self.s.Day,#(FindAllOf('TJPassenger')or{}))
+  installGate()
+ end
+ -- The terminal also spawns six bystanders of the same class.
+ local waitingAtGate=0
+ for _,a in ipairs(FindAllOf('TJPassenger')or{})do
+  if valid(a) and a.PState==0 then waitingAtGate=waitingAtGate+1 end
+ end
+ out('MP_QUEUE',self.s.Day,waitingAtGate)
  self.ready=true
  local g=A380:create(self.p,self.s,c,pc,{session=self})
  self.game=g

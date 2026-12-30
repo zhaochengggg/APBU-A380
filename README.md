@@ -8,7 +8,7 @@
 
 玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。仅本机双进程通过握手验证，Steam 好友房为实验功能。
 
-打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
+打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R2.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
 
 ```powershell
 python APBU-A380/CabinLab/bridge/package_mp.py
