@@ -47,14 +47,36 @@ function Hold:new(p,s,c,pc,game)
 
  local h=setmetatable({p=p,s=s,c=c,pc=pc,game=game,slots=aimSlots(),pins={},owner={},tied={},turn=false,lastLook=0,lastNotice=-50,closed=false},self)
 
- -- The engine still offers the old invisible anchors upstairs. Never let
- -- that input stow a second item at a removed surface.
+ h.inputs={}
+ -- The demo computes its fourteen cell indices in the old fuselage. Reuse
+ -- the action it selected, never the old index. Defer work until outside
+ -- the native callback so a grab/release cannot recurse through itself.
+ local function mine(ctx)
+  return not h.closed and valid(h.p) and valid(h.c) and name(ctx:get())==name(h.c)
+ end
+ local function capture(a,action)
+  if not valid(a) or not valid(h.pc) or not handsFree(h.c,h.pc)then return end
+  if not sizes[a.Kind]then return end
+  local t=gs:GetTimeSeconds(h.s)
+  if h.mutating or t-(h.lastAction or -10)<.075 then return end
+  if not inHold(h.c)and a.Kind~=22 then return end
+  h.request={a=a,key=name(a),kind=a.Kind,seed=a.Seed,lot=a.CargoLot,action=action,t=t}
+ end
  RegisterHook('/Script/TrashJet.TJCrew:ServerWorkCargo',function(ctx,expected,cell,work)
-  if h.closed or not valid(h.p) or not valid(h.c) or name(ctx:get())~=name(h.c)then return end
+  if not mine(ctx)then return end
+  local a=expected:get()
+  if inHold(h.c)then capture(a,work:get())else h.legacyHint=true end
   cell:set(-1)
-  h.legacyHint=true
  end)
-
+ RegisterHook('/Script/TrashJet.TJCrew:ServerRelease',function(ctx,power)
+  if not mine(ctx)or h.mutating or not valid(h.pc)or not valid(h.c.Held)then return end
+  if power:get()<=0 and tapped(h.pc,'LeftMouseButton')and not tapped(h.pc,'Q')and not tapped(h.pc,'RightMouseButton')then
+   capture(h.c.Held,0)
+  end
+ end)
+ RegisterHook('/Script/TrashJet.TJCrew:ServerGrab',function(ctx,item)
+  if mine(ctx)and not h.mutating then h.grabTime=gs:GetTimeSeconds(h.s)end
+ end)
  return h
 end
 function Hold:say(t)
@@ -75,23 +97,51 @@ function Hold:clear(r)
 end
 function Hold:reset()
  for _,r in pairs(self.tied)do self:unpin(r,true)end
- self.owner={};self.tied={};self.turn=false;self.legacyHint=false
+ self.owner={};self.tied={};self.turn=false;self.legacyHint=false;self.request=nil;self.lastAction=nil;self.reclaim=nil;self.notice=nil;self.peekId=nil
  self.lastNotice=-50
 end
-function Hold:target()
+function Hold:target(loading)
  if not inHold(self.c)then return end
- local cam=self.c.Cam
- local q=air(cam:K2_GetComponentLocation())
- local ray=cam:GetForwardVector()
+ local q,ray=lookRay(self.c)
  local best,score=nil,1e9
- -- Ray-to-cell angle including height: upper and lower shelf cells get
- -- distinct targets even though they share x and y. Use the aisle-side lip.
+ -- Project onto the actual track plane or front of the rack. Aiming over
+ -- an aisle must not silently choose a slot on the opposite side of it.
  for _,v in ipairs(self.slots)do
-  local x,y,z=v.x+(v.rail and 0 or v.sx*38)-q.X,v.y+(v.rail and 0 or v.sy*38)-q.Y,v.z+(v.rail and 0 or 30)-q.Z
-  local dist=math.sqrt(x*x+y*y+z*z)
-  local cos=(ray.X*x+ray.Y*y+ray.Z*z)/math.max(1,dist)
-  local value=1-cos+dist*.00007
-  if cos>.65 and dist<=277 and value<score then score=value;best=v end
+  local d
+  if v.rail then
+   if ray.Z<-.08 then d=(v.z+3-q.Z)/ray.Z end
+  else
+   local toward=ray.X*v.sx+ray.Y*v.sy
+   if toward<-.1 then d=((v.x-q.X)*v.sx+(v.y-q.Y)*v.sy+38)/toward end
+  end
+  if d and d>0 and d<291 then
+   local x,y,z=q.X+d*ray.X-v.x,q.Y+d*ray.Y-v.y,q.Z+d*ray.Z-v.z
+   local u=x*v.ux+y*v.uy
+   local w=v.rail and (y*v.ux-x*v.uy)or z-33
+   if math.abs(u)<51 and math.abs(w)<(v.rail and 48 or 41)then
+    local f=u*u+w*w+d*.45
+    if f<score then score=f;best=v end
+   end
+  end
+ end
+ if not loading then
+  -- A tall crate hides its track. Hit-test the visible item, not its
+  -- settlement anchor at the old world height.
+  local nearest=286
+  for _,r in pairs(self.tied)do
+   if (r.x-q.X)^2+(r.y-q.Y)^2<279^2 and shown(r.a)then
+    local v,e={},{};sys:GetComponentBounds(r.a.Mesh,v,e,{})
+    local at=air(v)
+    local a,b=0,nearest
+    for _,k in ipairs({'X','Y','Z'})do
+     local w=math.abs(ray[k])<.00001 and .00001 or ray[k]
+     local l=(at[k]-e[k]-3-q[k])/w
+     local h=(at[k]+e[k]+3-q[k])/w
+     a=math.max(a,math.min(l,h));b=math.min(b,math.max(l,h))
+    end
+    if b>=a and a<nearest then best=r.cell;nearest=a end
+   end
+  end
  end
  return best
 end
@@ -194,19 +244,20 @@ function Hold:anchor(r)
  m:K2_SetWorldLocation(world(r.x,r.y,r.z),false,{},true)
  alignWeb(r)
 end
-function Hold:place(a,slot,t)
+function Hold:place(a,slot,t,loose)
  if not inHold(self.c)or not slot then return false,'在底舱靠近货位再操作'end
- if not shown(a) or name(a.RootComponent)~=name(a.Mesh) or name(a.Holder)~=name(self.c) or name(self.c.Held)~=name(a) or a.CargoTie.Cells~=0 or self.tied[name(a)] or a.ClosetSlot>=0 then return false,'请先拿起货物'end
+ local carrying=shown(a) and name(a.Holder)==name(self.c) and name(self.c.Held)==name(a)
+ if not shown(a) or name(a.RootComponent)~=name(a.Mesh) or not (carrying or loose and not valid(a.Holder) and not valid(self.c.Held)) or a.CargoTie.Cells~=0 or self.tied[name(a)] or a.ClosetSlot>=0 then return false,'请先拿起货物'end
  local v=loc(self.c)
  if (v.X-slot.x)^2+(v.Y-slot.y)^2>272^2 then return false,'距离太远'end
  local r,why=self:fit(a,slot)
  if not r then return false,why end
  if r.cell.rail and footprintOccupied(r,v) then return false,'请先退到过道'end
- self.c:ServerRelease(0)
+ if carrying then self.c:ServerRelease(0)end
  if valid(a.Holder)or valid(self.c.Held)then return false,'没有成功放手'end
  cargoState(a,r.mask,r.turned)
  if a.CargoTie.Cells~=r.mask then
-  cargoState(a,0,false);self.c:ServerGrab(a,a:K2_GetActorLocation());return false,'物品未能固定'
+  cargoState(a,0,false);if carrying then self.c:ServerGrab(a,a:K2_GetActorLocation())end;return false,'物品未能固定'
  end
  self.tied[r.key]=r;r.since=t
  for _,id in ipairs(r.cells)do self.owner[id]=r end
@@ -216,7 +267,7 @@ function Hold:place(a,slot,t)
  out('HOLD_LOAD',r.key,r.lot,r.kind,r.mask,table.concat(r.cells,','),r.x,r.y,r.z)
  return true,'已绑 '..slotText(r.cell)..' · '..#r.cells..' 格'
 end
-function Hold:take(slot,t)
+function Hold:take(slot,t,releaseOnly)
  local c=self.c
  if not inHold(c)or not slot then return false,'请靠近底舱货位'end
  if valid(c.Held)then return false,'手里已有物品'end
@@ -229,6 +280,11 @@ function Hold:take(slot,t)
  self:unpin(r,false)
  cargoState(a,0,false)
  move(a,r.x,r.y,r.z)
+ if releaseOnly then
+  self:clear(r)
+  out('HOLD_UNSTRAP',r.key,a.CargoLot,a.Kind,slot.id)
+  return true,'已松绑，货物留在原位'
+ end
  c:ServerGrab(a,a:K2_GetActorLocation())
  if name(c.Held)~=r.key or name(a.Holder)~=name(c)then
   if not valid(a.Holder)then
@@ -242,11 +298,11 @@ function Hold:take(slot,t)
 end
 
 function Hold:press(key,t)
- if self.s.Phase<=0 or self.s.Phase>=5 or self.p.F.bCrashed or not inHold(self.c)then
+ if self.s.Phase>=6 or self.p.F.bCrashed or not inHold(self.c)then
   return false,'请在航班中进入底舱后操作'
  end
  if key=='F4'then self.turn=not self.turn;return true,self.turn and '双格货改为跨两排' or '双格货改为沿机身放置'end
- local slot=self:target()
+ local slot=self:target(valid(self.c.Held))
  if not slot then return false,'看向货架或地面格线，再按 F5'end
  if valid(self.c.Held)then return self:place(self.c.Held,slot,t)end
  return self:take(slot,t)
@@ -255,7 +311,7 @@ end
 -- Focus = available, Busy = retrieve, Invalid = target disallowed.
 function Hold:highlight()
  if not self.markers then return end
- local slot=self.s.Phase>=1 and self.s.Phase<5 and not self.p.F.bCrashed and self:target()
+ local slot=self.s.Phase<6 and not self.p.F.bCrashed and self:target(valid(self.c.Held))
  local chosen,r,x,y,z,dx,dy
  if slot then
   local held=self.c.Held;local mode
@@ -344,7 +400,7 @@ function Hold:tick(t,c,pc)
  if self.legacyHint then
   self.legacyHint=false
   if t-self.lastNotice>2.7 then
-   self:say('货位已移到底舱，从货梯下楼 · F5 绑货或取回')
+   self:say('地绑位和矮货架在底舱 · 左键装卸，E 松紧绑带')
    self.lastNotice=t
   end
  end
@@ -360,7 +416,7 @@ function Hold:tick(t,c,pc)
    end
    self:unpin(r,true)
    self:clear(r)
-  elseif phase==0 or phase>=6 then
+  elseif phase>=6 then
    self:unpin(r,false);self:clear(r)
   else
    local v=loc(a);local q=air(a.Mesh:K2_GetComponentLocation())
@@ -375,6 +431,58 @@ function Hold:tick(t,c,pc)
  end
  self:highlight()
  if inHold(c)then
-  if not self.below then self.below=true;self:say('底舱 · 看准位置按 F5 绑货 / 取回，F4 旋转双格货')end
+  if not self.below then self.below=true;self:say('底舱 · 左键绑货 / 取走   E 松紧绑带   Q 散放   F4 转向')end
  else self.below=false end
+end
+
+-- Loose pieces are still physical items. Only fasten a piece actually
+-- resting on the chosen support. Do not grab a nearby item through a wall.
+function Hold:loose(slot)
+ local best,dist=nil,1e9
+ for _,a in ipairs(FindAllOf('TJItem')or{})do
+  if sizes[a.Kind]and shown(a) and not valid(a.Holder) and a.ClosetSlot<0 and a.CargoTie.Cells==0 and name(a.RootComponent)==name(a.Mesh) then
+   local q=loc(a)
+   if (q.X-slot.x)^2+(q.Y-slot.y)^2<131^2 and math.abs(q.Z-slot.z)<107 then
+    local mid,e={},{}
+    sys:GetComponentBounds(a.Mesh,mid,e,{})
+    local v=air(mid)
+    local dz=v.Z-e.Z-slot.z
+    local size=sizes[a.Kind]
+    local x,y=v.X-slot.x,v.Y-slot.y
+    local du,dv=math.abs(x*slot.ux+y*slot.uy),math.abs(y*slot.ux-x*slot.uy)
+    local score=du*du+dv*dv+dz*dz
+    if du<=(size>1 and 90 or 45) and dv<=(size>1 and 82 or 42) and dz>=-11 and dz<=17 and score<dist then
+     best=a;dist=score
+    end
+   end
+  end
+ end
+ return best
+end
+
+function Hold:cargoInput(req,buttonName,t)
+ local a=req and req.a or self.c.Held
+ local loading=(req and req.action==0)or(not req and valid(a))
+ local strap=buttonName=='E'
+ local slot=self:target(loading)
+ if req and req.action~=0 and valid(req.a)then
+  local r=self.tied[req.key]
+  if r and (not slot or self.owner[slot.id]~=r)then
+   local v=loc(self.c)
+   if (r.x-v.X)^2+(r.y-v.Y)^2<252^2 then slot=r.cell end
+  end
+ end
+ if not slot then return end
+ if strap then
+  if valid(self.c.Held)then return end
+  if self.owner[slot.id]then return self:take(slot,t,true)end
+  local obj=self:loose(slot)
+  if obj then return self:place(obj,slot,t,true)end
+  return
+ end
+ if loading then
+  if not valid(a)or not sizes[a.Kind]then return end
+  return self:place(a,slot,t,req~=nil)
+ end
+ if self.owner[slot.id]then return self:take(slot,t,false)end
 end

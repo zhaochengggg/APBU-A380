@@ -9,7 +9,9 @@ local function seatText(i)
 end
 function A380:message(text)
  if self.opts.notify==false then return end
- toast(self.s,'A380  '..text,text)
+ if self.reportKey then
+  self.report={key=self.reportKey,text=text,untilT=now(self.s)+(self.reportKey=='F8'and 4 or 2.25)}
+ else toast(self.s,'A380  '..text,text)end
  out('NOTICE',text)
 end
 -- Warn the player upstairs if the flight deck needs attention. Read only.
@@ -140,9 +142,11 @@ function A380:keys(t)
  if self.framePending then runwayOrigin(self)end
  self.keyState=self.keyState or {}
  for _,k in ipairs({'F4','F5','F6','F7','F8','F10'})do
-  local pressed=self.pc:IsInputKeyDown({KeyName=FName(k)})
-  if pressed and not self.keyState[k] then self:command(k,t)end
-  self.keyState[k]=pressed
+  if edge(self.keyState,self.pc,k,t)and not self.pc.bShowMouseCursor and not gs:IsGamePaused(self.c)then
+   self.reportKey=k~='F4' and k or nil
+   self:command(k,t)
+   self.reportKey=nil
+  end
  end
 end
 function A380:closeStandby()

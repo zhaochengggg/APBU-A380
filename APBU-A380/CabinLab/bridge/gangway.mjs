@@ -1,7 +1,7 @@
 import {Shape,component} from 'cabinlab/geometry.js'
 // Transition platforms are airport equipment, independent of the aircraft hull.
 export function gangways({h,meshObject,plan:P,box}){
- const active=P.doors.filter(q=>[7,8,0].includes(q.kind))
+ const active=P.doors.filter(q=>q.kind===7||q.deck===2||q.rear)
  const ground=-160
  for(const v of active){
   const depth=v.deck===2?119:65,height=v.z-ground

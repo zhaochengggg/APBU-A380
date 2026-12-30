@@ -1,0 +1,132 @@
+"""Compile both tracked layouts and check the game-side projection without the game."""
+import json
+import math
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+CABIN = ROOT / "APBU-A380" / "CabinLab"
+sys.path.insert(0, str(CABIN / "bridge"))
+import snapshots  # noqa: E402
+
+
+def check_projection(data, version, signature, expected):
+    p = data["plan"]
+    meshes = data["report"]["meshes"]
+    boxes = p["boxes"]
+
+    def parts(tag):
+        return [b for b in boxes if b[0] == tag]
+
+    assert p["signature"] == signature and p["counts"] == expected
+    seats = p["seats"]
+    assert len(seats) == sum(expected) == len(p["routes"])
+    assert len({tuple(row["bin"]) for row in seats}) == len(seats)
+    assert not any(row.get("tuck") for row in seats)
+    assert len(parts("personal")) == len(seats)
+    assert len(p["wcs"]) == 1
+    wc = p["wcs"][0]
+    assert any(abs(x - wc["keyX"]) < length / 2 for _, x, _, _, length, *_ in parts("lavface"))
+    assert abs(wc["keyX"] - wc["x"]) > wc["l"]
+    cargo = p["cargo"]
+    assert cargo["deck"] == 2 and cargo["kind"] == 8
+    assert p["rear"]["kind"] == 0 and p["rear"]["deck"] == 0
+    assert p["entry"]["kind"] == 7
+    assert {d["kind"] for d in p["doors"]} == {0, 7, 8, 9, 10}
+    for door in p["doors"]:
+        art = meshes["Leaf" + str(door["id"])]
+        if door["kind"] in (8, 9, 10):
+            # At the open stop the full leaf needs to clear the threshold.
+            theta = math.radians(-98 * door["s"])
+            dx = min(x * math.cos(theta) - y * math.sin(theta)
+                     for x in (art["min"][0], art["max"][0])
+                     for y in (art["min"][1], art["max"][1]))
+            assert door["clearance"] + dx >= 5
+        if door["kind"] in (9, 10):
+            assert not parts("apron" + str(door["id"]))
+            for seat in seats:
+                if seat["d"] == 0:
+                    assert abs(door["x"] - seat["x"]) >= (door["l"] + seat["l"]) / 2
+            for wall in parts("skin0"):
+                _, x, y, z, length, _, height, *_ = wall
+                if y * door["s"] > 0 and abs(x - door["x"]) < (length + door["l"]) / 2 - .1:
+                    assert z - height / 2 > door["z"] + 136, "wing hatch blocked"
+        if door["deck"] == 2:
+            assert parts("apron" + str(door["id"]))
+
+    decks = p["mounts"]
+    ground = [point for m in decks if m["rail"] for point in m["points"]]
+    shelves = [point for m in decks if not m["rail"] for point in m["points"]]
+    # Native wing faults are recognized outside 202 cm from the centerline.
+    assert max(abs(b[2]) + b[5] / 2 for b in parts("deck2")) < 202
+    assert (len(ground), len(shelves)) == (44, 16)
+    assert len({tuple(point) for point in ground + shelves}) == 60
+    assert parts("rackTray") and parts("rackPost")
+    for x, y, z in shelves:
+        for _, a, b, c, length, width, height, *_ in parts("rackTray") + parts("rackPost"):
+            if abs(x - a) < length / 2 + 27 and abs(y - b) < width / 2 + 20:
+                assert c + height / 2 <= z + .5 or c - height / 2 >= z + 50
+
+    service = p["service"]
+    assert len(parts("wingStep")) == len(parts("crankBase")) == 2
+    for side in (-1, 1):
+        assert any(b[2] * side > 0 for b in parts("wingRail"))
+    for key in ("engine", "ice", "leak"):
+        for x, y, z in service[key]:
+            assert z >= min(200, p["baseZ"] - 48), "repeated wing hazard relocation"
+            assert any(abs(x - a) < length / 2 and abs(y - b) < width / 2 and 0 < z - c < 99
+                       for _, a, b, c, length, width, *_ in parts("wing")), (key, x, y, z)
+    assert "HatchCover" in meshes and parts("roofWalk") and parts("guard")
+    for ladder in (p["hatch"], service["ladder"]):
+        path = ladder["path"]
+        assert abs(path[-1][2] - p["roofZ"]) < 5
+        assert abs(path[-1][1]) < 2
+        # The cabin ladder is one continuous vertical segment. Only
+        # the endpoints must lie on physical supports.
+        assert all(math.dist(a, b) > 0 for a, b in zip(path, path[1:]))
+        x, y, z = path[-1]
+        assert any(abs(x - a) < length / 2 and abs(y - b) < width / 2 and abs(z - c - h / 2) < 5
+                   for _, a, b, c, length, width, h, *_ in parts("roofWalk"))
+    exterior = service["ladder"]["path"]
+    x, y, z = exterior[0]
+    assert any(abs(x - a) < length / 2 and abs(y - b) < width / 2 and abs(z - c - h / 2) < 14
+               for _, a, b, c, length, width, h, *_ in parts("ladderFoot"))
+    assert all(abs(x - a) > length / 2 + 20 for _, a, b, _, length, *_ in parts("guard")
+               if b > 0 and length > 120)
+    assert p["hatch"]["path"][0] == [p["hatch"]["x"], p["hatch"]["y"], p["hull"][1][2]]
+    print(f"PASS {version} {signature}: {len(seats)} seats, 60 cells, matched doors, both service routes")
+
+
+def run():
+    if not __debug__:
+        raise RuntimeError("Run with Python assertions enabled")
+    layouts = {s["id"]: s for s in snapshots.saved()}
+    with TemporaryDirectory(prefix="CabinLab-tests-") as tmp:
+        folder = Path(tmp)
+        js = folder / "check.cjs"
+        subprocess.run(["node", CABIN / "bridge" / "compile.cjs", js], cwd=CABIN, check=True)
+        for version, expected in (("01", [8, 18]), ("02", [18, 18])):
+            layout = layouts[version]
+            signature = snapshots.sig(layout)
+            source = json.dumps({"model": layout["model"], "sig": signature}).encode("utf-8")
+            out = folder / version
+            subprocess.run(["node", js, out], cwd=CABIN, input=source, check=True)
+            data = json.loads(out.with_suffix(".audit").read_text("utf-8"))
+            check_projection(data, version, signature, expected)
+            player = folder / (version + "-player.lua")
+            subprocess.run([sys.executable, CABIN / "bridge" / "launch.py",
+                            "--version", version, "--dest", player], check=True)
+            code = player.read_text("utf-8")
+            assert out.with_suffix(".lua").read_text("utf-8") in code
+            modules = ("fit", "attach", "interaction", "hold", "systems", "overhead",
+                       "manifest", "cabinOps", "orders", "exit", "prompt", "live")
+            sequence = "\n".join((CABIN / "src" / (name + ".lua")).read_text("utf-8-sig")
+                                 for name in modules)
+            assert code.endswith(sequence)
+            assert "SetGlobalTimeDilation" not in code and "ServerPilot(" not in code
+
+
+if __name__ == "__main__":
+    run()

@@ -27,26 +27,33 @@ export function interior(c){
    const u=x+t*A
    const depth=abs(toHull(u,50)-y)
    wallEnd(u,y,q,top,s,pearl)
-   B.box(edge,u,y,q+top/2,5,5,top)
+   B.box(edge,u,y,q+top/2,5,7,top-.25)
    for(let j=0;j<7;j++){
     let height=top/7,a=j*height
     const b=toHull(u,a+height/2)
     box('lavend',u,(y+b)/2,q+a+height/2,5,abs(b-y),height)
    }
-   panel('lavface',pearl,x+t*(A+L/2)/2,y,q+top/2,A-L/2,5,top)
-   B.box(mint,x+t*(A+L/2)/2,y-s*2.75,q+151,A-L/2+.2,1,23)
-   B.box(navy,x+t*(L/2+1),y-s*2,q+H*.5,2,4,H)
+   panel('lavface',pearl,x+t*(A+L/2)/2,y,q+top/2,A-L/2,5,top-.4)
+   B.box(mint,x+t*(A+L/2)/2,y-s*3.45,q+151,A-L/2-4,1,23)
+   B.box(navy,x+t*(L/2+1.3),y-s*1.1,q+H*.5,2.1,6.6,H-.8)
    B.box(edge,u,y+s*depth*.5,q+4,7,depth,8)
   }
   panel('lavhead',pearl,x,y,q+(H+top)/2,L,5,top-H)
   B.box(mint,x,y-s*3,q+(H+top)/2,2*A,1.2,top-H)
   // Small illuminated lavatory pictogram & keep-clear sill.
   const mark=x+s*(A-12)
-  B.box(navy,mark,y-s*3.5,q+151,19,2,24)
+  B.box(navy,mark,y-s*4.9,q+151,19,1.4,24)
+  // The stock lavatory uses a button fixed to the jamb on both sides.
+  const keyX=hinge+s*(L+11.5)
+  for(const face of [-1,1]){
+   B.box(navy,keyX,y+face*3.8,q+103,16,3,24)
+   B.box('#61cccb',keyX,y+face*6,q+103,10.5,2.1,10.5)
+   B.box(pearl,keyX,y+face*7.5,q+103,6,.9,1.1)
+  }
   for(let k of [-4,4]){
-   B.box(pearl,mark+k,y-s*5,q+157,4,1,4)
-   B.box(pearl,mark+k,y-s*5,q+149,4.8,1,9)
-   for(let u of [-1.3,1.3])B.box(pearl,mark+k+u,y-s*5,q+143,1.5,1,5)
+   B.box(pearl,mark+k,y-s*6.5,q+157,4,1,4)
+   B.box(pearl,mark+k,y-s*6.5,q+149,4.8,1,9)
+   for(let u of [-1.3,1.3])B.box(pearl,mark+k+u,y-s*6.5,q+143,1.5,1,5)
   }
   B.box(brass,x,y,q+.8,L,4,1)
   const rear=s*min(abs(toHull(x,48))-48,abs(y)+164)
@@ -64,7 +71,7 @@ export function interior(c){
   B.beam(gray,[sink,sinkY+s*21,q+99],[sink,sinkY+s*8,q+99],2)
   B.box(edge,sink+s*20,sinkY,q+133,3,50,62)
   B.box('#8ebdce',sink+s*18,sinkY,q+133,2,44,56)
-  P.wcs.push({x:hinge,y,q,s,sz:H/200,l:L,pan:[x-s*31,rear,q]})
+  P.wcs.push({x:hinge,y,q,s,keyX,sz:H/200,l:L,pan:[x-s*31,rear,q]})
   P.lights.push([x,y+s*63,q+top-12,5200,199])
  }
  const tools=list('tools')[0]
@@ -129,7 +136,7 @@ export function interior(c){
   for(let s of [-1,1])B.box(brass,x,y+s*(W*.5+3),q+1,L,5,2)
   if(!P.hatch){
    P.hatch={x,y,q,ht,l:L,w:W}
-   meshObject(lid.make('Service access'),'Lift',[0,0,0])
+   meshObject(lid.make('Hatch cover'),'HatchCover',[x,y,ht+.2])
   }else meshObject(lid.make('Hatch'),'Fitments',[x,y,ht])
  }
  // Low grip strips on the crown, no shell extension. The antenna is a real station.

@@ -8,28 +8,34 @@ import {interior} from './interior.mjs'
 import {bins} from './lockers.mjs'
 import {gangways} from './gangway.mjs'
 import {routes} from './paths.mjs'
+import {addExits,serviceArea} from './service.mjs'
 const input=JSON.parse(fs.readFileSync(0,'utf8'))
 const m=M.normalize(input.model), h=m.hull, list=t=>m.parts.filter(o=>o.type===t), counts=M.stats(m)
 function requireFit(test,why){if(!test)throw Error(why)}
 requireFit(input.sig.match(/^[a-f0-9]{12}$/),'坏的版本标记')
 requireFit(h.hold>=h.slab+140 && h.gap>=h.slab+185,'三层净高不够，货舱需至少 140 cm，主舱至少 185 cm')
 requireFit(counts[0]+counts[1]>=10 && !list('seat').some(o=>o.deck===2),'快照需要至少十个主舱或上舱座位')
+// Add only the two game-specific wing hatches to this transient copy.
+// Shell triangles, window exclusions and collision all read the same apertures.
+const savedIssues=M.inspect(m).issues
+const exits=addExits(m,requireFit)
 const body=G.aircraftBody(m,{mode:'outer',flightDeck:true})
 const underside=Math.min(...body.children.map(o=>new T.Box3().setFromObject(o).min.y))
 const baseZ=Math.max(h.hold+84,Math.ceil(-160-underside+21))
 const z=d=>baseZ+M.floorZ(h,d)
-const fwd=list('door').filter(o=>o.deck===0&&o.side<0).sort((a,b)=>b.x-a.x)[0]
+const fwd=list('door').filter(o=>o.deck===0&&o.side<0&&!exits.includes(o)).sort((a,b)=>b.x-a.x)[0]
 requireFit(fwd&&fwd.l>=80&&fwd.h>=148,'需要一扇可登机的左侧主舱门')
-const aft=list('door').filter(o=>o!==fwd&&o.side===-1&&!o.deck).sort((a,b)=>a.x-b.x)[0]
+const freight=list('door').find(o=>o.deck===2)
+const aft=list('door').filter(o=>o!==fwd&&!exits.includes(o)&&o.side===-1&&!o.deck).sort((a,b)=>a.x-b.x)[0]
 const st=list('stair'),main=st.filter(o=>!o.deck).sort((a,b)=>a.sub-b.sub||b.x-a.x)[0]
 requireFit(main && st.some(o=>o.deck===2),'需要一部上楼梯和一部货梯')
 const stairs=st.map(o=>({deck:o.deck,sub:o.sub,x:o.x,y:o.y,z:z(o.deck),a:o.a,l:o.l,w:o.w,h:o.h,
  ends:M.stairEnds(o),trace:M.stairTrack(o).map(([x,y,t])=>[x,y,z(o.deck)+t])}))
 for(const o of st){const s=M.stairInfo(o);requireFit(s.angle<49 && s.clear>45,'楼梯过陡或过窄，请加长或加宽')}
 const units=list('door').map((o,i)=>{
- let kind=o===fwd?7:o===aft?8:o.deck===2?0:o.side===1?10:9
+ let kind=o===fwd?7:o===freight?8:exits.includes(o)?(o.side>0?10:9):0
  const pivot=M.hinge(h,o);pivot[2]+=baseZ
- return {id:i+1,kind,x:o.x,y:o.y,z:z(o.deck),s:o.side,l:o.l,h:o.h,pivot,deck:o.deck,
+ return {id:i+1,kind,rear:o===aft,x:o.x,y:o.y,z:z(o.deck),s:o.side,l:o.l,h:o.h,pivot,deck:o.deck,
   mid:M.half(h,o.x,M.floorZ(h,o.deck)+o.h*.5)*o.side}
 })
 const seats=list('seat').map(o=>({x:o.x,y:o.y,z:z(o.deck),d:o.deck,a:o.a,l:o.l,w:o.w,h:o.h}))
@@ -53,7 +59,7 @@ const all=rows.flatMap(a=>a)
 const seatsByDist=all.map((s,i)=>i).sort((a,b)=>all[b].d-all[a].d||all[a].x-all[b].x||all[b].y-all[a].y)
 const deck={signature:input.sig,baseZ,gap:h.gap,slab:h.slab,hold:h.hold,width:h.width,len:h.len,
   seats:all,order:seatsByDist,stairs,main:st.indexOf(main)+1,doors:units,counts,
-  entry:units.find(d=>d.kind===7),rear:units.find(d=>d.kind===8),roofZ:baseZ+h.height-h.belly,
+  entry:units.find(d=>d.kind===7),rear:units.find(d=>d.rear),cargo:units.find(d=>d.kind===8),roofZ:baseZ+h.height-h.belly,
   hull:[],boxes:[],lights:[],racks:[],mounts:[],parts:{},info:[],groups:[],windows:[],kit:[],steps:[]}
 const plan=deck
 for(const s of [1,-1])for(const [lo,hi,b,t] of G.windows(h,list('door').filter(o=>o.side===s))){
@@ -71,7 +77,7 @@ for(const o of holds){
  }
  plan.mounts.push({rail:!dat.shelf,cols:dat.cols,x:o.x,y:o.y,a:o.a,points})
 }
-const report={input:input.sig,baseZ,counts,native:[],omitted:[],meshes:{},triangles:0,issues:M.inspect(m).issues}
+const report={input:input.sig,baseZ,counts,native:[],omitted:[],meshes:{},triangles:0,issues:savedIssues}
 const chunks=new Map(),vec=new T.Vector3(),col=new T.Color()
 const round=(n,d=3)=>Number(n.toFixed(d))
 function meshObject(o,name,offset=[0,0,baseZ]){
@@ -127,7 +133,7 @@ for(const o of m.parts){
 }
 const art=new G.Shape()
 const ctx={m,h,list,plan,art,meshObject,z,baseZ,report,requireFit}
-buildPhysics(ctx);interior(ctx);bins(ctx);gangways(ctx);routes(ctx)
+buildPhysics(ctx);interior(ctx);bins(ctx);serviceArea(ctx,chunks);gangways(ctx);routes(ctx)
 meshObject(art.make('Adapted furnishings'),'Fitments',[0,0,0])
 const f=process.argv[2],out=fs.openSync(f+'.lua','w')
 function lua(v){
@@ -147,4 +153,3 @@ for(const {part,key,c,a} of chunks.values()){
 fs.writeSync(out,'end\n');fs.closeSync(out)
 fs.writeFileSync(f+'.audit',JSON.stringify({plan,report}))
 console.log('CabinLab '+input.sig+'  '+counts.join('+')+' seats, '+st.length+' stairs, '+plan.mounts.reduce((n,t)=>n+t.points.length,0)+' cells, '+report.triangles+' faces, '+plan.boxes.length+' collision boxes.')
-

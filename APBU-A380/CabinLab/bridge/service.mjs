@@ -1,0 +1,225 @@
+import * as M from 'cabinlab/model.js'
+const {abs,max,min,hypot,atan2,PI,cos,sin}=Math
+const deg=180/PI
+const clamp=(x,a,b)=>max(a,min(b,x))
+const zinc='#668593',gold='#f2b448',navy='#253d51',rim='#cedee2'
+
+// Use the clear space between the SAME rows on both sides. This is a
+// runtime adaptation only. No edits to the user's serialised draft.
+export function addExits(m,requireFit){
+ const h=m.hull
+ const xs=[-h.len*.034,h.len*.089]
+ let spans=[xs]
+ for(const o of m.parts){
+  if(o.deck!==0&&!M.opensAt(o,0))continue
+  if(['tie','shelf','cargo','rack'].includes(o.type))continue
+  const {x0,x1}=M.bounds(o)
+  spans=spans.flatMap(([a,b])=>x0>=b||x1<=a?[[a,b]]:[[a,min(x0,b)],[max(a,x1),b]].filter(([l,r])=>r>l))
+ }
+ const best=spans.filter(([a,b])=>b-a>=74).map(([a,b])=>{
+  const l=min(86,b-a-2),x=clamp(h.len*.0296,a+l/2+1,b-l/2-1)
+  return {x,l,cost:abs(h.len*.0296-x)+2*(86-l)}
+ }).sort((a,b)=>a.cost-b.cost)[0]
+ requireFit(best,'主舱机翼上方需留出 74 cm 宽的横向过道，通往左右维修出口')
+ const doors=[-1,1].map(s=>{
+  const o={...M.obj('door',best.x,s*200,0,{id:s<0?'gameWingL':'gameWingR',name:'翼上出口',l:best.l,h:min(166,h.gap-h.slab-8)}),w:h.skin}
+  o.y=M.doorY(h,o)
+  return o
+ })
+ m.parts.push(...doors)
+ return doors
+}
+
+// Read the skin actually emitted by the designer. Horizontal slices exclude
+// the tail. The uppermost intersecting triangle sets the surface height.
+function sampleWing(chunks,h){
+ const bands=new Map()
+ for(const {part,a}of chunks.values()){
+  if(part!=='AMV')continue
+  for(let i=0;i<a.length;i+=12){
+   const [x,y,z,x1,y1,z1,x2,y2,z2]=a.slice(i,i+9)
+   if(max(y,y1,y2)<h.width*.40||max(x,x1,x2)<-h.len*.34)continue
+   const dx=x1-x,dy=y1-y,dz=z1-z,u=x2-x,v=y2-y,w=z2-z,det=dx*v-dy*u
+   if(abs(det)<.0001)continue
+   const face={x,y,z,dx,dy,dz,u,v,w,det,lo:min(x,x1,x2),hi:max(x,x1,x2)}
+   for(let band=Math.floor(min(y,y1,y2)/40);band<=Math.floor(max(y,y1,y2)/40);band++){
+    if(!bands.has(band))bands.set(band,[])
+    bands.get(band).push(face)
+   }
+  }
+ }
+ return (a,b)=>{
+  b=abs(b)
+  let q=-Infinity
+  for(const t of bands.get(Math.floor(b/40))||[]){
+   if(a<t.lo||a>t.hi)continue
+   let i=((a-t.x)*t.v-(b-t.y)*t.u)/t.det,j=((b-t.y)*t.dx-(a-t.x)*t.dy)/t.det
+   if(i>=-1e-6&&j>=-1e-6&&i+j<=1.000001)q=max(q,t.z+i*t.dz+j*t.w)
+  }
+  return q
+ }
+}
+
+export function serviceArea(ctx,chunks){
+ const {plan:P,h,art:B,box,baseZ:Z,requireFit}=ctx
+ const height=sampleWing(chunks,h)
+ for(const d of P.doors){
+  // The curved cargo and maintenance doors otherwise protrude into
+  // the walkway even when fully open. Free the full width of the opening.
+  if(d.deck!==2 && d.kind!==9 && d.kind!==10)continue
+  const leaf=ctx.report.meshes['Leaf'+d.id]
+  d.clearance=12+max(abs(leaf.min[1]),abs(leaf.max[1]))
+ }
+ const scale=h.len/3960,root=h.width/2
+ const wing=P.doors.find(o=>o.kind===10)
+ const x=wing.x,y0=abs(wing.y)-6
+ const yr=root+116*scale
+ // Tufts of painted walkway follow the mesh. Keep the walkway clear even
+ // when the wing root is one step lower than the cabin floor.
+ const rampZ=height(x,yr)+2
+ requireFit(Number.isFinite(rampZ),'机翼出口下方没有可通行的翼面')
+ const end=max(yr,y0+1.3*abs(Z-rampZ))
+ const crest=height(x,end)+2
+ const w=wing.l-1,ang=atan2(crest-Z,end-y0),L=hypot(end-y0,crest-Z)
+ const service={ex:x,front:root,engine:[],ice:[],leak:[]}
+ P.service=service
+ const engineX=232*scale,engineY=root+321*scale
+ const iceX=80*scale,iceY=root+246*scale
+ const leakX=191*scale,leakY=root+158*scale
+ // Both wings use the same AMV airfoil section. Follow its change in pitch
+ // and dihedral. Reject any tile whose corners would extend into air.
+ const dx=74*scale,dy=70*scale
+ for(let j=0;j<24;j++){
+  const y=root-4+j*dy+dy/2
+  for(let i=-18;i<8;i++){
+   const cx=(i+.5)*dx,q=height(cx,y)
+   if(!Number.isFinite(q)||q<Z-103*scale)continue
+   const [a,b,c,d]=[height(cx-dx*.48,y),height(cx+dx*.48,y),height(cx,y-dy*.48),height(cx,y+dy*.48)]
+   if(![a,b,c,d].every(Number.isFinite)||max(a,b,c,d)-min(a,b,c,d)>44*scale)continue
+   const pitch=atan2(b-a,dx*.96),slope=atan2(d-c,dy*.96)
+   for(const sign of [-1,1])box('wing',cx,sign*y,q-2.1,dx/cos(pitch)+1.1,dy/cos(slope)+1.1,5,pitch*deg,0,-sign*slope*deg)
+  }
+ }
+ for(const sign of [-1,1]){
+  const ramp=(sx,f,o=0)=>[x+sx*w/2,sign*(y0+(end-y0)*f),Z+(crest-Z)*f+o]
+  box('wingStep',x,sign*((y0+end)/2+2*sin(ang)),(Z+crest)/2-2*cos(ang),L+.7,w,4,ang*deg,sign*90)
+  B.face(zinc,ramp(-1,0,.7),ramp(1,0,.7),ramp(1,1,.7),ramp(-1,1,.7))
+  for(let line of [-1,1])B.beam(gold,ramp(line,0,1.5),ramp(line,1,1.5),1.55)
+  for(let t=.11;t<1;t+=.16)B.beam(navy,ramp(-.92,t,1.1),ramp(.92,t,1.1),1)
+  // A lit yellow grab bar at each wing hatch. The trigger is the original exit.
+  for(let side of [-1,1]){
+   const ax=x+side*(wing.l/2+3)
+   B.beam(gold,[ax,sign*(M.half(h,ax,53)-h.skin-2),Z+53],[ax,sign*(M.half(h,ax,135)-h.skin-2),Z+135],2.4)
+  }
+  const q=height(engineX,engineY)
+  requireFit([q,crest,height(iceX,iceY),height(leakX,leakY)].every(Number.isFinite),'发动机和维修点必须落在实际翼面上')
+  const side=sign>0?1:0
+  service.engine[side]=[engineX,sign*engineY,q+79]
+  service.ice[side]=[iceX,sign*iceY,height(iceX,iceY)+5]
+  service.leak[side]=[leakX,sign*leakY,height(leakX,leakY)+3]
+  // Portable hand-crank stand at the working position of each engine bank.
+  const yy=sign*engineY
+  B.box(navy,engineX,yy,q+4,63,49,9)
+  B.box(zinc,engineX,yy,q+42,34,27,77)
+  B.box(gold,engineX,yy,q+78,46,32,5)
+  B.box(navy,engineX,yy+sign*13,q+88,40,6,22)
+  box('crankBase',engineX,yy,q+39,41,32,80)
+  for(const s of [-1,1])B.beam(rim,[engineX+s*22,yy-sign*19,q+6],[engineX+s*12,yy,q+62],2.6)
+  for(let j=1;j<9;j++){
+   const t=j/9,px=x+(engineX-x)*t,py=end+(engineY-63-end)*t
+   const b=height(px,py)
+   if(Number.isFinite(b))B.box(gold,px,sign*py,b+1.2,7,14,1.7)
+  }
+ }
+ // Outside ladder follows the starboard shell and ends beside the catwalk.
+ // Store a separate path for the centre of the player's capsule.
+ const ideal=clamp(x-205*scale,-129*scale,-67*scale)
+ const panes=P.windows.filter(p=>p[3]===1).map(p=>p[0]).sort((a,b)=>a-b)
+ const gaps=panes.slice(1).map((u,i)=>(u+panes[i])/2).filter(u=>abs(u-ideal)<65)
+ const lx=gaps.sort((a,b)=>abs(a-ideal)-abs(b-ideal))[0]??ideal
+ const foot=height(lx,root+54)
+ requireFit(Number.isFinite(foot),'右翼登顶梯底部必须落在翼面上')
+ // The demo has a 57 cm high rail along the aft edge of each work
+ // area and a short angled return. Keep the rest of the wing exposed.
+ // Sample the wing itself so the rail follows its pitch along the span.
+ const aft=lx-55*scale
+ const railEnd=engineY+172*scale
+ for(const s of [-1,1]){
+  let last
+  for(let j=0;j<=11;j++){
+   const x=aft+max(0,j-9)*48*scale
+   const y=(root+6)+(railEnd-root-6)*min(9,j)/9+max(0,j-9)*47*scale
+   const z=height(x,y)
+   requireFit(Number.isFinite(z),'机翼后缘的维修护栏需要支撑')
+   const pt=[x,s*y,z]
+   const edge=(p,q)=>[p[0],p[1],p[2]+q]
+   B.beam(navy,edge(pt,-3),edge(pt,55),2.1)
+   if(last){
+    const dx=x-last[0],dy=s*y-last[1],dz=z-last[2],len=hypot(dx,dy)
+    const q=edge(pt,55)
+    B.beam(gold,edge(last,55),q,2.3)
+    B.beam(zinc,edge(last,26),edge(pt,26),1.45)
+    B.beam(navy,edge(last,4),edge(pt,4),3.1)
+    box('wingRail',(x+last[0])/2,(s*y+last[1])/2,(z+last[2])/2+25,
+        hypot(len,dz)+1,5,64,atan2(dz,len)*deg,atan2(dy,dx)*deg)
+   }
+   last=pt
+  }
+ }
+ const sect=M.section(h,lx)
+ const path=[],rungs=[]
+ const crown=sect.hi+Z
+ let prev=-99
+ for(let z=foot+7;z<crown-22;z+=2){
+  const y=M.half(h,lx,z-Z)+7
+  if(!rungs.length||hypot(z-prev,y-rungs.at(-1)[1])>=23){rungs.push([lx,y,z]);prev=z}
+ }
+ for(let y=rungs.at(-1)[1]-20;y>=35;y-=21)rungs.push([lx,y,Z+M.arcHeight(sect,y)+7])
+ const shift=(a,dx)=>[a[0]+dx,a[1],a[2]]
+ for(const side of [-1,1])B.path(gold,rungs.map(p=>shift(p,side*20.5)),2.7)
+ for(const p of rungs){
+  B.beam(navy,shift(p,-20.5),shift(p,20.5),2.5)
+  B.beam(zinc,shift(p,-14),shift(p,14),2.85)
+ }
+ // Stay outside the hull at shoulder and heel height during the transition.
+ for(let z=foot+11;z<crown;z+=10){
+  const y=max(...[0,20,45,70,95,111].map(d=>M.half(h,lx,z-Z+d)))
+  if(z>crown-20)break
+  path.push([lx,y+43,z])
+ }
+ path.push([lx,path.at(-1)[1]-10,crown+5],[lx,37,crown+5],[lx,0,crown+.4])
+ service.ladder={x:lx,foot,top:crown,path}
+ // The stock aircraft has a railed roof walk. Cover the approach as well
+ // as the antenna, leaving exactly one break at the starboard ladder.
+ const hatch=P.hatch
+ const from=min(lx-72,hatch?hatch.x-hatch.l*.5-42:lx-142),to=P.radio[0]+99
+ const floor=P.roofZ+.25
+ for(const [a,b] of (hatch?[[from,hatch.x-hatch.l/2],[hatch.x+hatch.l/2,to]]:[[from,to]])){
+  if(b<=a)continue
+  B.box(zinc,(a+b)/2,0,floor-2,b-a,108,4)
+  box('roofWalk',(a+b)/2,0,floor-2,b-a,108,4)
+ }
+ function guard(a,b){
+  const length=hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(length/105)
+  if(length<2)return
+  const at=(t,off)=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),floor+off]
+  const angle=atan2(b[1]-a[1],b[0]-a[0])*deg
+  box('guard',...at(.5,45),length,4,94,0,angle)
+  B.beam(navy,at(0,6),at(1,6),3)
+  B.beam(zinc,at(0,44),at(1,44),1.65)
+  B.beam(gold,at(0,90),at(1,90),2.45)
+  for(let i=0;i<=n;i++)B.beam(navy,at(i/n,-6),at(i/n,90),2.6)
+ }
+ guard([from,-55],[to,-55])
+ guard([from,55],[lx-38,55]);guard([lx+38,55],[to,55])
+ for(const x of [from,to])guard([x,-55],[x,55])
+ // A visible pad and collision cover close the gap only at the lower threshold.
+ for(let side of [-1,1])B.beam(gold,[lx+side*29,root+8,foot+8],[lx+side*29,root+71,foot+8],2)
+ const y=root+42
+ B.box(zinc,lx,y,foot+1,60,76,4)
+ box('ladderFoot',lx,y,foot-1,63,80,8)
+ if(P.hatch){
+  const o=P.hatch
+  o.path=[[o.x,o.y,o.q],[o.x,o.y,o.ht+4],[o.x+o.l*.5+36,o.y,o.ht+2]]
+ }
+}

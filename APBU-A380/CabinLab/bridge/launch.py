@@ -6,7 +6,7 @@ import snapshots as snap
 
 root=Path(__file__).resolve().parents[1]
 before=('common','labspawn','extra')
-after=('fit','attach','hold','systems','overhead','manifest','cabinOps','orders','exit','live')
+after=('fit','attach','interaction','hold','systems','overhead','manifest','cabinOps','orders','exit','prompt','live')
 def select(versions):
  import tkinter as tk
  from tkinter import ttk

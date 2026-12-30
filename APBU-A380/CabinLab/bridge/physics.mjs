@@ -133,5 +133,16 @@ export function buildPhysics(c){
    }
   }
  }
- for(const o of m.parts)if(['shelf','bench','wall'].includes(o.type))box(o.type,o.x,o.y,z(o.deck)+o.h/2,o.l,o.w,o.h,0,o.a)
+ // Leave the mouths open. A single solid box makes a loose suitcase
+ // collide with empty air before it can reach either shelf.
+ for(const o of list('shelf')){
+  const {l,w,a}=o,q=z(o.deck)
+  for(const b of [1.5,74,147.5])box('rackTray',o.x,o.y,q+b,l,w,3,0,a)
+  const cols=Math.max(1,Math.round(l/84))
+  for(let j=0;j<=cols;j++)for(const side of [-1,1]){
+   const u=max(-l/2+2,min(l/2-2,-l/2+l*j/cols))
+   box('rackPost',...M.point(o,u,side*(w/2-3)),q+74,4,6,148,0,a)
+  }
+ }
+ for(const o of m.parts)if(['bench','wall'].includes(o.type))box(o.type,o.x,o.y,z(o.deck)+o.h/2,o.l,o.w,o.h,0,o.a)
 }

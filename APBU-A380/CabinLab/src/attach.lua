@@ -43,7 +43,6 @@ local function model(p,holdLayout)
   local o=assert(meshes['Leaf'..r.d.id])
   put(o,table.unpack(r.d.pivot));r.leaf=o
  end
- if meshes.Lift then put(meshes.Lift,plan.hatch.x,plan.hatch.y,A.level)end
  for k,o in pairs(meshes)do
   local a,b={},{};sl:GetComponentBounds(o,a,b,{})
   out('PART',k,o:GetNumSections(),vec(a),vec(b))
@@ -64,6 +63,10 @@ local function syncDoors(t)
   local ang=r.ang==nil and dest or math.min(r.ang+dt*105,math.max(dest,r.ang-dt*105))
   if r.ang~=ang then
    r.ang=ang;r.leaf:K2_SetWorldRotation(R(0,-d.s*ang,0),false,{},true)
+   if d.clearance then
+    local k=math.sin(math.min(90,ang)*math.pi/180)
+    put(r.leaf,d.pivot[1]+d.clearance*k,d.pivot[2]+d.s*12*k,d.pivot[3])
+   end
    if r.stop then r.stop:SetCollisionEnabled(ang>59 and 0 or 3)end
    if ang==dest then out('PANEL',d.id,d.kind,dest,vec(r.leaf:K2_GetComponentLocation()))end
   end

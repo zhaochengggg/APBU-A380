@@ -30,7 +30,7 @@ function A380:create(p,s,c,pc,opts)
  return z
 end
 function A380:reset()
- self.hold:reset();self.lastCountAt=nil
+ self.hold:reset();self.lastCountAt=nil;self.report=nil
  self.turn=self.turn+1
  self.people={};self.regular={};self.byActor={};self.scanAt=0;self.lastRegular=nil; self.reserved={}; self.used={}; self.nativeCount=0;self.count=0;self.seated=0
  self.begun=false;self.finished=false;self.clearSince=nil;self.desk=nil;self.lastPax=-10
@@ -233,6 +233,8 @@ end
 function A380:pulse(t)
  runwayOrigin(self)
  self.systems(t,self.c,self.pc)
+ self.hold.c,self.hold.pc=self.c,self.pc
+ self.hold:inputsTick(t)
  self.hold:tick(t,self.c,self.pc)
  local s=self.s
  if s.Phase~=self.phase then
@@ -248,7 +250,7 @@ function A380:pulse(t)
   if self.phase==0 and old>0 then self:cleanup();self:reset()end
  end
  if self.phase==1 then self:board(t)
- elseif self.phase==2 and self.seated>0 and not self.lowerStow then
+ elseif self.phase==2 and not self.lowerStow then
   self.lowerStow=true;transferCabinBags(self,true)
  elseif self.phase==3 then self:service(t);self:monitorCockpit()
  elseif self.phase==5 then self:deplane(t)end

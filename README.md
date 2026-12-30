@@ -19,9 +19,12 @@ npm ci
 npm test
 npm run build
 cd ..
+python tests/check_runtime.py
 python APBU-A380/CabinLab/bridge/launch.py --list
 python APBU-A380/CabinLab/bridge/launch.py --version 02 --dest preview.local.lua
 ```
+
+`python tests/check_runtime.py` 在临时目录编译两份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。
 
 生成脚本只会写新文件，再次编译请换输出文件名。打开生成的 `A380-Studio/index.html`，导入 [02.json](layouts/02.json) 再编辑。网页初始样例与 02 不同。要给朋友共享修改，导出“可编辑方案 · JSON”，以新文件名放进 `layouts/`，例如 `03.json`。网页的本地保存不会自动提交到 Git。仓库版启动器只读这个目录。
 
@@ -36,21 +39,40 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip" --check
 python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 ```
 
-## 玩法与待核实问题
+## 在 02 上操作
 
-- 接合同并给原班乘客检票，前门保持开启。F6 切换候补模式，手动模式在检票台按 F7。额外乘客沿用原合同的结算分母。
-- 大件从底舱外门装载。F9 控制附近的门或机顶检修板。F4 旋转双格货，F5 捆绑或取回，钢琴占 2 × 2 格。F8 清点，登机时连按两次查漏。
-- 货梯曾出现能转头、无法移动的问题。已移除暂停角色更新的逻辑。脚本测试覆盖半坡停步、持包往返、绑货和取回。**仍需真人用 WASD 验证**，尤其是斜着贴扶手、松手再走、拿货时放下和低顶跳跃。若卡住，按住移动键时按 F8，再按 Q 放手，停稳后按 F10 尝试回到安全梯口。
-- F8 在本机 `APBU-A380/lab/TrashJet/Binaries/Win64/ue4ss/UE4SS.log` 写入 MOVE_CHECK，包括当时的游戏内 WASD、位置、速度和角色状态。报告问题只需摘录涉及故障的几行。不要提交完整日志、游戏本体、个人配置、存档或加载器。
-- 浏览器碰撞检查是预估。设计器内的旧版游戏截面和早期货位说明仅供对照。当前机型的走位、门、乘客、随机故障和整趟结算仍需实机复查。
+面向机头判断左右。**左键**拿放，**E** 互动，**Q** 主动放下。靠近目标后看准星下方的文字和格子颜色。
+
+| 要做什么 | 位置与操作 |
+| --- | --- |
+| 开货舱门 | 主舱左后门右边的黄色拉杆只控制底层货舱门。也可以从右后方的低坡道或货舱内对准门按 E。对准主舱后门本身按 E 只开关后门。 |
+| 放鸡笼和大件 | 站在底舱过道，拿货瞄准地面黄线。绿色框内按左键绑好，红框提示不合适。鸡笼 1 格，双格货用 F4 换方向，钢琴要相邻的 2 × 2 格。钢琴可横过来，面向货物倒退拉进货舱。 |
+| 放托运行李 | 对准矮货架的上格、下格或地绑位按左键。矮架只收适配的单格低货。地面 22 列双排，另有四组双层矮架，一共 60 格。 |
+| 取货或松绑 | 空手左键取回整件。想让货物留在格子里，按 E 松绑。散货仍在对应格内时，再按 E 系紧。Q 放下的散货不会自动计作绑好。 |
+| 放回登机包 | 在客舱抬头看座位上方的空格，出现座位号后按左键。这个包可以再取下来。登机包和合同托运行李分别处理。 |
+| 开厕所门 | 对准门框上的小方按钮按 E。门会向旁边滑开，里面也有按钮。 |
+| 上机翼 | 从主舱中段两排座位之间，找两侧各一扇有黄色扶手的出口。按 E 打开，走上翼面。沿黄色标记到手摇杆，反复按 E 看原版进度。用锤子左键敲冰，用胶带对准漏油处按住左键。 |
+| 上机顶 | 主舱工具柜取锤子。走到上舱后部竖梯或右翼靠近机身的黄梯。按 E 抓梯，按住 W 上爬、S 下爬，松开方向键停住，空格松手。到顶沿护栏走到天线，对准故障天线按 E。原路到梯口按 E 再按 S 下来。 |
+
+起飞前确认货舱门和登机门均已关闭。飞行时原版的风、故障和自动驾驶脱开仍会发生，留意屏幕上方的提示。机翼和机顶护栏只覆盖维修路线。
+
+## 载客与排查
+
+- 检查原班乘客，保持左前门开启直至候补入座。F6 切换自动、逐个放行、暂停新增三种模式。逐个放行时在检票台按 F7。
+- F8 清点人数和货位，登机时 4 秒内再按一次查漏。F5 可备用装卸，F9 可备用操作附近的门、梯子或天线。竖梯仍需 W/S 控制。
+- 在货舱楼梯卡住时，先按住移动键并按 F8 留下当时的状态。按 Q 放下货物，停稳后按 F10。只检查该楼梯两端的落脚点，均无空间时不移动。诊断写在本机 `lab/TrashJet/Binaries/Win64/ue4ss/UE4SS.log` 的 `MOVE_CHECK` 行。
+- 查看[原版对照与实机检查记录](docs/runtime-checks.md)。试飞使用脚本辅助，键鼠检查另做。四个发动机外观共用原来的两套动力逻辑。候补会影响收入和服务量，票款分母沿用原合同人数。
+
+转换器在快照副本上添加两侧维修出口、右翼梯、机顶步道和翼上维修位。两份原布局及座位数保留。主舱机翼根部需要留出至少 74 厘米宽的横向过道。主舱侧门仍沿用外开动画。
 
 ## 协作入口
 
 | 修改内容 | 文件 |
 |---|---|
 | 设计器、参数和碰撞提示 | [model.js](A380-Studio/src/model.js)、[geometry.js](A380-Studio/src/geometry.js)、[motion.js](A380-Studio/src/motion.js) |
-| 快照到游戏的转换、机身、开孔及碰撞 | [bridge](APBU-A380/CabinLab/bridge) 下的 airframe、physics、gangway、interior |
-| 原机交互、舱门和楼梯定位 | [fit.lua](APBU-A380/CabinLab/src/fit.lua)、[systems.lua](APBU-A380/CabinLab/src/systems.lua) |
+| 快照到游戏的转换、机身、开孔及碰撞 | [bridge](APBU-A380/CabinLab/bridge) 下的 airframe、physics、gangway、interior 和 [service.mjs](APBU-A380/CabinLab/bridge/service.mjs) |
+| 原机交互、舱门和楼梯定位 | [fit.lua](APBU-A380/CabinLab/src/fit.lua)、[interaction.lua](APBU-A380/CabinLab/src/interaction.lua)、[systems.lua](APBU-A380/CabinLab/src/systems.lua) |
+| 登机包、收纳和屏幕提示 | [overhead.lua](APBU-A380/CabinLab/src/overhead.lua)、[prompt.lua](APBU-A380/CabinLab/src/prompt.lua) |
 | 货位、脱困、键位和主循环 | [hold.lua](APBU-A380/CabinLab/src/hold.lua)、[cabinOps.lua](APBU-A380/CabinLab/src/cabinOps.lua)、[live.lua](APBU-A380/CabinLab/src/live.lua) |
 | 乘客、服务和离机 | [manifest.lua](APBU-A380/CabinLab/src/manifest.lua)、[orders.lua](APBU-A380/CabinLab/src/orders.lua)、[exit.lua](APBU-A380/CabinLab/src/exit.lua) |
 

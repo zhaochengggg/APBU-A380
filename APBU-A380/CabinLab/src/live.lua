@@ -22,16 +22,20 @@ play(function()
    if not game.pc or not game.c then later(400,tick);return end
   end
   local t=now(s)
-  game:keys(t);game:pulse(t)
+  game:keys(t);game:pulse(t);game:prompt(t)
   local elapsed=t-started
   if not shown and elapsed>=.55 then shown=true;state('LIVE_READY')end
   if not notified and elapsed>=1.5 then
    notified=true
-   if s.Phase==0 then game:message('快照　主舱 '..plan.counts[1]..' 座 · 上舱 '..plan.counts[2]..' 座　F10 货梯脱困　F5 装卸　F8 清点　F9 舱门 / 检修')end
+   if s.Phase==0 then
+    game.reportKey='A380'
+    game:message('主舱 '..plan.counts[1]..' 座   上舱 '..plan.counts[2]..' 座   F8 清点\n左键装卸   E 互动   F10 货梯脱困')
+    game.reportKey=nil
+    if game.report then game.report.untilT=t+5 end
+   end
   end
   if not checked and elapsed>=6.5 then checked=true;state('LIVE_CHECK')end
-  local boarding=(s.Phase==1 and not game.finished and (game.begun or game.mode~=3))
-  later((boarding or s.Phase==5) and 4 or 18,tick)
+  later(4,tick)
  end
  tick()
 end)

@@ -112,7 +112,7 @@ try{
  [IO.File]::WriteAllBytes($targetScript,$original)
  $interactive=($Walk -and $ready -and (-not $OffscreenCheck) -and $proc -and (-not $proc.HasExited))
  if($proc -and !$proc.HasExited -and (-not $interactive) -and $proc.Path -eq $exe){Stop-Process -InputObject $proc -Force -ErrorAction SilentlyContinue; $null=$proc.WaitForExit(3000)}
- if($interactive){if($Live){'CabinLab ready. F4 rotate, F5 strap, F8 counts, F9 doors or roof, F10 cargo stair escape.'}else{'A380 ground preview is ready. Use Alt+F4 to exit.'}}else{"Elapsed $([Math]::Round($tt.Elapsed.TotalSeconds,2)) exit $($proc.ExitCode)"}
+ if($interactive){if($Live){'CabinLab ready. E interact, left click load or take, W/S climb, Space release, F8 counts, F10 stair escape.'}else{'A380 ground preview is ready. Use Alt+F4 to exit.'}}else{"Elapsed $([Math]::Round($tt.Elapsed.TotalSeconds,2)) exit $($proc.ExitCode)"}
  if(Test-Path -LiteralPath $log){
    $lines=Get-Content -LiteralPath $log -Encoding UTF8
    $summary=$lines | Where-Object {$_ -match '\[A38\]|Lua error|[Ee]rror executing|stack traceback|DeckProbe.*lua:'} | ForEach-Object {$_ -replace '^.*?\[A38\] ',''}

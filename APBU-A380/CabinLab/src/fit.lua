@@ -90,17 +90,27 @@ local function placeDoor(d,st)
   st.Trigger:SetBoxExtent(V(d.l/2+4,27,d.h/2),true)
   if valid(st.GateBlock)then put(st.GateBlock,d.x,d.mid,d.z+d.h/2);st.GateBlock:SetBoxExtent(V(d.l/2,3,d.h/2),true)end
  elseif d.kind==8 then
-  move(st,d.x,d.mid,d.z)
+  -- The two native selectors share one ramp state. Keep the cockpit-side
+  -- selector next to the aft main door. Its target is the hold, never that door.
+  local m=plan.rear or d
+  local xx=m.x+m.l*.5+22
+  local anchor=m.mid-m.s*13
+  relocate(st,xx-390,anchor+197.99,m.z-11,0)
   hide(st.Part)
-  local xx=d.x+d.l*.5+22
-  put(st.Body,xx,d.mid+16,d.z+91)
-  put(st.Trigger,xx,d.mid+21,d.z+106)
-  for _,k in ipairs(FindAllOf('StaticMeshComponent')or{})do
-   if name(k:GetOwner())==name(st) and name(k.StaticMesh)=='SM_RampSelectorArm'then put(k,xx,d.mid+26,d.z+104)end
-  end
   local lever=station(8,1)
-  if lever then move(lever,xx,d.mid-4,d.z+14)end
- elseif st then move(st,d.x,d.mid,d.z+d.h*.5);hide(st.Part)end
+  if lever then
+   -- Native bail faces -Y. Rotate the entire assembly for a starboard port.
+   local at=d.x-d.l*.5-18
+   relocate(lever,at,d.mid+d.s*8,d.z+d.h*.51,d.s>0 and 180 or 0)
+   lever.Trigger:SetBoxExtent(V(21,18,19),true)
+   lever.Trigger:SetCollisionEnabled(1)
+  end
+  planeState.bail=lever
+ elseif st then
+  move(st,d.x,d.mid,d.z+d.h*.5)
+  hide(st.Part)
+  st.Trigger:SetBoxExtent(V(d.l*.5,25,d.h*.5),true)
+ end
 end
 local function fit(p)
  assert(sys:IsStandalone(p),'Standalone only')
@@ -223,12 +233,13 @@ local function fit(p)
   if k>=1 and k<=6 then move(a,q.X+plan.pilot.dx,q.Y,q.Z+Z)
   elseif k==22 then
    if WC then
-    relocate(a,WC.x,WC.y,WC.q,WC.s==1 and 0 or 180)
+    relocate(a,WC.x,WC.y-11.5*WC.s,WC.q,WC.s==1 and 0 or 180)
     a.Part:SetRelativeScale3D(V(WC.l/109,1,WC.sz))
-    put(a.Trigger,WC.x+(WC.l+11)*WC.s,WC.y+11*WC.s,WC.q+103)
+    put(a.Trigger,WC.keyX,WC.y,WC.q+103)
+    a.Trigger:SetBoxExtent(V(10.5,12,14),true);a.Trigger:SetCollisionEnabled(1);A.wc=a
    else hide(a.Part);hide(a.Trigger)end
-  elseif k==31 then move(a,table.unpack(plan.radio))
-  elseif k==34 then hide(a.Body);hide(a.Trigger)
+  elseif k==31 then move(a,table.unpack(plan.radio));A.radio=a
+  elseif k==34 then hide(a.Body);hide(a.Trigger);A.oldLadder=a
   elseif (k==11 or k==12 or k==14) and gal then
    local x=gal.x+({[11]=32,[12]=-103,[14]=-34})[k]
    relocate(a,x,gal.y,gal.q+(k==12 and 0 or 95),gal.s==1 and -90 or 90)
@@ -238,7 +249,7 @@ local function fit(p)
    if i==0 then move(a,plan.entry.x-373,-172,Z)else move(a,-395,-225,Z)end
   elseif k==19 then move(a,table.unpack(plan.fuse))
   elseif k==28 then move(a,table.unpack(plan.grill))
-  elseif k==20 or k==21 then move(a,q.X,q.Y,q.Z+Z)
+  elseif k==20 or k==21 then move(a,table.unpack(plan.service.engine[k-19]))
   elseif k==9 or k==10 then hide(a.Part);a.Trigger:SetCollisionEnabled(0)
   end
  end
@@ -267,14 +278,14 @@ local function fit(p)
  for _,b in ipairs(plan.boxes)do
   local o=block(p,table.unpack(b,2,8))
   if b[9]~=0 or b[10]~=0 then o:K2_SetWorldRotation(R(b[8],b[9],b[10]),false,{},true) end
+  if b[1]=='rackTray' or b[1]=='rackPost'then o:SetCollisionResponseToChannel(2,0)end
   if b[1]=='rail' then o:SetCollisionResponseToChannel(5,0) end
   if b[1]:match('^apron')then A.ground[#A.ground+1]=o end
   A.boxes[#A.boxes+1]=o
  end
  if plan.hatch then
   local r=plan.hatch
-  A.platform=block(p,r.x,r.y,r.q-2,r.l-1,r.w-1,4)
-  A.level=r.q
+  A.cover=block(p,r.x,r.y,r.ht-2,r.l-1,r.w-1,4)
  end
  for _,pt in ipairs(plan.lights)do
   local l=component(p,'PointLightComponent',pt[1],pt[2],pt[3])
@@ -304,8 +315,10 @@ local function seatlayout(p)
   end
   local a=seat[i]
   relocate(a,s.x,s.y,s.z,s.a)
+  local A=planeState
+  A.seatTargets=A.seatTargets or {}
+  if valid(a.Trigger)then A.seatTargets[#A.seatTargets+1]={o=a.Trigger,mode=a.Trigger:GetCollisionEnabled()}end
   out('CHAIR',i,s.label,s.d,vec(loc(a)),valid(a.Body) and vec(a.Body:K2_GetComponentLocation()) or "deferred",name(a.Body))
  end
  return seat
 end
-
