@@ -1,0 +1,155 @@
+// Plane-local bounds used by the 27472029 wind, cleanup, tools and
+// placement checks. Preserve the different extents for each operation.
+#pragma once
+#include <cstddef>
+struct CabinBounds {
+    double aft,fore,taper,radius,slope,lower,upper,roofEdge,roofLimit;
+    double sill,tailSlope,wingStart,outer,trailing,leading,wingMin,wingMax;
+    double wideTrail,wideLead,wideTip;
+    double closetX,closetY,closetZ,scale,sign;
+    double direction,aimY,minY,maxY,minX,maxX,hitMinX,hitMaxX,hitMinZ,hitMaxZ;
+    double mainLow,mainHigh;
+    float mainLandingF,radiusF,rootF,spanF;
+};
+namespace space27472029 {
+using byte=unsigned char;
+struct Anchor { int coordinate,stock; std::size_t member; };
+constexpr Anchor anchors[]={
+    // Footprint, enclosed decks and wing span
+    {0x4a97148,0x85fd9c0,offsetof(CabinBounds,aft)},
+    {0x4a97152,0x85fd788,offsetof(CabinBounds,fore)},
+    {0x4a9715c,0x85d7380,offsetof(CabinBounds,taper)},
+    {0x4a9716e,0x8219570,offsetof(CabinBounds,radius)},
+    {0x4a97176,0x85fd4c8,offsetof(CabinBounds,slope)},
+    {0x4a97188,0x8282608,offsetof(CabinBounds,radiusF)},
+    {0x4a971b8,0x85fd9c0,offsetof(CabinBounds,aft)},
+    {0x4a971de,0x98d9498,offsetof(CabinBounds,sill)},
+    {0x4a971e6,0x85d71f0,offsetof(CabinBounds,tailSlope)},
+    {0x4a9721e,0x85cb1c8,offsetof(CabinBounds,lower)},
+    {0x4a97234,0x85fd788,offsetof(CabinBounds,fore)},
+    {0x4a97243,0x85cb1c8,offsetof(CabinBounds,lower)},
+    {0x4a9724d,0x85e5300,offsetof(CabinBounds,upper)},
+    {0x4a97257,0x85d7380,offsetof(CabinBounds,taper)},
+    {0x4a97263,0x8282608,offsetof(CabinBounds,radiusF)},
+    {0x4a97271,0x8219570,offsetof(CabinBounds,radius)},
+    {0x4a97279,0x85fd4c8,offsetof(CabinBounds,slope)},
+    {0x4a972b0,0x85f0bc0,offsetof(CabinBounds,wingStart)},
+    {0x4a972ba,0x85fd748,offsetof(CabinBounds,outer)},
+    {0x4a972c8,0x85fd968,offsetof(CabinBounds,trailing)},
+    {0x4a972d2,0x85f5288,offsetof(CabinBounds,leading)},
+    {0x4a972e1,0x85db680,offsetof(CabinBounds,wingMin)},
+    {0x4a972eb,0x85d9e00,offsetof(CabinBounds,wingMax)},
+    // Crew contact on the wing and roof
+    {0x4a97746,0x85db680,offsetof(CabinBounds,wingMin)},
+    {0x4a9774f,0x85d9e00,offsetof(CabinBounds,wingMax)},
+    {0x4a97758,0x85d7380,offsetof(CabinBounds,taper)},
+    {0x4a97792,0x85e5300,offsetof(CabinBounds,upper)},
+    {0x4a97851,0x85f0bc0,offsetof(CabinBounds,wingStart)},
+    {0x4a9785f,0x85fd748,offsetof(CabinBounds,outer)},
+    {0x4a9786d,0x85fd968,offsetof(CabinBounds,trailing)},
+    {0x4a9787b,0x85f5288,offsetof(CabinBounds,leading)},
+    {0x4a978b5,0x85f0c70,offsetof(CabinBounds,wideTrail)},
+    {0x4a978bf,0x85fd6d0,offsetof(CabinBounds,wideLead)},
+    {0x4a978cf,0x85fd750,offsetof(CabinBounds,wideTip)},
+    {0x4a978e7,0x85fd9c0,offsetof(CabinBounds,aft)},
+    {0x4a978f1,0x85fd788,offsetof(CabinBounds,fore)},
+    {0x4a97902,0x8219570,offsetof(CabinBounds,radius)},
+    {0x4a9790f,0x85fd4c8,offsetof(CabinBounds,slope)},
+    {0x4a97921,0x8282608,offsetof(CabinBounds,radiusF)},
+    {0x4a9793c,0x85d7348,offsetof(CabinBounds,roofLimit)},
+    // Crew and loose bodies
+    {0x4a9934e,0x85f0c70,offsetof(CabinBounds,wideTrail)},
+    {0x4a99360,0x85fd6d0,offsetof(CabinBounds,wideLead)},
+    {0x4a99372,0x85fd750,offsetof(CabinBounds,wideTip)},
+    {0x4a99381,0x85db680,offsetof(CabinBounds,wingMin)},
+    {0x4a9938b,0x85d9e00,offsetof(CabinBounds,wingMax)},
+    {0x4a99395,0x8282608,offsetof(CabinBounds,radiusF)},
+    {0x4a993b8,0x85e5300,offsetof(CabinBounds,upper)},
+    {0x4a993c2,0x85d7348,offsetof(CabinBounds,roofLimit)},
+    {0x4a993d4,0x85fd9c0,offsetof(CabinBounds,aft)},
+    {0x4a993de,0x85fd788,offsetof(CabinBounds,fore)},
+    {0x4a993e8,0x85d7380,offsetof(CabinBounds,taper)},
+    {0x4a993fa,0x8219570,offsetof(CabinBounds,radius)},
+    {0x4a99402,0x85fd4c8,offsetof(CabinBounds,slope)},
+    // Roof weather
+    {0x4aa7b29,0x85fd9c0,offsetof(CabinBounds,aft)},
+    {0x4aa7b37,0x85fd788,offsetof(CabinBounds,fore)},
+    {0x4aa7b45,0x85d7380,offsetof(CabinBounds,taper)},
+    {0x4aa7b57,0x8219570,offsetof(CabinBounds,radius)},
+    {0x4aa7b5f,0x85fd4c8,offsetof(CabinBounds,slope)},
+    {0x4aa7b86,0x8282608,offsetof(CabinBounds,radiusF)},
+    {0x4aa7bb0,0x79d7f20,offsetof(CabinBounds,roofEdge)},
+    {0x4aa7bbe,0x85d7348,offsetof(CabinBounds,roofLimit)},
+    // Wind distribution along the span
+    {0x4aa997e,0x85fd83c,offsetof(CabinBounds,rootF)},
+    {0x4aa9986,0x85f8338,offsetof(CabinBounds,spanF)},
+    // Tools carried on the roof
+    {0x4a600d7,0x79d7f20,offsetof(CabinBounds,roofEdge)},
+    {0x4a600fb,0x85d7348,offsetof(CabinBounds,roofLimit)},
+    // Aim through the face of the tool closet
+    {0x4a620a8,0x85d30b8,offsetof(CabinBounds,direction)},
+    {0x4a620bc,0x85f5310,offsetof(CabinBounds,minY)},
+    {0x4a620ca,0x79e6d90,offsetof(CabinBounds,maxY)},
+    {0x4a620de,0x85f5338,offsetof(CabinBounds,minX)},
+    {0x4a620ec,0x85f5318,offsetof(CabinBounds,maxX)},
+    {0x4a620f6,0x85f5308,offsetof(CabinBounds,aimY)},
+    {0x4a62146,0x85f5330,offsetof(CabinBounds,hitMinX)},
+    {0x4a62151,0x85f5320,offsetof(CabinBounds,hitMaxX)},
+    {0x4a6215c,0x78b6560,offsetof(CabinBounds,hitMinZ)},
+    {0x4a62167,0x85f5280,offsetof(CabinBounds,hitMaxZ)},
+    // Main deck fit after a drop or recovery
+    {0x4a9a116,0x85fd9c0,offsetof(CabinBounds,aft)},
+    {0x4a9a135,0x85fd788,offsetof(CabinBounds,fore)},
+    {0x4a9a143,0x85d7380,offsetof(CabinBounds,taper)},
+    {0x4a9a152,0x8282608,offsetof(CabinBounds,radiusF)},
+    {0x4a9a15f,0x85fd4c8,offsetof(CabinBounds,slope)},
+    {0x4a9a167,0x8219570,offsetof(CabinBounds,radius)},
+    {0x4a9a1ad,0x79ad758,offsetof(CabinBounds,mainLow)},
+    {0x4a9a1bb,0x85dfc20,offsetof(CabinBounds,mainHigh)},
+    {0x4a9a1f9,0x78c351c,offsetof(CabinBounds,mainLandingF)},
+    // Main deck fit after a drop or recovery
+    {0x4a17c4b,0x79ad758,offsetof(CabinBounds,mainLow)},
+    {0x4a17c55,0x85dfc20,offsetof(CabinBounds,mainHigh)},
+    // Main deck fit after a drop or recovery
+    {0x4a78f1b,0x79ad758,offsetof(CabinBounds,mainLow)},
+    {0x4a78f25,0x85dfc20,offsetof(CabinBounds,mainHigh)},
+};
+constexpr int tools=0x98d8fd0;
+constexpr int face=0x4a620ad;
+constexpr byte ids[]={1,1,2,3,53,4,45,11,46,11,11,51,52,49};
+inline bool matches(const byte *base) {
+    for(auto v:anchors) {
+        int delta;
+        memcpy(&delta,base+v.coordinate,4);
+        if (delta!=v.stock-v.coordinate-4 || v.member>=sizeof(CabinBounds)) return false;
+    }
+    for(int i=0; i<14; ++i)
+        if(base[tools+i*40]!=ids[i]) return false;
+    return base[face]==0x83;
+}
+inline void fit(byte *base,const CabinBounds *layout) {
+    const int shape=int(uintptr_t(layout)-uintptr_t(base));
+    for(auto v:anchors) {
+        int delta=shape+int(v.member)-v.coordinate-4;
+        memcpy(base+v.coordinate,&delta,4);
+    }
+    if(layout->sign>0) base[face]=0x86; // mirrored approach, same angle
+    // Read each stock slot in place. Preserve its kind, suspension flag,
+    // collision, seed, replacement behaviour and vertical item offset.
+    for(int i=0; i<14; ++i) {
+        auto item=base+tools+i*40;
+        double v[3];
+        memcpy(v,item+8,sizeof v);
+        v[0]=layout->closetX+(v[0]+557)*layout->scale;
+        v[1]=layout->closetY-(v[1]+150)*layout->sign;
+        v[2]+=layout->closetZ;
+        memcpy(item+8,v,sizeof v);
+        if(layout->sign>0) {
+            float yaw;
+            memcpy(&yaw,item+32,4);
+            yaw=-yaw;
+            memcpy(item+32,&yaw,4);
+        }
+    }
+}
+}

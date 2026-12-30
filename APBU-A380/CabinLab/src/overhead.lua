@@ -93,68 +93,6 @@ local function storeCabinBag(seat,number,seen)
  end
  return layBag(picked,i)
 end
--- Transit through the demo's departure cleanup uses an internal reference
--- component. Keep the visible, grabbable mesh at its chosen bin.
-local function transferCabinBags(game,down,requested)
- local count=0
- game.transfers=game.transfers or {}
- game.binPins=game.binPins or {}
- if down then
-  for _,a in ipairs(FindAllOf('TJItem')or{})do
-   local key=name(a)
-   if (not requested or key==requested) and a.Kind==22 and not game.transfers[key] and cabinBag(a)and name(a.RootComponent)==name(a.Mesh)then
-    local i=binOf(a)
-    if i then
-     local m=a.Mesh;local u=loc(a);local b=plan.seats[i].bin
-     local x=math.min(878,math.max(-416,b[1]))
-     local at=V(x,b[2]>0 and 117 or -117,plan.baseZ-52)
-     local pin=game.binPins[key]
-     if not valid(pin)or name(pin:GetOwner())~=key then
-      local cl=StaticFindObject('/Script/Engine.SceneComponent')
-      local tr=km:MakeTransform(world(at.X,at.Y,at.Z),R(),V(1,1,1))
-      pin=a:AddComponentByClass(cl,true,tr,false);game.binPins[key]=pin
-     elseif valid(pin:GetAttachParent())then pin:K2_DetachFromComponent(1,1,1,false)end
-     if valid(pin)then
-      local r={a=a,at=u,col=m:GetCollisionEnabled(),pin=pin,tag=a.Seed,tick=a:IsActorTickEnabled()}
-      game.transfers[key]=r
-      m:SetSimulatePhysics(false);m:SetCollisionEnabled(1)
-      if r.tick then a:SetActorTickEnabled(false)end
-      put(pin,at.X,at.Y,at.Z);a.RootComponent=pin
-      m:K2_AttachToComponent(pin,FName('None'),1,1,1,false)
-      put(m,u.X,u.Y,u.Z);count=count+1
-     end
-    end
-   end
-  end
- else
-  for key,old in pairs(game.transfers)do
-   if not requested or key==requested then
-    local a=old.a;game.transfers[key]=nil
-    if valid(a)and valid(a.Mesh)and valid(old.pin)and name(a.RootComponent)==name(old.pin)then
-     local m=a.Mesh;local actual=loc(a)
-     m:K2_DetachFromComponent(1,1,1,false);a.RootComponent=m
-     if cabinBag(a)and old.tag==a.Seed then
-      move(a,old.at.X,old.at.Y,old.at.Z+.15)
-      m:SetCollisionEnabled(old.col);m:SetSimulatePhysics(true)
-      count=count+1
-     else move(a,actual.X,actual.Y,actual.Z)end
-     old.pin:K2_AttachToComponent(m,FName('None'),2,2,2,false)
-     if old.tick then a:SetActorTickEnabled(true)end
-    end
-   end
-  end
- end
- out('BAGS',down and 'secured' or 'bins',count)
-end
-local function unclipCabinBags(game)
- RegisterHook('/Script/TrashJet.TJCrew:ServerGrab',function(ctx,item)
-  if game.lowerStow and valid(game.c) and name(ctx:get())==name(game.c)then
-   local a=item:get()
-   if valid(a)and a.Kind==22 and a.CargoLot==-1 and game.transfers and game.transfers[name(a)]then transferCabinBags(game,false,name(a))end
-  end
- end)
-end
-
 function Hold:binInput(req)
  local c=self.c;local a=req and req.a or c.Held
  if valid(a) and not bagType(a)then return end
@@ -166,35 +104,12 @@ function Hold:binInput(req)
   if name(c.Held)==name(a)then c:ServerRelease(0)end
   if valid(c.Held)or valid(a.Holder)then return false,'未放下登机包'end
   if not layBag(a,i)then return false,'登机包未放稳'end
-  if self.game.lowerStow then transferCabinBags(self.game,true,name(a))end
   return true,'已放回登机包 · '..plan.seats[i].label
  elseif other then
-  if self.game.lowerStow then transferCabinBags(self.game,false,name(other))end
   c:ServerGrab(other,other:K2_GetActorLocation())
   if name(c.Held)==name(other)then out('BIN_TAKE',i,name(other));return true,'已拿取登机包'end
-  if self.game.lowerStow then transferCabinBags(self.game,true,name(other))end
   return false,'靠近行李架再拿取'
  end
-end
-
--- ServerRelease has a native short grab cooldown. A failed snap may be
--- retried only for this same dropped item while the player has not moved
--- away, picked something else, used Q or given another command.
-local function reclaimDropped(h,t)
- local r=h.reclaim
- if not r then return end
- local a,c=r.a,h.c
- if t<r.t or t-r.t>.62 or not shown(a) or name(a)~=r.key or a.Seed~=r.seed
-  or a.CargoLot~=r.lot or a.Kind~=r.kind or valid(c.Held) or valid(a.Holder)
-  or a.CargoTie.Cells~=0 or a.ClosetSlot>=0 then h.reclaim=nil;return end
- local v,u=loc(a),loc(c)
- if (v.X-u.X)^2+(v.Y-u.Y)^2+(v.Z-u.Z)^2>164^2 then h.reclaim=nil;return end
- if t<r.retry then return end
- h.mutating=true
- c:ServerGrab(a,a:K2_GetActorLocation())
- h.mutating=false
- h.reclaim=nil
- if name(c.Held)==r.key then out('STILL_HELD',r.key,t-r.t)end
 end
 
 -- Both the UE input callback and the Lua frame can see a click. Dispatch
@@ -204,11 +119,7 @@ function Hold:inputsTick(t)
  local req=self.request;self.request=nil
  local left=edge(self.inputs,pc,'LeftMouseButton',t)
  local alt=edge(self.inputs,pc,'E',t)
- if self.p.F.bCrashed or self.s.Phase>=6 or not handsFree(c,pc)or valid(c.ClimbLadder)then self.reclaim=nil;return end
- if self.reclaim then
-  if req or left or alt or tapped(pc,'Q')or tapped(pc,'RightMouseButton')or (self.grabTime or -100)>self.reclaim.t then self.reclaim=nil
-  else reclaimDropped(self,t)end
- end
+ if self.p.F.bCrashed or self.s.Phase>=6 or not handsFree(c,pc)or valid(c.ClimbLadder)then return end
  if req and (t-req.t>.22 or not valid(req.a)or name(req.a)~=req.key or req.a.Kind~=req.kind or req.a.CargoLot~=req.lot or req.a.Seed~=req.seed)then return end
  if not req and not left and not alt then return end
  if t-(self.lastAction or -50)<.09 or tapped(pc,'Q')or tapped(pc,'RightMouseButton')then return end
@@ -226,11 +137,6 @@ function Hold:inputsTick(t)
  if done~=nil then
   self.lastAction=t
   if key=='E'then planeState.pendingE=nil end
-  -- A rejected load must leave the original piece in hand. A native
-  -- put-down may have run first within this very click.
-  if not done and req and req.action==0 and not valid(c.Held)and not valid(req.a.Holder)and req.a.CargoTie.Cells==0 and shown(req.a)then
-   req.retry=t+.43;self.reclaim=req
-  end
   out('STORAGE_INPUT',key,done,msg,name(c.Held))
   if not done and msg and t-self.lastNotice>1.4 then
    self:say(msg);self.lastNotice=t

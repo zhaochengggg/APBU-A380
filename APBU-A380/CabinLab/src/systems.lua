@@ -1,13 +1,6 @@
 -- Use the original item actors, trigger volumes and station callbacks whenever available.
 local function deckSystems(p,s,c,pc)
  local A=planeState
- local release=nil
- local released=pcall(function()
-  RegisterHook('/Script/TrashJet.TJCrew:ServerRelease',function(ctx)
-   local a=ctx:get()
-   if valid(c)and valid(a)and name(a)==name(c)then release=nil end
-  end)
- end)
  A.lastInteraction=-20
  RegisterHook('/Script/TrashJet.TJCrew:ServerInteract',function(ctx,target)
   if valid(p)and valid(c)and name(ctx:get())==name(c)then
@@ -80,7 +73,6 @@ local function deckSystems(p,s,c,pc)
   local q=loc(c)
   selectRail(A,c,q)
   local alive=not c.bLost and not valid(c.Seat) and not p.F.bCrashed and s.Phase<6
-  local current=c.Held
   -- The artificial horizon's native update resets its offset each frame.
   for _,o in ipairs(A.dynamic)do
    if valid(o)then
@@ -118,41 +110,6 @@ local function deckSystems(p,s,c,pc)
    A.seatQueryOff=outside
   end
   local usable=alive and handsFree(c,pc)
-  -- A release event cancels retention immediately, even on the same frame as
-  -- a native closet return. Never re-grab a manually released item.
-  if release and released and alive and not valid(current)and t-release.t<=.2 and t>=release.t then
-   local r=release.row
-   if valid(r.o) and not valid(r.o.Holder) and r.o.ClosetSlot==r.slot and r.o.CargoLot==-1 then
-    local u=loc(r.o);local old=r.before
-    if (u.X-old.X)^2+(u.Y-old.Y)^2+(u.Z-old.Z)^2<9 and (q.X-release.q.X)^2+(q.Y-release.q.Y)^2+(q.Z-release.q.Z)^2<170^2 then
-     local at=release.at or q
-     move(r.o,at.X,at.Y,at.Z)
-     if release.rot then r.o:K2_SetActorRotation(release.rot,true)end
-     c:ServerGrab(r.o,r.o:K2_GetActorLocation());current=c.Held
-     if valid(current)and current.Kind==3 and release.using and pc:IsInputKeyDown({KeyName=FName('LeftMouseButton')})then
-      c:ServerUse(true)
-     end
-     if not r.recovered then out('TOOL_RETAIN',r.slot,name(current),vec(q));r.recovered=true end
-    end
-   end
-  end
-  release=nil
-  for key,r in pairs(A.tools)do
-   local a=r.o
-   if valid(a) and a.CargoLot==-1 then
-    if a.ClosetSlot==r.slot and not valid(a.Holder)then
-     if a:IsActorTickEnabled()then a:SetActorTickEnabled(false)end
-     local u=loc(a);local v=r.at
-     if math.abs(u.X-v.X)+math.abs(u.Y-v.Y)+math.abs(u.Z-v.Z)>.1 then move(a,v.X,v.Y,v.Z)end
-    else
-     if not a:IsActorTickEnabled()then a:SetActorTickEnabled(true)end
-     if valid(current)and key==name(current) and alive and valid(a.Holder) and q.Z>plan.baseZ-130 and q.Z<plan.roofZ+190 and math.abs(q.X)<plan.len*.436 and math.abs(q.Y)<plan.service.engine[2][2]+217 then
-      local angle=a:K2_GetActorRotation()
-      release={row=r,q=q,t=t,at=loc(a),rot=R(angle.Pitch,angle.Yaw,angle.Roll),using=c.bUsing}
-     end
-    end
-   end
-  end
   -- Give native E (buttons, handles, engines, seats) first refusal. The
   -- fallback runs next frame only if no native interaction consumed the tap.
   if A.pendingE and t>A.pendingE then

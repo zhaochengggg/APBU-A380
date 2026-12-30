@@ -8,6 +8,7 @@
 #include <cstring>
 #include <cwchar>
 #include "ladder.hpp"
+#include "space.hpp"
 #include "cabin.hpp"
 
 namespace {
@@ -30,7 +31,7 @@ bool configure() {
     auto base = reinterpret_cast<byte*>(GetModuleHandleW(nullptr));
     const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
         base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    if (pe->OptionalHeader.SizeOfImage != 0xA6C5000 || !ladder::matches(base)) return false;
+    if (pe->OptionalHeader.SizeOfImage != 0xA6C5000 || !ladder::matches(base) || !space27472029::matches(base)) return false;
 
     // Two plane-local tables in the writable gameplay data section.
     // The same ten indices are used by icing, leaks and repairs.
@@ -73,6 +74,9 @@ bool configure() {
     // the dynamic route. Extend that five-row lookup along with the gate.
     static_assert(sizeof(rowX) / sizeof(float) == (capacity+1)/2);
     memcpy(seats+capacity,rowX,sizeof rowX);
+    static_assert(sizeof seatOrder+sizeof rowX<=512 && sizeof geometry<=512);
+    const auto cabinSpace=reinterpret_cast<CabinBounds*>(seats+128);
+    memcpy(cabinSpace,&geometry,sizeof geometry);
     DWORD prev;
     if (!VirtualProtect(seats,4096,PAGE_READONLY,&prev)) {
         VirtualFree(seats,0,MEM_RELEASE);
@@ -92,7 +96,8 @@ bool configure() {
     int rowOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+routeRows+7));
     constexpr std::size_t pages[] = {0x4a4d000,0x4a53000,0x4a58000,0x4a73000,
         0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a29000,
-        0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000};
+        0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000,
+        0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
     constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
     DWORD original[pageCount]{};
     int count=0;
@@ -102,6 +107,7 @@ bool configure() {
     }
     const bool ready = count == pageCount;
     if (ready) {
+        space27472029::fit(base,cabinSpace);
         ladder::fit(base,reinterpret_cast<Rail*>(seats+1024),exterior);
         memcpy(base+ice,faults,sizeof faults);
         memcpy(base+engines,mounts,sizeof mounts);

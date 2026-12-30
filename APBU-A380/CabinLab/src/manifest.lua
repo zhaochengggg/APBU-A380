@@ -15,7 +15,6 @@ function A380:create(p,s,c,pc,opts)
  z.seats=seatlayout(p)
  z.systems=deckSystems(p,s,c,pc)
  z.hold=Hold:new(p,s,c,pc,z)
- unclipCabinBags(z)
  z:reset()
  return z
 end
@@ -23,7 +22,7 @@ function A380:reset()
  self.hold:reset();self.lastCountAt=nil
  self.turn=self.turn+1
  self.people={};self.byActor={};self.scanAt=0;self.count=0;self.seated=0
- self.begun=false;self.finished=false;self.lowerStow=false
+ self.begun=false;self.finished=false
  self.autopilotSeen=false;self.powerWarning=false
  self.day=self.s.Day;self.cycle=self.s.Cycle
  out('RESET',self.turn,self.day,self.cycle)
@@ -96,15 +95,9 @@ function A380:pulse(t)
   local old=self.phase
   self.phase=s.Phase
   out('PHASE',self.phase,s.Day,s.SeatsTaken)
-  if self.lowerStow and (self.phase<2 or self.phase>=5)then
-   self.lowerStow=false
-   transferCabinBags(self,false)
-  end
   if self.phase==0 and old>0 then self:reset()end
  end
  if self.phase==1 then self:board(t)
- elseif self.phase==2 and not self.lowerStow then
-  self.lowerStow=true;transferCabinBags(self,true)
  elseif self.phase==3 then self:monitorCockpit()
  elseif self.phase==5 then self:deplane(t)end
 end

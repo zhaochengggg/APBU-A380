@@ -176,6 +176,7 @@ def run():
             assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)
             assert not re.search(r"spawn\(\w+,\s*['\"]TJPassenger", code)
             assert all(i not in code for i in ("startClimb(", "climbStep(", "serviceHazards(", "SetMovementMode(5"))
+            assert all(i not in code for i in ("transferCabinBags", "reclaimDropped", "ServerUse(", "SetActorTickEnabled("))
             assert "ServerWorkCargo(" in code
             assert "SetGlobalTimeDilation" not in code and "ServerPilot(" not in code
 

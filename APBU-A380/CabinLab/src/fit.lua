@@ -103,20 +103,9 @@ local function runwayOrigin(game)
  if game.framePending then refresh()end
  local x,y,z,mode=0,0,0,'normal'
  local frame
- if s.Phase==2 then
-  x,z=runwayX,runwayZ
-  mode='runway'
- elseif s.Phase<6 and not p.F.bCrashed and not c.bLost and not valid(c.Seat)then
-  local prior=game.frameMode=='stair'
-  local v=loc(c)
-  local slope=rampAt(v,prior and 18 or 9)
-  if slope and slope.legacy and v.Z>(prior and 173 or 186) and v.Z<plan.baseZ+(prior and 67 or 64)then
-   z=math.max(0,math.floor(plan.baseZ-87+.5))
-   mode='stair'
-  elseif s.Phase<=1 and not slope then
-   frame=game.hold:frameFor(c)
-   if frame then x,y,z,mode=frame.x,frame.y,frame.z,frame end
-  end
+ if s.Phase<=1 and not c.bLost and not valid(c.Seat) then
+  frame=game.hold:frameFor(c)
+  if frame then x,y,z,mode=frame.x,frame.y,frame.z,frame end
  end
  if game.frameMode~=mode then
   game.frameMode=mode
@@ -197,7 +186,7 @@ local function mountFans(A,p)
 end
 local function fit(p)
  assert(sys:IsStandalone(p),'Standalone only')
- local A={ground={},doors={},old={},blocked={},boxes={},glass=nil,gear=nil,p=p,tools={},low={},lights={}}
+ local A={ground={},doors={},old={},blocked={},boxes={},glass=nil,gear=nil,p=p,low={},lights={}}
  planeState=A
  local Z=plan.baseZ
  local hidden={SM_Plane_Interior=1,SM_Plane_Exterior=1,SM_Plane_Wings=1,SM_RoofCatwalk=1,
@@ -361,12 +350,7 @@ local function fit(p)
  end
  for _,i in ipairs(FindAllOf('TJItem')or{})do
   local v=loc(i)
-  if i.ClosetSlot>=0 and i.CargoLot==-1 and plan.tools and v.X< -390 and v.X> -730 and v.Y<0 then
-   local t=plan.tools
-   local at=V(t.x+(v.X+557)*t.scale,t.y+(v.Y+150),t.q+v.Z)
-   A.tools[name(i)]={o=i,before=v,at=at,slot=i.ClosetSlot}
-   i:SetActorTickEnabled(false);move(i,at.X,at.Y,at.Z)
-  elseif i.Kind==35 and math.abs(v.X-968)<20 then move(i,plan.dock[1],plan.dock[2],Z+.5)end
+  if i.Kind==35 and math.abs(v.X-968)<20 then move(i,plan.dock[1],plan.dock[2],Z+.5)end
  end
  for _,b in ipairs(plan.boxes)do
   local o=block(p,table.unpack(b,2,8))

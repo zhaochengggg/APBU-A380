@@ -1,5 +1,5 @@
 import {half,floorZ} from 'cabinlab/model.js'
-// Attach each REAL personal carry-on to a shelf beside its own row.
+// Spawn positions for loose carry-ons beside each passenger row.
 // These shelves never supply contract cells or block a stair.
 export function bins({plan:P,h,box,art:B,requireFit}){
  for(const s of P.seats){

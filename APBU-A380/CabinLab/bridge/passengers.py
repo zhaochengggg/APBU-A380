@@ -1,6 +1,7 @@
 """Build the offline gate adapter locally. Validate all generated coordinates before compilation."""
 import os, hashlib
 from ladders import ladders
+from space import envelope
 from pathlib import Path
 import subprocess
 import shutil
@@ -54,7 +55,7 @@ def aircraft(plan):
     # over the pylon, reachable from the top side of the wing.
     mounts = [[x - 40, y, z - 25] for x,y,z in service["engine"]]
     config += vectors("mounts", mounts, 2)
-    return config+ladders(plan)
+    return config+ladders(plan)+envelope(plan)
 
 def compile_gate(plan, multiplier, folder):
     if type(multiplier) is not int or multiplier not in (1,2,3):
@@ -71,7 +72,7 @@ def compile_gate(plan, multiplier, folder):
     target = Path(folder).resolve()
     if target != Path(folder).absolute():
         raise ValueError("请使用离线项目实际路径")
-    signature = hashlib.sha256(config.encode("ascii") + (root/"native/passengers.cpp").read_bytes() + (root/"native/ladder.hpp").read_bytes()).hexdigest()[:16]
+    signature = hashlib.sha256(config.encode("ascii") + b"".join(f.read_bytes() for f in sorted((root/"native").glob("*")) if f.suffix in (".cpp",".hpp"))).hexdigest()[:16]
     dll = target / f"CabinLabPassengers-{signature}.dll"
     with TemporaryDirectory(prefix="gate-",dir=target) as tmp:
         (Path(tmp)/"cabin.hpp").write_text(config,encoding="ascii")
