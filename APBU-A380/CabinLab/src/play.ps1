@@ -4,6 +4,16 @@ $env:PYTHONUTF8='1'
 $env:PYTHONIOENCODING='utf-8'
 $env:PYTHONDONTWRITEBYTECODE='1'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+# Use the same SHA-256 checks from Windows PowerShell 5.1 even when a
+# parent process has supplied a PowerShell 7 module search path.
+function Get-CabinLabFileDigest([string]$FilePath) {
+ $sha=[System.Security.Cryptography.SHA256]::Create()
+ try {
+  $stream=[System.IO.File]::OpenRead($FilePath)
+  try { return [System.BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') }
+  finally { $stream.Dispose() }
+ } finally { $sha.Dispose() }
+}
 $Walk=$true
 $Live=$true
 $kind='LIVE'
@@ -24,7 +34,7 @@ if(-not (Test-Path -LiteralPath $run)){New-Item -ItemType Directory -Path $run |
 $profileName=if($OffscreenCheck){'snapshot-check-Profile'}else{'snapshot-Profile'}
 $userDir=Join-Path $root $profileName
 if($Tag -notmatch '^[-a-zA-Z_0-9]+$' -or $ScriptName -notmatch '^[-a-zA-Z_0-9]+$' -or $root -match '\s'){throw 'Bad source, tag, or lab root'}
-if((Get-FileHash -LiteralPath $exe).Hash -ne '02EFD8BA20A441A63B78250D552BBC270397A8C71C5A9C895247319E8D5F0406'){throw 'Wrong lab build'}
+if((Get-CabinLabFileDigest $exe) -ne '02EFD8BA20A441A63B78250D552BBC270397A8C71C5A9C895247319E8D5F0406'){throw 'Wrong lab build'}
 if(Get-Process -Name 'TrashJet-Win64-Shipping' -ErrorAction SilentlyContinue){throw 'Close the other game before starting the offline lab.'}
 $other=$false
 if(-not (Test-Path -LiteralPath $userDir)){New-Item -ItemType Directory -Path $userDir | Out-Null}
@@ -55,8 +65,8 @@ if($Walk -and -not $OffscreenCheck){
  $opts+=@('-windowed','-ResX=1280','-ResY=800','-ForceRes','-dx11')
 }elseif(-not $Render){$opts+='-nullrhi'}else{$opts+=@('-RenderOffScreen','-windowed','-ResX=960','-ResY=540','-ForceRes','-dx11')}
 $mods=Join-Path $ue 'Mods\mods.txt'
-if((Get-FileHash -LiteralPath (Join-Path $ue 'UE4SS.dll')).Hash -ne '3843D81A8280096B0DE3C750EEBF15507E374C250DC551CBF07E7BE7ACC1E2BA'){throw 'Loader mismatch'}
-if((Get-FileHash -LiteralPath (Join-Path $bin 'dwmapi.dll')).Hash -ne '21FAFB3E49958E2B16721D57D5C1AF3EFCAAAE6D91A430BB6124A67E80F5FB42'){throw 'Proxy mismatch'}
+if((Get-CabinLabFileDigest (Join-Path $ue 'UE4SS.dll')) -ne '3843D81A8280096B0DE3C750EEBF15507E374C250DC551CBF07E7BE7ACC1E2BA'){throw 'Loader mismatch'}
+if((Get-CabinLabFileDigest (Join-Path $bin 'dwmapi.dll')) -ne '21FAFB3E49958E2B16721D57D5C1AF3EFCAAAE6D91A430BB6124A67E80F5FB42'){throw 'Proxy mismatch'}
 foreach($f in @($mods,$targetScript,$log)){
  if((Test-Path -LiteralPath $f) -and ((Get-Item -LiteralPath $f).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unexpected link in lab'}
 }
