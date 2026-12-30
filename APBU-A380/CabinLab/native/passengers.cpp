@@ -9,6 +9,7 @@
 #include <cwchar>
 #include "ladder.hpp"
 #include "space.hpp"
+#include "doors.hpp"
 #include "cargo.hpp"
 #include "cabin.hpp"
 
@@ -41,7 +42,7 @@ bool configure() {
     const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
         base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
     if (pe->OptionalHeader.SizeOfImage != 0xA6C5000 || !ladder::matches(base) ||
-        !space27472029::matches(base) || !cargo27472029::matches(base)) return false;
+        !cabinDoors::matches(base) || !space27472029::matches(base) || !cargo27472029::matches(base)) return false;
 
     // Two plane-local tables in the writable gameplay data section.
     // The same ten indices are used by icing, leaks and repairs.
@@ -84,7 +85,10 @@ bool configure() {
     // the dynamic route. Extend that five-row lookup along with the gate.
     static_assert(sizeof(rowX) / sizeof(float) == (capacity+1)/2);
     memcpy(seats+capacity,rowX,sizeof rowX);
-    static_assert(sizeof seatOrder+sizeof rowX<=512 && sizeof geometry<=512);
+    constexpr auto doorOffset=sizeof seatOrder+sizeof rowX;
+    static_assert(doorOffset+sizeof doorStations<=512 && sizeof geometry<=512);
+    auto stations=reinterpret_cast<byte*>(seats)+doorOffset;
+    memcpy(stations,doorStations,sizeof doorStations);
     const auto cabinSpace=reinterpret_cast<CabinBounds*>(seats+128);
     memcpy(cabinSpace,&geometry,sizeof geometry);
     DWORD prev;
@@ -108,7 +112,7 @@ bool configure() {
         0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a21000,0x4a29000,
         0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000,
         0x4917000,0x4918000,0x491e000,0x4920000,0x4929000,0x4941000,
-        0x4a52000,0x4a6b000,0x4a9e000,0x4a8e000,0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
+        0x4a95000,0x4a52000,0x4a6b000,0x4a9e000,0x4a8e000,0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
     constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
     DWORD original[pageCount]{};
     int count=0;
@@ -121,6 +125,7 @@ bool configure() {
         static_assert(sizeof(Rail)<=1024 && sizeof(CargoSpace)<=3072);
         cargo27472029::fit(base,reinterpret_cast<CargoSpace*>(seats+1280),initialCargo);
         space27472029::fit(base,cabinSpace);
+        cabinDoors::fit(base,stations);
         ladder::fit(base,reinterpret_cast<Rail*>(seats+1024),exterior);
         memcpy(base+ice,faults,sizeof faults);
         memcpy(base+engines,mounts,sizeof mounts);

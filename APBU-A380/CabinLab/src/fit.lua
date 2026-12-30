@@ -250,15 +250,12 @@ local function fit(p,session)
  end
  for _,d in ipairs(plan.doors)do
   local a
-  if d.kind==0 and session and not session.host then
-   a=station(d.s<0 and 9 or 10,d.id)
-  elseif d.kind==0 then
-   -- Extra ground-only doors need their own native input target, motion
-   -- and sound. Never share the wing's index or the hold selector.
-   a=spawn(p,'TJStation',d.x,d.mid,d.z+d.h*.5,function(st)
-    st.Kind=d.s<0 and 9 or 10;st.Index=d.id;st.State=0
+  if d.index>0 and (not session or session.host)then
+   -- Extra cabin openings use the stock MainDoor, distinct from ExitL/R.
+   a=spawn(p,'TJStation',d.pivot[1],d.pivot[2],d.pivot[3],function(st)
+    st.Kind=d.kind;st.Index=d.index;st.State=0
    end)
-  else a=station(d.kind)end
+  else a=station(d.kind,d.index)end
   assert(valid(a) and valid(a.Trigger),'missing trigger '..d.id)
   out('BIND_DOOR',d.id,d.kind,name(a),name(a.Trigger),name(a.Part))
   placeDoor(d,a)

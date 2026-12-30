@@ -49,6 +49,17 @@ def vectors(name, points, size):
         raise ValueError(f"{name} 坐标超出布局范围")
     return f"constexpr double {name}[]={{" + ",".join(f"{x:.6f}" for x in data) + "};\n"
 
+def door_stations(plan):
+    # Original seal test visits the main door followed by the two wing
+    # exits. Its separate cargo-ramp selector remains outside this list.
+    ids = [d["index"] for d in plan["doors"] if d["kind"] == 7]
+    if (not ids or 0 not in ids or len(ids) != len(set(ids))
+            or any(type(i) is not int or not 0 <= i <= 127 for i in ids)):
+        raise ValueError("客舱门必须有唯一的原生站点编号并保留登机门 0")
+    stations = [(7, i) for i in sorted(ids)] + [(9,-1),(10,-1),(0,0)]
+    rows = ",".join("{%d,%d}" % pair for pair in stations)
+    return "constexpr signed char doorStations[][2]={" + rows + "};\n"
+
 def aircraft(plan):
     service = plan['service']
     config = vectors("faults", service['faults'], 10)
@@ -56,7 +67,7 @@ def aircraft(plan):
     # over the pylon, reachable from the top side of the wing.
     mounts = [[x - 40, y, z - 25] for x,y,z in service["engine"]]
     config += vectors("mounts", mounts, 2)
-    return config+ladders(plan)+envelope(plan)+cargo_header(plan)
+    return config+door_stations(plan)+ladders(plan)+envelope(plan)+cargo_header(plan)
 
 def compile_gate(plan, multiplier, folder, *, crew=False):
     if type(multiplier) is not int or multiplier not in (1,2,3):

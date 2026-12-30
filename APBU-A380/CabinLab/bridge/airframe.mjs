@@ -33,12 +33,15 @@ const stairs=st.map(o=>({deck:o.deck,sub:o.sub,x:o.x,y:o.y,z:z(o.deck),a:o.a,l:o
  ends:M.stairEnds(o),trace:M.stairTrack(o).map(([x,y,t])=>[x,y,z(o.deck)+t])}))
 for(const o of st){const s=M.stairInfo(o);requireFit(s.angle<49 && s.clear>45,'楼梯过陡或过窄，请加长或加宽')}
 const units=list('door').map((o,i)=>{
- let kind=o===fwd?7:o===freight?8:exits.includes(o)?(o.side>0?10:9):0
+ const kind=o===freight?8:exits.includes(o)?(o.side>0?10:9):7
+ // Index zero is the original boarding door. MainDoor stations added by
+ // the layout keep independent indices on the host and all clients.
+ const index=kind===7&&o!==fwd?i+1:0
  // The cargo station is a bottom-hinged ramp. Its cabin-side face
  // sits on the sill when the game lowers it.
  const pivot=kind===8?[o.x,o.y-o.side*(h.skin-.16),z(o.deck)]:M.hinge(h,o)
  if(kind!==8)pivot[2]+=baseZ
- return {id:i+1,kind,...([0,9,10].includes(kind)?{travel:Math.max(96,o.l+10)}:{}),rear:o===aft,x:o.x,y:o.y,z:z(o.deck),s:o.side,l:o.l,h:o.h,pivot,deck:o.deck,
+ return {id:i+1,kind,index,...([9,10].includes(kind)?{travel:Math.max(96,o.l+10)}:{}),rear:o===aft,x:o.x,y:o.y,z:z(o.deck),s:o.side,l:o.l,h:o.h,pivot,deck:o.deck,
   mid:M.half(h,o.x,M.floorZ(h,o.deck)+o.h*.5)*o.side}
 })
 const seats=list('seat').map(o=>({x:o.x,y:o.y,z:z(o.deck),d:o.deck,a:o.a,l:o.l,w:o.w,h:o.h}))
@@ -62,7 +65,7 @@ const all=rows.flatMap(a=>a)
 const seatsByDist=all.map((s,i)=>i).sort((a,b)=>all[b].d-all[a].d||all[a].x-all[b].x||all[b].y-all[a].y)
 const deck={signature:input.sig,baseZ,gap:h.gap,slab:h.slab,hold:h.hold,width:h.width,len:h.len,
   seats:all,order:seatsByDist,stairs,main:st.indexOf(main)+1,doors:units,counts,
-  entry:units.find(d=>d.kind===7),rear:units.find(d=>d.rear),cargo:units.find(d=>d.kind===8),roofZ:baseZ+h.height-h.belly,
+  entry:units.find(d=>d.kind===7&&d.index===0),rear:units.find(d=>d.rear),cargo:units.find(d=>d.kind===8),roofZ:baseZ+h.height-h.belly,
   hull:[],boxes:[],lights:[],racks:[],mounts:[],parts:{},info:[],groups:[],windows:[],kit:[],steps:[]}
 const plan=deck
 for(const s of [1,-1])for(const [lo,hi,b,t] of G.windows(h,list('door').filter(o=>o.side===s))){

@@ -1,7 +1,7 @@
 import {Shape,component} from 'cabinlab/geometry.js'
 // Transition platforms are airport equipment, independent of the aircraft hull.
 export function gangways({h,meshObject,plan:P,box}){
- const active=P.doors.filter(q=>q.kind===7||q.deck===2||q.rear)
+ const active=P.doors.filter(q=>q===P.entry||q.deck===2||q.rear)
  const ground=-160
  for(const v of active){
   // At the cargo door the airport platform ends at the tip of the
@@ -9,12 +9,12 @@ export function gangways({h,meshObject,plan:P,box}){
   const [mouth,level]=v.lip??[v.y,v.z]
   const depth=65,height=level-ground
   const span=height*1.36
-  let w=v.kind===7?124:v.deck===2?158:134
+  let w=v===P.entry?124:v.deck===2?158:134
   const start=mouth+v.s*(span+depth),end=mouth+v.s*depth,base=mouth-v.s*3
-  if(v.kind===7)P.gate={dx:v.x-860,y:start,scale:height/160}
+  if(v===P.entry)P.gate={dx:v.x-860,y:start,scale:height/160}
   const boxTag='apron'+v.id
   const S=new Shape(),steel='#385164',sand='#ffb94d',white='#d0dadb'
-  if(v.kind===7){
+  if(v===P.entry){
    const ramp={type:'stair',name:'Boarding',id:'access',l:span,w,h:height,x:v.x,y:(start+end)*.5,sub:0,deck:0,a:-v.s*90}
    meshObject(component(ramp,h),'Ground'+v.id,[0,0,ground])
   }else{

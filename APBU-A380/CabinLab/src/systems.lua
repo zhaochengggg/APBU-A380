@@ -29,12 +29,6 @@ local function deckSystems(p,s,c,pc)
    if A.meshes then
     for k,o in pairs(A.meshes)do if k:find('^Ground')then o:SetVisibility(parked,false)end end
    end
-   for _,r in ipairs(A.doors)do
-    if r.d.kind==0 then
-     if not parked and (not A.crew or A.crew.host)then r.station.State=0 end
-     r.station.Trigger:SetCollisionEnabled(parked and 1 or 0)
-    end
-   end
    A.parked=parked
   end
   if A.stairTruck and (A.stairTruck:GetCollisionEnabled()~=0 or A.stairTruck:IsVisible())then hide(A.stairTruck)end

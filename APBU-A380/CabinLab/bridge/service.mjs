@@ -65,10 +65,8 @@ export function serviceArea(ctx,chunks){
  const {plan:P,h,art:B,box,baseZ:Z,requireFit}=ctx
  const height=sampleWing(chunks,h)
  for(const d of P.doors){
-  // Kinds 9/10 are the original sliding hatches. Additional cabin doors
-  // use separate instances of those stations. Keep their full open stop
-  // clear of both the sill and the starboard ladder.
-  if(d.kind===9 || d.kind===10 || d.kind===0) {
+  // Only the two wing exits use the game's sliding hatches.
+  if(d.kind===9 || d.kind===10) {
    // Measured native plug travel is 15 cm. Increase only where a
    // curved door would cross the shell while sliding aft.
    let depth=15

@@ -296,7 +296,7 @@ function MP:join(c,pc)
  if not poses or seats<#plan.seats then return end
  for i=0,#plan.seats-1 do if not valid(station(18,i))then return end end
  for _,d in ipairs(plan.doors)do
-  if not valid(station(d.kind==0 and (d.s<0 and 9 or 10) or d.kind,d.kind==0 and d.id or 0)) then return end
+  if not valid(station(d.kind,d.index)) then return end
  end
  if not valid(station(8,1)) or not valid(station(34))then return end
  self.poses=poses

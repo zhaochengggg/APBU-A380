@@ -81,6 +81,7 @@ local function syncDoors(t)
    if not r.mounted then
     -- Spawned hatches can build their mesh on the first game tick.
     hide(panel)
+    if d.kind==7 then hide(a.Body)end
     if d.travel then a.Trigger:SetBoxExtent(V(d.l*.5,25,d.h*.5),true)end
     r.mounted=true
    end
@@ -93,7 +94,7 @@ local function syncDoors(t)
     dy=v.Y/15*d.plug
     blocked=-dx<d.l*.62
    elseif d.kind==7 then
-    angle=panel.RelativeRotation.Yaw
+    angle=-d.s*panel.RelativeRotation.Yaw
     blocked=math.abs(angle)<59
    else
     -- Original selector controls the pitch from -50 to +29 degrees.
