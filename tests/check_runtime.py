@@ -213,6 +213,10 @@ def run():
             sequence = "\n".join((CABIN / "src" / (name + ".lua")).read_text("utf-8-sig")
                                  for name in modules)
             assert code.endswith(sequence)
+            assert "GATE_LOAD_FAILED preview only" in code.splitlines()[0]
+            assert "package.loadlib" not in code
+            cargo = freight.cargo_script(data["plan"])
+            assert cargo.count("loadLayoutFunction(") == len(freight.groups(data["plan"]))
             assert "makePrompt" not in code and "K2_DrawText" not in code
             # Reject fake tickets and success states even if a scripted flight ends.
             assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)

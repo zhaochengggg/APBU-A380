@@ -94,11 +94,11 @@ def cargo_header(plan):
             ",floorRows[0],rackRows[0]};\n" + "".join(methods))
 
 
-def cargo_script(plan, path):
+def cargo_script(plan):
     rows = ["local cargoViews={}"]
     for i,(rail,x,y,z,mask) in enumerate(groups(plan),1):
         bits = ",".join(f"[{cell}]={bit}" for cell,bit in mask.items())
         mx = x + (len(mask)//2-1)*(44 if rail else 42)
         rows.append(f"cargoViews[{i}]={{rail={str(rail).lower()},x={fmt(mx)},y={fmt(y)},"
-                    f"map={{{bits}}},load=assert(package.loadlib('{path}','CabinLabCargo{i}'))}}")
+                    f"map={{{bits}}},load=loadLayoutFunction('CabinLabCargo{i}')}}")
     return "\n".join(rows) + "\n"

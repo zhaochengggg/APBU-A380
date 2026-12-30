@@ -1,4 +1,4 @@
-param([switch]$OffscreenCheck,[switch]$NoGraphics,[switch]$Pick,[string]$Version,[ValidateRange(1,3)][int]$Passengers=3)
+﻿param([switch]$OffscreenCheck,[switch]$NoGraphics,[switch]$Pick,[string]$Version,[ValidateRange(1,3)][int]$Passengers=3)
 $ErrorActionPreference='Stop'
 $env:PYTHONUTF8='1'
 $env:PYTHONIOENCODING='utf-8'
@@ -21,14 +21,15 @@ $ue=Join-Path $bin 'ue4ss'
 $log=Join-Path $ue 'UE4SS.log'
 $run=Join-Path $root 'research'
 if(-not (Test-Path -LiteralPath $run)){New-Item -ItemType Directory -Path $run | Out-Null}
-$userDir=Join-Path $root 'snapshot-Profile'
+$profileName=if($OffscreenCheck){'snapshot-check-Profile'}else{'snapshot-Profile'}
+$userDir=Join-Path $root $profileName
 if($Tag -notmatch '^[-a-zA-Z_0-9]+$' -or $ScriptName -notmatch '^[-a-zA-Z_0-9]+$' -or $root -match '\s'){throw 'Bad source, tag, or lab root'}
 if((Get-FileHash -LiteralPath $exe).Hash -ne '02EFD8BA20A441A63B78250D552BBC270397A8C71C5A9C895247319E8D5F0406'){throw 'Wrong lab build'}
 if(Get-Process -Name 'TrashJet-Win64-Shipping' -ErrorAction SilentlyContinue){throw 'Close the other game before starting the offline lab.'}
 $other=$false
 if(-not (Test-Path -LiteralPath $userDir)){New-Item -ItemType Directory -Path $userDir | Out-Null}
 $targetScript=Join-Path $ue 'Mods\DeckProbe\Scripts\main.lua'
-foreach($item in @('lab','lab\TrashJet','lab\TrashJet\Binaries','snapshot-Profile','research','lab\TrashJet\Binaries\Win64','lab\TrashJet\Binaries\Win64\ue4ss','lab\TrashJet\Binaries\Win64\ue4ss\Mods','lab\TrashJet\Binaries\Win64\ue4ss\Mods\DeckProbe','lab\TrashJet\Binaries\Win64\ue4ss\Mods\DeckProbe\Scripts')){
+foreach($item in @('lab','lab\TrashJet','lab\TrashJet\Binaries',$profileName,'research','lab\TrashJet\Binaries\Win64','lab\TrashJet\Binaries\Win64\ue4ss','lab\TrashJet\Binaries\Win64\ue4ss\Mods','lab\TrashJet\Binaries\Win64\ue4ss\Mods\DeckProbe','lab\TrashJet\Binaries\Win64\ue4ss\Mods\DeckProbe\Scripts')){
  $path=Join-Path $root $item
  if((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'This launcher only supports a separate local lab'}
 }
@@ -91,7 +92,7 @@ try{
   if($notice -and $notice.WaitOne(0)){'Giving the lab to the player.';break}
   if(Test-Path -LiteralPath $log){
    $t=Get-Content -LiteralPath $log -Tail 50 -ErrorAction SilentlyContinue
-   if($t -match 'GATE_LOAD_FAILED'){throw 'CabinLab passenger setup failed.'}
+   if($t -match 'GATE_LOAD_FAILED'){throw 'CabinLab native layout failed. Check the build and loader.'}
    if($Walk){
     if(-not $ready -and ($t -match ("\[A38\] "+$kind+"_READY .*ignoreMove false ignoreLook false"))){
      [IO.File]::WriteAllBytes($mods,$originalMods)

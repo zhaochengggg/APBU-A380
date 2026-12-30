@@ -87,15 +87,23 @@ def compile_gate(plan, multiplier, folder):
     path = dll.as_posix()
     if any(c in path for c in ("'", "\n", "\r")):
         raise ValueError("不支持的组件路径")
-    return cargo_script(plan,path)+f"""local selectHatch,selectWing
-local function installGate()
- local enable,why=package.loadlib('{path}','CabinLabPassengers')
- if not enable or not enable(true) then
-  out('GATE_LOAD_FAILED',why or '27472029 mismatch')
-  error('Offline passenger component unavailable')
+    return f"""local function loadLayoutFunction(symbol)
+ local fn,why=package.loadlib('{path}',symbol)
+ if not fn then
+  out('GATE_LOAD_FAILED',symbol,why)
+  error('Offline aircraft component unavailable')
  end
- selectHatch=assert(package.loadlib('{path}','CabinLabHatch'))
- selectWing=assert(package.loadlib('{path}','CabinLabWing'))
+ return fn
+end
+""" + cargo_script(plan) + f"""local selectHatch,selectWing
+local function installGate()
+ local enable=loadLayoutFunction('CabinLabPassengers')
+ selectHatch=loadLayoutFunction('CabinLabHatch')
+ selectWing=loadLayoutFunction('CabinLabWing')
+ if not enable(true) then
+  out('GATE_LOAD_FAILED','27472029 mismatch or offline check failed')
+  error('Offline aircraft layout unavailable')
+ end
  out('NATIVE_GATE',{multiplier},{len(order)})
 end
 """

@@ -70,6 +70,10 @@ def build(s,dest,rate=None):
    from passengers import compile_gate
    init.append(compile_gate(p,rate,root/'native')+'installGate()')
    print(f'原版候机人数 {rate}×，座位 {len(p["seats"])}',flush=True)
+  else:
+   # This file can be inspected on platforms without MSVC or the game.
+   # If someone loads it as a mod, do not build a partial aircraft.
+   init.insert(0,"do print('[A38] GATE_LOAD_FAILED preview only. Start CabinLab using the offline launcher.');return end")
   code='\n'.join(init+[f.with_suffix('.lua').read_text('utf8')]+[read(n) for n in after])
   with Path(dest).open('xb') as out:out.write(code.encode('utf8'))
   print('已生成机身、楼板、楼梯及交互点。',flush=True)
