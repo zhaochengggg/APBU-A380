@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 316" role="img" aria-labelledby="refStairTitle refStairDesc">
+ <title id="refStairTitle">A380 典型客舱楼梯位置</title>
+ <desc id="refStairDesc">机头朝右。客舱前端中间是宽直梯，后端厨房旁为左旋服务梯。两座都在舱内连接主舱和上舱，底部另为货舱。仅示意相对位置。</desc>
+ <defs>
+  <pattern id="refSeats" width="25" height="16" patternUnits="userSpaceOnUse">
+   <rect width="17" height="13" rx="3" x="2" y="1.5" fill="#cedde2"/><path d="M4 3v10" stroke="#97afb9" stroke-width="2.4" stroke-linecap="round"/>
+  </pattern>
+  <pattern id="refFront" width="9" height="40" patternUnits="userSpaceOnUse">
+   <rect width="9" height="40" fill="#d4f2e9"/><path d="M1 0v40" stroke="#32867e" stroke-width="1"/>
+  </pattern>
+  <pattern id="refCrates" width="28" height="20" patternUnits="userSpaceOnUse">
+   <rect x="1" y="1" width="25" height="18" rx="3" fill="#d8e2e6"/>
+  </pattern>
+  <path id="refSpoke" d="M0-7V-27" stroke="#b2772d" stroke-width="1.25"/>
+ </defs>
+ <rect width="760" height="316" rx="13" fill="#f3f7f9"/>
+ <g font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#426172">
+  <g font-weight="600" font-size="17">
+   <text x="24" y="27">客舱俯视</text>
+   <text x="165" y="27" fill="#995615" text-anchor="middle">后部旋梯</text>
+   <text x="585" y="27" fill="#066960" text-anchor="middle">前部直梯</text>
+   <text x="735" y="27" text-anchor="end">机头 →</text>
+  </g>
+  <path d="M16 95Q85 41 214 41H596Q690 41 739 85Q750 95 739 105Q690 149 596 149H214Q85 149 16 95Z" fill="white" stroke="#95afbc" stroke-width="2"/>
+  <path d="M220 47h299v31H220zm0 48h299v31H220zm0 48h299v31H220z" fill="url(#refSeats)" transform="translate(0 20) scale(1 .68)"/>
+  <path d="M224 78h294m-294 33h294" stroke="#c7d8de" stroke-dasharray="3 4"/>
+  <g fill="#dce8ed" stroke="#a4bac6">
+   <rect x="87" y="74" width="34" height="42" rx="5"/><rect x="133" y="52" width="62" height="9" rx="3"/><rect x="133" y="129" width="62" height="9" rx="3"/>
+   <rect x="537" y="51" width="97" height="14" rx="3"/><rect x="537" y="125" width="97" height="14" rx="3"/>
+  </g>
+  <text x="104" y="100" text-anchor="middle" font-size="13">厨房</text>
+  <g transform="translate(165 95)">
+   <circle r="28" fill="#ffefd5" stroke="#bc7926" stroke-width="2"/>
+   <use href="#refSpoke"/><use href="#refSpoke" transform="rotate(25)"/><use href="#refSpoke" transform="rotate(50)"/><use href="#refSpoke" transform="rotate(75)"/>
+   <use href="#refSpoke" transform="rotate(100)"/><use href="#refSpoke" transform="rotate(125)"/><use href="#refSpoke" transform="rotate(150)"/>
+   <use href="#refSpoke" transform="rotate(175)"/><use href="#refSpoke" transform="rotate(200)"/><use href="#refSpoke" transform="rotate(225)"/>
+   <use href="#refSpoke" transform="rotate(250)"/><use href="#refSpoke" transform="rotate(275)"/><use href="#refSpoke" transform="rotate(300)"/><use href="#refSpoke" transform="rotate(325)"/>
+   <circle r="6.5" fill="#fff" stroke="#bf8136"/>
+   <path d="M13-12A18 18 0 1 0 13 12" fill="none" stroke="white" stroke-width="6"/>
+   <path d="M13-12A18 18 0 1 0 13 12" fill="none" stroke="#924a0b" stroke-width="3" stroke-linecap="round"/>
+   <path d="M16 7l-11 6 10 6Z" fill="#924a0b"/>
+  </g>
+  <rect x="536" y="76" width="98" height="38" rx="2" fill="url(#refFront)" stroke="#08756d" stroke-width="2"/>
+  <path d="M536 95h98" stroke="#08756d" stroke-width="2"/>
+  <path d="M672 61q-16 34 0 68" fill="none" stroke="#aec5cf" stroke-width="2"/>
+  <path d="M706 78l15 9m-15 25 15-9" stroke="#7b9aab" stroke-width="6" stroke-linecap="round"/>
+  <g fill="none" stroke-width="1.5" stroke-dasharray="4 4">
+   <path d="M165 32V65M165 126V206" stroke="#b77a2c"/><path d="M585 32V74M585 116V206" stroke="#08756d"/>
+  </g>
+  <text x="24" y="179" font-size="17" font-weight="600">楼层关系</text>
+  <path d="M40 240Q114 188 215 188H589Q697 188 730 235Q715 293 605 293H206Q112 293 40 240Z" fill="white" stroke="#95afbc" stroke-width="2"/>
+  <path d="M87 214H690M74 256H717M128 278H683" stroke="#b9cdd5" stroke-width="3" fill="none"/>
+  <rect x="180" y="260" width="132" height="16" fill="url(#refCrates)"/><rect x="447" y="260" width="145" height="16" fill="url(#refCrates)"/>
+  <g font-size="16" font-weight="600" text-anchor="middle">
+   <text x="380" y="208">上层客舱</text>
+   <text x="380" y="242">主客舱</text>
+   <text x="380" y="274" fill="#6a8490">货舱</text>
+  </g>
+  <path d="M165 213v42" stroke="#9c6723" stroke-width="3"/>
+  <path d="M145 255 Q145 246 165 246T185 236Q185 229 165 228T145 214" fill="none" stroke="#eec68d" stroke-width="6" stroke-linecap="round"/>
+  <path d="M185 255 Q185 246 165 246T145 236Q145 229 165 228T185 214" fill="none" stroke="#bf7a1d" stroke-width="6" stroke-linecap="round"/>
+  <path d="M553 213h9v6h9v6h9v6h9v6h9v6h9v6h9v6h9" fill="none" stroke="#08756d" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M553 201l72 42" stroke="#08756d" stroke-width="2" fill="none"/>
+ </g>
+</svg>

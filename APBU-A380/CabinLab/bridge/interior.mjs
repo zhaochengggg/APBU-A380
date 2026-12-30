@@ -1,0 +1,190 @@
+import * as M from 'cabinlab/model.js'
+import {Shape} from 'cabinlab/geometry.js'
+const {cos,sin,abs,min,max,PI,sqrt}=Math
+export function interior(c){
+ const {m,h,plan:P,list,z,baseZ:Z,art:B,box,meshObject,requireFit}=c
+ const pearl='#e5ebe5',edge='#385769',brass='#f0aa40',mint='#386c74',gray='#a8babb',navy='#23384b'
+ function panel(tag,color,x,y,q,l,w,t){
+  B.box(color,x,y,q,l,w,t)
+  box(tag,x,y,q,l,w,t)
+ }
+ function wallEnd(x,y,q,height,sign,clr){
+  for(let j=0;j<16;j++){
+   let a=j/16*height,b=(j+1)/16*height
+   let u=sign*(M.half(h,x,q+a-Z)-.9),v=sign*(M.half(h,x,q+b-Z)-.9)
+   B.face(clr,[x,y,q+a],[x,u,q+a],[x,v,q+b],[x,y,q+b])
+  }
+ }
+ P.wcs=[]
+ for(const [i,o] of list('wc').entries()){
+  const s=o.y>=0?1:-1,q=z(o.deck),x=o.x,y=o.y-s*o.w/2,A=o.l/2
+  const top=o.deck?min(193,M.ceilZ(h,o.deck,x,y)-h.gap):h.gap-h.slab
+  const toHull=(xx,t)=>s*(M.half(h,xx,q+t-Z)-.9)
+  requireFit(o.l>128 && top>177,'洗手间需留出可开门的正面和站立空间')
+  // The curved outer fuselage is the back wall. No rear box or sealed gap.
+  const H=min(199,top-5),L=min(109,o.l-26),hinge=x-L*.5*s
+  for(const t of [-1,1]){
+   const u=x+t*A
+   const depth=abs(toHull(u,50)-y)
+   wallEnd(u,y,q,top,s,pearl)
+   B.box(edge,u,y,q+top/2,5,5,top)
+   for(let j=0;j<7;j++){
+    let height=top/7,a=j*height
+    const b=toHull(u,a+height/2)
+    box('lavend',u,(y+b)/2,q+a+height/2,5,abs(b-y),height)
+   }
+   panel('lavface',pearl,x+t*(A+L/2)/2,y,q+top/2,A-L/2,5,top)
+   B.box(mint,x+t*(A+L/2)/2,y-s*2.75,q+151,A-L/2+.2,1,23)
+   B.box(navy,x+t*(L/2+1),y-s*2,q+H*.5,2,4,H)
+   B.box(edge,u,y+s*depth*.5,q+4,7,depth,8)
+  }
+  panel('lavhead',pearl,x,y,q+(H+top)/2,L,5,top-H)
+  B.box(mint,x,y-s*3,q+(H+top)/2,2*A,1.2,top-H)
+  // Small illuminated lavatory pictogram & keep-clear sill.
+  const mark=x+s*(A-12)
+  B.box(navy,mark,y-s*3.5,q+151,19,2,24)
+  for(let k of [-4,4]){
+   B.box(pearl,mark+k,y-s*5,q+157,4,1,4)
+   B.box(pearl,mark+k,y-s*5,q+149,4.8,1,9)
+   for(let u of [-1.3,1.3])B.box(pearl,mark+k+u,y-s*5,q+143,1.5,1,5)
+  }
+  B.box(brass,x,y,q+.8,L,4,1)
+  const rear=s*min(abs(toHull(x,48))-48,abs(y)+164)
+  for(let j=0;j<9;j++){
+   let a=j/9,b=(j+1)/9
+   const corner=(f,k)=>{let xx=x+(f-.5)*o.l;return [xx,k?toHull(xx,0):y,q+.6]}
+   B.face(j%2?'#8fabb0':'#a3bec2',corner(a,0),corner(b,0),corner(b,1),corner(a,1))
+  }
+  // Basin is at the back, clear of the native door's swing.
+  const sink=x+s*(A-24),sinkY=rear-s*4
+  panel('basin',mint,sink,sinkY,q+39,42,51,78)
+  B.box(pearl,sink,sinkY,q+81,46,55,7,2)
+  B.box('#91a9af',sink,sinkY,q+85,32,38,2,1)
+  B.beam(gray,[sink,sinkY+s*21,q+85],[sink,sinkY+s*21,q+99],2)
+  B.beam(gray,[sink,sinkY+s*21,q+99],[sink,sinkY+s*8,q+99],2)
+  B.box(edge,sink+s*20,sinkY,q+133,3,50,62)
+  B.box('#8ebdce',sink+s*18,sinkY,q+133,2,44,56)
+  P.wcs.push({x:hinge,y,q,s,sz:H/200,l:L,pan:[x-s*31,rear,q]})
+  P.lights.push([x,y+s*63,q+top-12,5200,199])
+ }
+ const tools=list('tools')[0]
+ if(tools){
+  const s=tools.y<0?-1:1,q=z(tools.deck),x=tools.x,y=tools.y
+  // Native closet origins form a 242 cm wide group. Keep the returned tool slot identities.
+  const scale=Math.max(.66,Math.min(1,(tools.l-12)/220))
+  const W=tools.l,dep=tools.w
+  P.tools={x,y,q,s,scale};P.toolDepth=dep
+  for(const k of [-1,1])panel('locker',edge,x+k*(W-3)/2,y,q+97,3,dep,194)
+  for(let l of [1,48,99,152,195]){
+   panel('shelf',mint,x,y,q+l,W,dep,3)
+   B.box(l===195?brass:gray,x,y-s*dep/2,q+l,W,2,3.1)
+  }
+  panel('locker',navy,x,y+s*(dep/2-1),q+97,W,3,194)
+ }
+ // Let the working appliances face the aisle. Keep the counter and boarding vestibule separate.
+ const galley=list('galley')[0]
+ if(galley){
+  const s=galley.y>0?1:-1,q=z(galley.deck)
+  const x=galley.x,y=galley.y,w=max(60,galley.w)
+  P.galley={x,y,q,s}
+  panel('galley',mint,x-4,y,q+45,125,w,90)
+  B.box(pearl,x-4,y,q+92,126,w+2,6)
+  for(let i=0;i<3;i++){
+   B.box('#e2e3d9',x-45+i*41,y-s*w/2,q+45,38,1.5,75)
+   B.box(edge,x-45+i*41,y-s*(w/2+1),q+68,19,2,4)
+  }
+  B.box(edge,x-4,y+s*w/2,q+89,126,4,179)
+  B.box(brass,x-4,y+s*w/2,q+175,126,7,4)
+ }
+ const pilot=h.len*.381,station=pilot-1153
+ P.pilot={x:pilot,dx:station}
+ for(const s of [-1,1]){
+  const xx=h.len*.346
+  const hh=h.gap-h.slab,w=M.half(h,xx,0)
+  panel('flight',pearl,xx,s*(w+56)/2,Z+hh/2,9,w-56,hh)
+  B.box(mint,xx-5,s*(w+56)/2,Z+147,3,w-56,27)
+  B.box(navy,xx,s*56,Z+hh/2,12,5,hh)
+  panel('dash',edge,pilot+108,s*131,Z+41,86,125,82)
+ }
+ const desk=h.len*.346
+ B.box('#274352',desk,0,Z+h.gap-h.slab-8,11,115,16)
+ for(let i=0;i<3;i++)B.box('#f1bd58',desk-7,0,Z+h.gap-h.slab-5-i*4,42-8*i,2,1.7)
+ // Trolley bay and small service alcoves. Keep a clear crossing in front of the stair.
+ P.dock=[P.entry.x-163,-221,Z]
+ P.grill=[P.entry.x-250,211,Z]
+ P.fuse=[(P.wcs[0]?.x??-500)-39,159,Z+120]
+ for(const o of list('hatch')){
+  const q=z(1),x=o.x,y=o.y,ht=M.arcHeight(M.section(h,x),y)+Z
+  const L=o.l,W=o.w
+  const lid=new Shape()
+  lid.box('#a7c6ca',0,0,-2,L-1,W-1,4)
+  for(let s of [-1,1]){
+   lid.box(brass,0,s*(W/2-3),.2,L,4,.6)
+   lid.box(edge,s*(L/2-3),0,.2,4,W,.6)
+   let a=x-L/2+3,b=y+s*(W*.5-3)
+   B.beam(navy,[a,b,q],[a,b,ht+15],1.6)
+   B.beam(edge,[x-L/2,b,ht+22],[x+L/2-1,b,ht+22],1.9)
+  }
+  for(let v=q+18;v<ht;v+=22)B.beam(brass,[x-L/2+3,y-W/2+3,v],[x-L/2+3,y+W/2-3,v],1.8)
+  for(let s of [-1,1])B.box(brass,x,y+s*(W*.5+3),q+1,L,5,2)
+  if(!P.hatch){
+   P.hatch={x,y,q,ht,l:L,w:W}
+   meshObject(lid.make('Service access'),'Lift',[0,0,0])
+  }else meshObject(lid.make('Hatch'),'Fitments',[x,y,ht])
+ }
+ // Low grip strips on the crown, no shell extension. The antenna is a real station.
+ const rx=Math.min(h.len*.09,270)
+ P.radio=[rx,0,P.roofZ]
+ if(P.hatch){
+  const lid=P.hatch
+  for(let x=lid.x+lid.l*.5+6;x<=rx+57;x+=12){
+   const t=M.arcHeight(M.section(h,x),0)+Z
+   B.box('#608592',x,0,t+.5,10,62,1.3)
+   for(const s of [-1,1])B.box(brass,x,s*32,t+.2,10,3,1.5)
+  }
+ }
+ for(let d of [0,1,2]){
+  const [a,b]=P.hull[d],t=d===2?h.hold-h.slab:d===1?180:h.gap-h.slab
+  const n=Math.ceil((b-a)/262)
+  for(let j=0;j<n;j++){
+   const x=a+(j+.5)*(b-a)/n
+   let high=min(t,M.ceilZ(h,d,x,0)-M.floorZ(h,d))
+   P.lights.push([x,0,z(d)+high-22,d===2?17800:15500,425])
+   if(d===0 && !list('stair').some(o=>!o.deck&&abs(o.x-x)<o.l/2+70)){
+    for(let s of [-1,1]){
+     B.box(edge,x,s*75,z(d)+t-1,115,9,2)
+     B.box('#fbfff0',x,s*75,z(d)+t-2.2,108,6,1)
+    }
+   }
+  }
+ }
+ // True marker planes are positioned and scaled in game, independent from occupancy.
+ for(let [name,color]of [['Focus','#44f4ae'],['Invalid','#ff5736'],['Busy','#ffba1c']]){
+  for(const shelf of [false,true]){
+   let b=new Shape()
+   for(let s of [-1,1])if(shelf){
+    b.box(color,0,0,s*30,77,2,3)
+    b.box(color,s*37,0,0,3,2,60)
+   }else{
+    b.box(color,0,s*37,1,85,3,2)
+    b.box(color,s*41,0,1,3,75,2)
+   }
+   meshObject(b.make(name),(shelf?'Shelf':'Tie')+name,[0,0,0])
+  }
+ }
+ // Wheels sit at the apron datum and retract with the native gear state.
+ const gear=new Shape()
+ for(let [x,y,n] of [[h.len*.304,0,1],[-h.len*.013,-137,2],[-h.len*.013,137,2],[-h.len*.047,-197,2],[-h.len*.047,197,2]]){
+  const l=-160,r=26,up=Z+M.section(h,x).c-(M.arcHeight(M.section(h,x),y)-M.section(h,x).c)
+  gear.beam('#798e9a',[x,y,l+r],[x,y,up+4],9,10)
+  gear.beam(gray,[x-36,y,up+1],[x,y,l+r+12],4)
+  for(let j=0;j<n;j++)for(let k of [-1,1]){
+   const a=x+57*(j-(n-1)/2),b=y+12*k
+   gear.beam('#22323e',[a,b-9,l+r],[a,b+9,l+r],r,18)
+   gear.beam(gray,[a,b-10,l+r],[a,b+10,l+r],r*.58,12)
+   gear.beam(navy,[a,b-11,l+r],[a,b+11,l+r],r*.23,8)
+  }
+  gear.beam(edge,[x-32,y,l+r],[x+32,y,l+r],6)
+ }
+ meshObject(gear.make('Undercarriage'),'Gear',[0,0,0])
+}

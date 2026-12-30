@@ -1,0 +1,127 @@
+{
+  "build": 27472029,
+  "exe_sha256": "02efd8ba20a441a63b78250d552bbc270397a8c71c5a9c895247319e8d5f0406",
+  "old_A380Live_sha256": "18172b4f9e2260be8761feb316037987da8a7b186ad13976b0be3294f48c8bb4",
+  "verified_source_units": [
+    "labspawn",
+    "extra",
+    "layout20",
+    "systems",
+    "fit20",
+    "overhead",
+    "loft20",
+    "attach",
+    "manifest",
+    "cabinOps",
+    "orders",
+    "exit",
+    "live"
+  ],
+  "web_layout_imported_by_old_mod": false,
+  "native_seats": 10,
+  "native_rack_cells": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "native_rail_cells": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+  ],
+  "sampled_kinds": {
+    "SuitcaseA": "single_both",
+    "SuitcaseB": "single_both",
+    "SuitcaseC": "single_both",
+    "Duffel": "single_both",
+    "Backpack": "single_both",
+    "CrateFragile": "single_both",
+    "CrateFireworks": "single_both",
+    "CrateBalloons": "single_both",
+    "Contraband": "single_both",
+    "Safe": "single_floor",
+    "CrateChickens": "single_floor",
+    "Barrel": "single_floor",
+    "BeeCrate": "single_floor",
+    "Device": "double_floor",
+    "Bicycle": "double_floor",
+    "Piano": "quad_floor"
+  },
+  "load_checks": {
+    "cargoTests": {
+      "attempts": 17,
+      "loaded_and_taken": 11
+    },
+    "slotGrid": {
+      "attempts": 28,
+      "loaded_and_taken": 21
+    },
+    "moreFreight": {
+      "attempts": 24,
+      "loaded_and_taken": 19
+    },
+    "meshOnly": {
+      "attempts": 8,
+      "loaded_and_taken": 8
+    }
+  },
+  "old_mod_repair_runs": {
+    "oldRoof": "regrip",
+    "oldRoofB": "regrip",
+    "oldRoofC": "regrip",
+    "traceRoof": "returned",
+    "traceRoofB": "regrip"
+  },
+  "jump_trial_cm": {
+    "0": {
+      "jumps": 3,
+      "samples": 181,
+      "observed_max_rise_cm": 90.96,
+      "walk_after_cm": 55.84
+    },
+    "139": {
+      "jumps": 8,
+      "samples": 388,
+      "observed_max_rise_cm": 4.18,
+      "walk_after_cm": 53.17
+    },
+    "154": {
+      "jumps": 8,
+      "samples": 429,
+      "observed_max_rise_cm": 19.25,
+      "walk_after_cm": 57.74
+    },
+    "176": {
+      "jumps": 8,
+      "samples": 426,
+      "observed_max_rise_cm": 41.35,
+      "walk_after_cm": 51.11
+    }
+  },
+  "readback_digests": {
+    "cargoTests.log": "fb46294c8f6b3c457083c92626871e48a86d66a7a412206db2c39bfa62d0950b",
+    "jumpLong.log": "2b82cc67954aa75d38b8f7c6d52deb9f1bc8fea7e782025436de35509afa397b",
+    "jumpRoom.log": "14b13b02501a410d7c94325460c577ec4888740387a570535bdec32385424ce1",
+    "mealCycle.log": "14ef091a0b9e6bfcd931740510063e0c328a0be9e9ec9336f01d6f7f472ed403",
+    "mealTake.log": "63a7dbf448bcce8d2f1ce76b0d59cceee659bdb48cc72c929f7677b0e9bc15a6",
+    "meshOnly.log": "54a4a707310997448e2e9c6e3b9d8c0ac874ce12bbd21ff1b650fcc16afc0658",
+    "moreFreight.log": "98ec2acf151c6ea4c0f758d1349767f3cfda68db7fe7dcb51e7cc3f56a9d3ee1",
+    "oldLayout.log": "bfa8cd05da0573370c65c30ad8cf458360a9feb74c4bf31af99cab3fb8716a66",
+    "oldRoof.log": "e7ef3b0dc6ec7c54b6228a3324e07eb2ee2a3b13ee2e254879391e71a7a09b70",
+    "oldRoofB.log": "95b4e0556a07853bdb0665fd938f49310315ebb1953341c4025911ddf0a7aafd",
+    "oldRoofC.log": "d255c2f255b35c16f567b6ec0430a8bf38575b438e2d850ac80e83cc1ae3d0da",
+    "slotGrid.log": "5e197e79f8b36e914ec166842486b5b09d3bfc3f60d3124cb18d0d63dd1cf2a6",
+    "stationSample.log": "1d31570ef24f4cc337cf6b4247e1beda8d250ddfadd4bdd02bcea8772786218b",
+    "traceRoof.log": "cd802ff3370205d0e5e0390f01a4c3325601403f168e09dcbffec4cc0ea91d21",
+    "traceRoofB.log": "ca0b32e59c67cd6a905e546661186827f53892c718f9043394cb390a51f10ec5",
+    "useCabin.log": "d6289f7984b2e88aa3e441857e3a29a3cc01c2359e7e859004132ba062daca30"
+  }
+}

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>CabinLab · 客舱与货舱设计器</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<div id="app">
+ <header id="menubar">
+  <div class="brand" title="CabinLab · 客舱设计器">
+   <svg viewBox="0 0 40 40" width="35" height="35" fill="none" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#08756f"/><path d="M6 19.5 32.5 8.4 22.7 24l-5.2-2.6 7.1-7-10.4 5.9z" fill="#fff"/><path d="M8 24.3 17 23l5.9 3.2 6.8-5.1-6.5 10.2z" fill="#95e2d6"/></svg>
+   <span>Cabin<span>Lab</span></span>
+  </div>
+  <div class="project"><button id="rename" data-do="rename"><span id="title"></span><i data-ic="pencil"></i></button><span id="saved" title="自动保存到当前浏览器"><i data-ic="cloudCheck"></i><span>已保存</span></span></div>
+  <div class="history tools">
+   <button data-do="undo" title="撤销  Ctrl Z"><i data-ic="undo2"></i></button><button data-do="redo" title="重做  Ctrl Shift Z"><i data-ic="redo2"></i></button>
+  </div>
+  <div class="menuactions">
+   <button class="btn gameCheck" data-do="gameplay" title="对照试玩版，检查哪些部件有游戏交互"><i data-ic="gamepad2"></i>玩法核对</button>
+   <button class="icon" data-do="help" title="使用帮助  ?"><i data-ic="circleHelp"></i></button>
+   <button class="btn" data-do="versions"><i data-ic="folders"></i>方案<span class="wideonly">管理</span></button>
+   <button class="btn main" data-do="export"><i data-ic="download"></i>导出<i data-ic="chevronDown"></i></button>
+  </div>
+ </header>
+ <div class="desk">
+  <aside id="left">
+   <div class="tabs"><button data-side="library">部件库</button><button data-side="layers">对象树</button><button class="mobile icon" data-do="closePanels"><i data-ic="x"></i></button></div>
+   <div id="palette" class="scroll"></div>
+   <div class="left-foot">
+    <button class="hull gameCheck" data-do="gameplay"><i data-ic="gamepad2"></i><b>玩法核对</b><i data-ic="chevronRight"></i></button>
+    <button class="hull cargoLink" data-do="cargoView"><i data-ic="packageOpen"></i><b>货物试装</b><span id="cargoBadge"></span></button>
+    <button class="hull" data-do="hull"><i data-ic="slidersHorizontal"></i><b>机身参数</b><i data-ic="chevronRight"></i></button>
+   </div>
+  </aside>
+  <main id="workspace" data-mode="both">
+   <div class="modes">
+    <button data-do="left" class="icon mobile" title="部件库"><i data-ic="blocks"></i></button>
+    <div class="seg" id="viewModes">
+     <button data-mode="both"><i data-ic="panelsTopLeft"></i>联动</button>
+     <button data-mode="3d"><i data-ic="box"></i>三维</button>
+     <button data-mode="plan"><i data-ic="grid2X2"></i>平面</button>
+     <button data-mode="side"><i data-ic="planeTakeoff"></i>侧视</button>
+     <button data-mode="section"><i data-ic="scanLine"></i>剖面</button>
+    </div>
+    <button data-do="right" class="icon mobile" title="属性"><i data-ic="panelRight"></i></button>
+   </div>
+   <div id="views">
+    <div id="view3" class="view">
+     <div id="stage"></div>
+     <div class="viewport-top" id="threebar">
+      <div class="seg float">
+       <button data-look="outer" title="机身外观">外观</button>
+       <button data-look="cut" title="朝向镜头的一侧剖开">半剖</button>
+       <button data-look="bare" title="隐藏外壳">内舱</button>
+       <button data-look="ref" title="amvlab 原始 A380 轮廓，按当前设计长度等比缩放">原型</button>
+      </div>
+      <div class="group">
+       <div class="tools float" id="airTools"><button data-do="wings" title="显示机翼"><i data-ic="plane"></i></button><button data-do="single" title="只看当前层"><i data-ic="layers2"></i></button></div>
+       <button data-do="walk" class="float btn compact"><i data-ic="footprints"></i>漫游</button>
+      </div>
+     </div>
+     <button id="stairNotice" class="float" hidden></button>
+     <div id="refInfo" class="float" hidden></div>
+     <div class="walkbar float" hidden><strong id="walkInfo">主舱</strong><span>WASD 移动</span><b id="headState"></b><button class="btn compact" id="nearCargo" data-do="walkLoad" hidden>F 绑货</button><button data-do="hop" class="btn compact">空格 跳跃</button><button data-do="climb" class="btn compact">E 上下楼</button><button data-do="stopWalk" class="btn main compact">退出</button></div>
+     <div class="walkpad" hidden><button data-move="KeyW">↑</button><button data-move="KeyA">←</button><button data-move="KeyS">↓</button><button data-move="KeyD">→</button></div>
+     <div class="viewport-bottom">
+      <svg id="axis" width="64" height="60" viewBox="-32 -30 64 60"></svg>
+      <div class="float tools zoom" data-zone="3d"><button data-do="less" title="缩小"><i data-ic="minus"></i></button><button data-do="home" class="percent" title="复位视角">100%</button><button data-do="more" title="放大"><i data-ic="plus"></i></button><em></em><button data-do="home" title="适应画面"><i data-ic="scan"></i></button></div>
+     </div>
+    </div>
+    <div id="divider" title="拖动调整视图高度"><span></span></div>
+    <div id="view2" class="view">
+     <svg id="drawing" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-label="客舱设计图"></svg>
+     <div class="viewport-top">
+      <div class="seg float decks" id="decks"><button data-deck="0">主舱 <span>10</span></button><button data-deck="1">上舱 <span>10</span></button><button data-deck="2" title="底层货舱 · 3">货舱 <span>8</span></button></div>
+      <div class="tools float" id="drawingTools">
+       <button data-tool="select" title="选择并移动部件  V"><i data-ic="mousePointer2"></i></button>
+       <button data-tool="pan" title="平移画布  H"><i data-ic="hand"></i></button><button data-tool="measure" title="量距  M · 拖动画线，按 Shift 锁定方向"><i data-ic="ruler"></i></button><em></em>
+       <button data-do="snap" title="吸附到 5 cm 网格，按 Alt 临时关闭"><i data-ic="magnet"></i></button>
+       <button data-do="grid" title="网格"><i data-ic="grid3X3"></i></button>
+       <button data-do="route" title="显示人物可通行区"><i data-ic="route"></i></button>
+       <button data-do="cut" title="显示剖切线"><i data-ic="scanLine"></i></button>
+       <em></em><button data-do="home" title="复位图纸" data-zone="2d"><i data-ic="scan"></i></button>
+      </div>
+     </div>
+     <div id="largeSlider" class="float" hidden></div>
+     <div class="float tools zoom footzoom" data-zone="2d"><button data-do="less" title="缩小"><i data-ic="minus"></i></button><button data-do="home" class="percent" title="复位图纸">100%</button><button data-do="more" title="放大"><i data-ic="plus"></i></button></div>
+     <div id="dropNote" hidden>松开放置</div>
+    </div>
+   </div>
+  </main>
+  <aside id="right">
+   <div class="inspector-top"><b id="panelTitle">部件属性</b><div class="tools" id="editTools"></div><button class="icon mobile" data-do="closePanels"><i data-ic="x"></i></button></div>
+   <div id="props" class="scroll"></div>
+   <div id="sectionCard">
+    <div class="section-head"><strong><i data-ic="scanLine"></i>横剖面</strong><button data-do="section" title="放大横剖面"><span id="sectionStation"></span><i data-ic="maximize2"></i></button></div>
+    <svg id="cross" aria-label="实时横剖面" role="img"></svg>
+    <div class="station"><span>尾</span><input aria-label="剖切位置" type="range" step="1" id="station"><span>头</span></div>
+   </div>
+  </aside>
+ </div>
+ <footer>
+  <button id="checkButton" data-do="check"></button>
+  <span id="counts"></span><span id="selectionLabel"></span><div class="flex"></div>
+  <span id="measure"></span><span class="units">单位 cm</span><button class="icon" data-do="about" title="模型与项目说明"><i data-ic="info"></i></button>
+ </footer>
+</div>
+<div id="shade" hidden data-do="closePanels"></div>
+<dialog id="dialog"><div id="dialogHeader"><h2></h2><button data-do="dismiss" class="icon" aria-label="关闭"><i data-ic="x"></i></button></div><div id="dialogMain"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="import" type="file" accept=".json,application/json" hidden>
+<script>/*APP*/</script>
+</body>
+</html>

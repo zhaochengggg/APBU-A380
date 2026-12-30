@@ -1,0 +1,330 @@
+原版抓取和绑货实测，共 104 次。成功捆绑再取回 70 次，未绑上仍在手中 34 次。
+原版覆盖 20–48 号物品。22 个编号可绑，其中 13 个可上矮架。7 个编号两种货位均拒绝。货舱版在下层架、上层架和地面逐项复测了 87 个组合。
+下表比较原版架上第 0 格与地面第 8 格，数字为占格数。0 表示不能捆在该位置。其余格号的边界试验见下方。
+名称	种类编号	原版矮架	原版地面	货舱版配置核对
+行李箱 A	20	1	1	一致
+行李箱 B	21	1	1	一致
+行李箱 C	22	1	1	一致
+旅行袋	23	1	1	一致
+背包	24	1	1	一致
+易碎箱	25	1	1	一致
+易碎箱（已损坏）	26	1	1	一致
+保险箱	27	0	1	一致
+鸡笼	28	0	1	一致
+散鸡	29	0	0	一致
+烟花箱	30	1	1	一致
+单发烟花	31	0	0	一致
+气球箱	32	1	1	一致
+单只气球	33	1	1	一致
+桶	34	0	1	一致
+推车	35	0	0	一致
+钢琴	36	0	4	一致
+设备	37	0	2	一致
+违禁品	38	1	1	一致
+自行车	39	0	2	一致
+沙滩球	40	1	1	一致
+足球	41	1	1	一致
+救生圈	42	0	1	一致
+香蕉垃圾	43	0	0	一致
+玩偶垃圾	44	0	0	一致
+扫把	45	0	0	一致
+喷射器	46	0	0	一致
+工业磁铁	47	0	1	一致
+蜂箱	48	0	1	一致
+
+工业磁铁在原版只允许地绑。另附货舱版的实际合同记录。
+HOLD_LOAD TJItem_2147477944 0 47 256 7 -316.0 89.0 -154.3
+FREIGHT landed 1 TJItem_2147477944 0 47 256 -316.00,89.00,-154.30 - 7 -316.00,89.00,13.55 -316.00,89.00,-154.85
+LINE_ITEM 4 440 货物已送达：工业磁铁（完好度 100%）
+易碎箱的损坏状态不另算一种货物。
+以下为原版记录。每次按 GRAB、LOAD、TAKE 分步。若 LOAD 被拒绝则仍在手中，没有 TAKE。
+
+cargoTests · SHA-256 fb46294c8f6b3c457083c92626871e48a86d66a7a412206db2c39bfa62d0950b
+TRY 1 20 0 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 1 20 0 LOAD SM_Suitcase_A -1 1 1 false false -1086.00,-135.95,13.55
+TRY 1 20 0 TAKE SM_Suitcase_A -1 0 0 false true -1000.01,-86.78,24.85
+TRY 2 20 4 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 2 20 4 LOAD SM_Suitcase_A -1 16 1 false false -1086.00,-135.95,93.55
+TRY 2 20 4 TAKE SM_Suitcase_A -1 0 0 false true -1000.01,-86.78,48.46
+TRY 3 20 8 GRAB SM_Suitcase_A -1 0 0 false true -1020.60,18.41,82.80
+TRY 3 20 8 LOAD SM_Suitcase_A -1 256 1 false false -1089.99,53.99,8.57
+TRY 3 20 8 TAKE SM_Suitcase_A -1 0 0 false true -1044.18,25.93,23.37
+TRY 4 20 12 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,83.82
+TRY 4 20 12 LOAD SM_Suitcase_A -1 4096 1 false false -1002.00,133.99,8.57
+TRY 4 20 12 TAKE SM_Suitcase_A -1 0 0 false true -1018.21,97.46,29.29
+TRY 5 25 0 GRAB SM_Crate_Fragile -1 0 0 false true -959.12,-68.15,45.09
+TRY 5 25 0 LOAD SM_Crate_Fragile -1 1 1 false false -1085.98,-135.99,13.56
+TRY 5 25 0 TAKE SM_Crate_Fragile -1 0 0 false true -971.93,-57.65,26.95
+TRY 6 25 8 GRAB SM_Crate_Fragile -1 0 0 false true -1019.68,30.79,24.38
+TRY 6 25 8 LOAD SM_Crate_Fragile -1 256 1 false false -1089.99,54.00,8.55
+TRY 6 25 8 TAKE SM_Crate_Fragile -1 0 0 false true -1017.63,28.33,31.22
+TRY 7 27 0 GRAB SM_Safe -1 0 0 false true -965.47,-54.49,23.89
+TRY 7 27 0 LOAD SM_Safe -1 0 0 false true -970.52,-58.56,8.36
+TRY 8 27 8 GRAB SM_Safe -1 0 0 false true -1017.82,34.10,9.62
+TRY 8 27 8 LOAD SM_Safe -1 256 1 false false -1089.99,54.00,8.55
+TRY 8 27 8 TAKE SM_Safe -1 0 0 false true -1014.82,29.67,16.48
+TRY 9 34 0 GRAB SM_Barrel -1 0 0 false true -967.60,-44.52,1.64
+TRY 9 34 0 LOAD SM_Barrel -1 0 0 false true -968.82,-53.81,0.13
+TRY 10 34 8 GRAB SM_Barrel -1 0 0 false true -1017.04,26.44,8.58
+TRY 10 34 8 LOAD SM_Barrel -1 256 1 false false -1089.99,53.99,8.55
+TRY 10 34 8 TAKE SM_Barrel -1 0 0 false true -1017.28,22.29,16.86
+TRY 11 39 0 GRAB SM_Bicycle -1 0 0 false true -969.30,-59.18,-0.11
+TRY 11 39 0 LOAD SM_Bicycle -1 0 0 false true -969.35,-59.18,-0.10
+TRY 12 39 8 GRAB SM_Bicycle -1 0 0 false true -1024.87,47.88,11.03
+TRY 12 39 8 LOAD SM_Bicycle -1 768 2 false false -1046.00,54.00,8.55
+TRY 12 39 8 TAKE SM_Bicycle -1 0 0 false true -1008.09,26.49,31.97
+TRY 13 36 0 GRAB SM_Piano -1 0 0 false true -944.94,-22.63,20.85
+TRY 13 36 0 LOAD SM_Piano -1 0 0 false true -960.04,-20.13,15.72
+TRY 14 36 8 GRAB SM_Piano -1 0 0 false true -1015.90,16.02,5.38
+TRY 14 36 8 LOAD SM_Piano -1 6912 4 false false -1045.99,93.99,8.55
+TRY 14 36 8 TAKE SM_Piano -1 0 0 false true -1021.05,36.54,5.54
+TRY 15 20 14 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,83.82
+TRY 15 20 14 LOAD SM_Suitcase_A -1 0 0 false true -1025.00,82.17,33.44
+TRY 16 20 15 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,83.82
+TRY 16 20 15 LOAD SM_Suitcase_A -1 0 0 false true -1025.00,82.17,33.44
+TRY 17 20 0 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 17 20 0 LOAD SM_Suitcase_A -1 1 1 false false -1086.00,-135.95,13.55
+TRY 17 20 0 TAKE SM_Suitcase_A -1 0 0 false true -999.99,-86.77,24.85
+
+slotGrid · SHA-256 5e197e79f8b36e914ec166842486b5b09d3bfc3f60d3124cb18d0d63dd1cf2a6
+TRY 1 20 0 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 1 20 0 LOAD SM_Suitcase_A -1 1 1 false false -1086.00,-135.95,13.55
+TRY 1 20 0 TAKE SM_Suitcase_A -1 0 0 false true -1000.01,-86.78,24.85
+TRY 2 20 1 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 2 20 1 LOAD SM_Suitcase_A -1 2 1 false false -1002.00,-135.96,13.55
+TRY 2 20 1 TAKE SM_Suitcase_A -1 0 0 false true -975.22,-86.78,24.85
+TRY 3 20 2 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 3 20 2 LOAD SM_Suitcase_A -1 4 1 false false -918.00,-135.95,13.55
+TRY 3 20 2 TAKE SM_Suitcase_A -1 0 0 false true -950.42,-86.78,24.85
+TRY 4 20 3 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 4 20 3 LOAD SM_Suitcase_A -1 8 1 false false -834.00,-135.95,13.55
+TRY 4 20 3 TAKE SM_Suitcase_A -1 0 0 false true -925.63,-86.78,24.85
+TRY 5 20 4 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 5 20 4 LOAD SM_Suitcase_A -1 16 1 false false -1086.00,-135.95,93.55
+TRY 5 20 4 TAKE SM_Suitcase_A -1 0 0 false true -1000.01,-86.78,48.46
+TRY 6 20 5 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 6 20 5 LOAD SM_Suitcase_A -1 32 1 false false -1002.00,-135.95,93.55
+TRY 6 20 5 TAKE SM_Suitcase_A -1 0 0 false true -975.21,-86.78,48.46
+TRY 7 20 6 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 7 20 6 LOAD SM_Suitcase_A -1 64 1 false false -918.00,-135.95,93.55
+TRY 7 20 6 TAKE SM_Suitcase_A -1 0 0 false true -950.43,-86.77,48.44
+TRY 8 20 7 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 8 20 7 LOAD SM_Suitcase_A -1 128 1 false false -834.00,-135.95,93.55
+TRY 8 20 7 TAKE SM_Suitcase_A -1 0 0 false true -925.63,-86.78,48.46
+TRY 9 20 8 GRAB SM_Suitcase_A -1 0 0 false true -1020.60,18.41,82.80
+TRY 9 20 8 LOAD SM_Suitcase_A -1 256 1 false false -1089.99,53.99,8.57
+TRY 9 20 8 TAKE SM_Suitcase_A -1 0 0 false true -1044.18,25.93,23.37
+TRY 10 20 9 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,18.41,82.80
+TRY 10 20 9 LOAD SM_Suitcase_A -1 512 1 false false -1002.00,53.99,8.57
+TRY 10 20 9 TAKE SM_Suitcase_A -1 0 0 false true -1018.24,25.88,23.37
+TRY 11 20 10 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,18.41,82.80
+TRY 11 20 10 LOAD SM_Suitcase_A -1 1024 1 false false -914.02,53.99,8.57
+TRY 11 20 10 TAKE SM_Suitcase_A -1 0 0 false true -992.25,25.92,23.37
+TRY 12 20 11 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,83.82
+TRY 12 20 11 LOAD SM_Suitcase_A -1 2048 1 false false -1089.99,133.99,8.57
+TRY 12 20 11 TAKE SM_Suitcase_A -1 0 0 false true -1044.15,97.44,29.30
+TRY 13 20 12 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,83.82
+TRY 13 20 12 LOAD SM_Suitcase_A -1 4096 1 false false -1002.00,133.99,8.57
+TRY 13 20 12 TAKE SM_Suitcase_A -1 0 0 false true -1018.21,97.47,29.29
+TRY 14 20 13 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,83.82
+TRY 14 20 13 LOAD SM_Suitcase_A -1 8192 1 false false -914.02,133.99,8.57
+TRY 14 20 13 TAKE SM_Suitcase_A -1 0 0 false true -992.24,97.47,29.29
+TRY 15 20 14 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,83.82
+TRY 15 20 14 LOAD SM_Suitcase_A -1 0 0 false true -1025.00,82.17,33.44
+TRY 16 20 15 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,83.82
+TRY 16 20 15 LOAD SM_Suitcase_A -1 0 0 false true -1025.00,82.17,33.44
+TRY 17 25 4 GRAB SM_Crate_Fragile -1 0 0 false true -959.12,-68.15,45.09
+TRY 17 25 4 LOAD SM_Crate_Fragile -1 16 1 false false -1085.98,-135.99,93.54
+TRY 17 25 4 TAKE SM_Crate_Fragile -1 0 0 false true -1067.66,-94.66,109.27
+TRY 18 27 4 GRAB SM_Safe -1 0 0 false true -959.36,-52.99,66.59
+TRY 18 27 4 LOAD SM_Safe -1 0 0 false true -970.48,-61.12,7.96
+TRY 19 34 4 GRAB SM_Barrel -1 0 0 false true -964.37,-43.86,0.81
+TRY 19 34 4 LOAD SM_Barrel -1 0 0 false true -968.62,-53.96,0.11
+TRY 20 39 4 GRAB SM_Bicycle -1 0 0 false true -969.37,-56.76,-0.13
+TRY 20 39 4 LOAD SM_Bicycle -1 0 0 false true -969.32,-57.30,-0.02
+TRY 21 36 4 GRAB SM_Piano -1 0 0 false true -928.30,-27.32,34.02
+TRY 21 36 4 LOAD SM_Piano -1 0 0 false true -930.91,-31.94,23.95
+TRY 22 39 9 GRAB SM_Bicycle -1 0 0 false true -1024.86,47.87,11.03
+TRY 22 39 9 LOAD SM_Bicycle -1 768 2 false false -1046.00,54.00,8.55
+TRY 22 39 9 TAKE SM_Bicycle -1 0 0 false true -1008.00,24.80,30.06
+TRY 23 39 10 GRAB SM_Bicycle -1 0 0 false true -1025.47,47.88,10.79
+TRY 23 39 10 LOAD SM_Bicycle -1 1536 2 false false -958.01,54.00,8.55
+TRY 23 39 10 TAKE SM_Bicycle -1 0 0 false true -1054.79,39.91,39.03
+TRY 24 39 11 GRAB SM_Bicycle -1 0 0 false true -1001.37,99.41,21.34
+TRY 24 39 11 LOAD SM_Bicycle -1 6144 2 false false -1045.99,133.99,8.55
+TRY 24 39 11 TAKE SM_Bicycle -1 0 0 false true -1006.34,100.21,23.00
+TRY 25 36 9 GRAB SM_Piano -1 0 0 false true -1015.59,16.50,5.50
+TRY 25 36 9 LOAD SM_Piano -1 6912 4 false false -1045.99,93.99,8.55
+TRY 25 36 9 TAKE SM_Piano -1 0 0 false true -1020.16,37.17,5.50
+TRY 26 36 10 GRAB SM_Piano -1 0 0 false true -1015.80,16.43,5.56
+TRY 26 36 10 LOAD SM_Piano -1 13824 4 false false -958.01,93.99,8.55
+TRY 26 36 10 TAKE SM_Piano -1 0 0 false true -986.37,73.51,28.12
+TRY 27 36 11 GRAB SM_Piano -1 0 0 false true -1017.81,81.91,8.34
+TRY 27 36 11 LOAD SM_Piano -1 0 0 false true -1008.17,86.54,8.45
+TRY 28 20 8 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,18.41,82.80
+TRY 28 20 8 LOAD SM_Suitcase_A -1 256 1 false false -1089.99,53.99,8.57
+TRY 28 20 8 TAKE SM_Suitcase_A -1 0 0 false true -1044.18,25.93,23.37
+
+moreFreight · SHA-256 98ec2acf151c6ea4c0f758d1349767f3cfda68db7fe7dcb51e7cc3f56a9d3ee1
+TRY 1 21 0 GRAB SM_Suitcase_B -1 0 0 false true -968.43,-69.89,85.49
+TRY 1 21 0 LOAD SM_Suitcase_B -1 1 1 false false -1086.00,-135.95,13.55
+TRY 1 21 0 TAKE SM_Suitcase_B -1 0 0 false true -1003.11,-85.16,38.18
+TRY 2 21 8 GRAB SM_Suitcase_B -1 0 0 false true -1020.56,17.90,85.49
+TRY 2 21 8 LOAD SM_Suitcase_B -1 256 1 false false -1089.99,53.99,8.57
+TRY 2 21 8 TAKE SM_Suitcase_B -1 0 0 false true -1042.34,21.13,37.70
+TRY 3 22 0 GRAB SM_Suitcase_C -1 0 0 false true -968.15,-69.34,85.75
+TRY 3 22 0 LOAD SM_Suitcase_C -1 1 1 false false -1086.00,-136.00,13.55
+TRY 3 22 0 TAKE SM_Suitcase_C -1 0 0 false true -980.07,-71.03,52.29
+TRY 4 22 8 GRAB SM_Suitcase_C -1 0 0 false true -1021.47,16.08,83.50
+TRY 4 22 8 LOAD SM_Suitcase_C -1 256 1 false false -1089.72,53.85,8.90
+TRY 4 22 8 TAKE SM_Suitcase_C -1 0 0 false true -1029.48,12.26,54.12
+TRY 5 23 0 GRAB SM_Duffel -1 0 0 false true -968.36,-69.76,85.45
+TRY 5 23 0 LOAD SM_Duffel -1 1 1 false false -1086.00,-136.00,13.55
+TRY 5 23 0 TAKE SM_Duffel -1 0 0 false true -978.36,-69.98,44.63
+TRY 6 23 8 GRAB SM_Duffel -1 0 0 false true -1021.01,17.00,83.23
+TRY 6 23 8 LOAD SM_Duffel -1 256 1 false false -1090.00,54.00,8.55
+TRY 6 23 8 TAKE SM_Duffel -1 0 0 false true -1029.77,12.46,45.40
+TRY 7 24 0 GRAB SM_Backpack -1 0 0 false true -968.45,-69.37,85.85
+TRY 7 24 0 LOAD SM_Backpack -1 1 1 false false -1086.00,-136.00,13.55
+TRY 7 24 0 TAKE SM_Backpack -1 0 0 false true -977.18,-64.70,43.71
+TRY 8 24 8 GRAB SM_Backpack -1 0 0 false true -1020.84,16.46,83.94
+TRY 8 24 8 LOAD SM_Backpack -1 256 1 false false -1090.00,54.00,8.55
+TRY 8 24 8 TAKE SM_Backpack -1 0 0 false true -1032.24,9.63,43.07
+TRY 9 28 0 GRAB SM_Crate_Chickens -1 0 0 false true -973.03,-50.94,22.46
+TRY 9 28 0 LOAD SM_Crate_Chickens -1 0 0 false true -969.15,-55.99,29.44
+TRY 10 28 8 GRAB SM_Crate_Chickens -1 0 0 false true -1012.88,44.13,28.54
+TRY 10 28 8 LOAD SM_Crate_Chickens -1 256 1 false false -1090.00,54.00,8.55
+TRY 10 28 8 TAKE SM_Crate_Chickens -1 0 0 false true -1017.33,38.94,33.04
+TRY 11 30 0 GRAB SM_Crate_Fireworks -1 0 0 false true -978.79,-65.68,36.85
+TRY 11 30 0 LOAD SM_Crate_Fireworks -1 1 1 false false -1086.00,-136.00,13.55
+TRY 11 30 0 TAKE SM_Crate_Fireworks -1 0 0 false true -984.16,-63.52,42.50
+TRY 12 30 8 GRAB SM_Crate_Fireworks -1 0 0 false true -1015.13,34.63,35.66
+TRY 12 30 8 LOAD SM_Crate_Fireworks -1 256 1 false false -1090.00,54.00,8.55
+TRY 12 30 8 TAKE SM_Crate_Fireworks -1 0 0 false true -1017.19,32.04,43.81
+TRY 13 32 0 GRAB SM_Crate_Balloons -1 0 0 false true -958.57,-63.90,32.99
+TRY 13 32 0 LOAD SM_Crate_Balloons -1 1 1 false false -1086.00,-136.00,13.55
+TRY 13 32 0 TAKE SM_Crate_Balloons -1 0 0 false true -1062.20,-126.25,37.13
+TRY 14 32 8 GRAB SM_Crate_Balloons -1 0 0 false true -1019.94,29.33,33.99
+TRY 14 32 8 LOAD SM_Crate_Balloons -1 256 1 false false -1090.00,54.00,8.55
+TRY 14 32 8 TAKE SM_Crate_Balloons -1 0 0 false true -1017.57,26.75,43.94
+TRY 15 37 0 GRAB SM_Device -1 0 0 false true -963.53,-39.52,9.61
+TRY 15 37 0 LOAD SM_Device -1 0 0 false true -968.89,-44.67,18.48
+TRY 16 37 8 GRAB SM_Device -1 0 0 false true -1014.71,56.84,14.96
+TRY 16 37 8 LOAD SM_Device -1 768 2 false false -1046.00,54.00,8.55
+TRY 16 37 8 TAKE SM_Device -1 0 0 false true -1018.24,45.09,26.30
+TRY 17 38 0 GRAB SM_Contraband -1 0 0 false true -968.88,-68.67,54.83
+TRY 17 38 0 LOAD SM_Contraband -1 1 1 false false -1086.00,-134.75,13.59
+TRY 17 38 0 TAKE SM_Contraband -1 0 0 false true -969.70,-67.60,63.05
+TRY 18 38 8 GRAB SM_Contraband -1 0 0 false true -1019.92,16.70,55.30
+TRY 18 38 8 LOAD SM_Contraband -1 256 1 false false -1089.98,53.99,8.57
+TRY 18 38 8 TAKE SM_Contraband -1 0 0 false true -1017.59,15.88,63.79
+TRY 19 48 0 GRAB SM_Crate_Bees -1 0 0 false true -963.25,-54.19,27.24
+TRY 19 48 0 LOAD SM_Crate_Bees -1 0 0 false true -968.40,-56.29,29.33
+TRY 20 48 8 GRAB SM_Crate_Bees -1 0 0 false true -1014.12,42.48,28.54
+TRY 20 48 8 LOAD SM_Crate_Bees -1 256 1 false false -1090.00,54.00,8.55
+TRY 20 48 8 TAKE SM_Crate_Bees -1 0 0 false true -1017.18,38.66,32.73
+TRY 21 39 0 GRAB SM_Bicycle -1 0 0 false true -969.10,-59.68,-0.10
+TRY 21 39 0 LOAD SM_Bicycle -1 0 0 false true -969.13,-59.66,-0.38
+TRY 22 36 0 GRAB SM_Piano -1 0 0 false true -923.97,-25.40,53.29
+TRY 22 36 0 LOAD SM_Piano -1 0 0 false true -955.14,-23.99,10.76
+TRY 23 20 0 GRAB SM_Suitcase_A -1 0 0 false true -968.54,-70.55,84.41
+TRY 23 20 0 LOAD SM_Suitcase_A -1 1 1 false false -1086.00,-135.99,13.55
+TRY 23 20 0 TAKE SM_Suitcase_A -1 0 0 false true -991.72,-82.03,24.57
+TRY 24 20 8 GRAB SM_Suitcase_A -1 0 0 false true -1020.73,18.29,81.45
+TRY 24 20 8 LOAD SM_Suitcase_A -1 256 1 false false -1090.00,54.00,8.55
+TRY 24 20 8 TAKE SM_Suitcase_A -1 0 0 false true -1048.63,28.65,23.18
+
+meshOnly · SHA-256 54a4a707310997448e2e9c6e3b9d8c0ac874ce12bbd21ff1b650fcc16afc0658
+TRY 1 20 0 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.79
+TRY 1 20 0 LOAD SM_Suitcase_A -1 1 1 false false -1086.00,-135.95,13.55
+TRY 1 20 0 TAKE SM_Suitcase_A -1 0 0 false true -1000.01,-86.78,24.85
+TRY 2 20 3 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 2 20 3 LOAD SM_Suitcase_A -1 8 1 false false -834.00,-135.95,13.55
+TRY 2 20 3 TAKE SM_Suitcase_A -1 0 0 false true -925.63,-86.78,24.85
+TRY 3 20 4 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 3 20 4 LOAD SM_Suitcase_A -1 16 1 false false -1086.00,-135.95,93.55
+TRY 3 20 4 TAKE SM_Suitcase_A -1 0 0 false true -999.97,-86.76,48.43
+TRY 4 20 7 GRAB SM_Suitcase_A -1 0 0 false true -968.39,-70.41,82.80
+TRY 4 20 7 LOAD SM_Suitcase_A -1 128 1 false false -834.00,-135.95,93.55
+TRY 4 20 7 TAKE SM_Suitcase_A -1 0 0 false true -925.63,-86.78,48.46
+TRY 5 20 8 GRAB SM_Suitcase_A -1 0 0 false true -1020.60,18.41,82.80
+TRY 5 20 8 LOAD SM_Suitcase_A -1 256 1 false false -1089.99,53.99,8.57
+TRY 5 20 8 TAKE SM_Suitcase_A -1 0 0 false true -1044.18,25.93,23.37
+TRY 6 20 13 GRAB SM_Suitcase_A -1 0 0 false true -1020.61,86.41,82.80
+TRY 6 20 13 LOAD SM_Suitcase_A -1 8192 1 false false -914.02,133.99,8.57
+TRY 6 20 13 TAKE SM_Suitcase_A -1 0 0 false true -992.24,97.47,23.37
+TRY 7 39 8 GRAB SM_Bicycle -1 0 0 false true -1017.81,54.18,1.98
+TRY 7 39 8 LOAD SM_Bicycle -1 768 2 false false -1045.99,54.00,8.55
+TRY 7 39 8 TAKE SM_Bicycle -1 0 0 false true -1017.85,45.86,-0.07
+TRY 8 36 8 GRAB SM_Piano -1 0 0 false true -1017.97,16.63,-0.26
+TRY 8 36 8 LOAD SM_Piano -1 6912 4 false false -1046.00,93.99,8.55
+TRY 8 36 8 TAKE SM_Piano -1 0 0 false true -1015.82,15.31,0.19
+
+magnetNative · SHA-256 82508e14afa568f2b55e98b2890419870b01fa7df78487221cea8e52ce1f0352
+TRY 1 47 0 GRAB SM_LiftingMagnet -1 0 0 false true -963.31,-55.70,40.69
+TRY 1 47 0 LOAD SM_LiftingMagnet -1 0 0 false true -970.66,-59.51,8.16
+TRY 2 47 8 GRAB SM_LiftingMagnet -1 0 0 false true -1018.31,33.75,10.07
+TRY 2 47 8 LOAD SM_LiftingMagnet -1 256 1 false false -1089.99,54.00,8.55
+TRY 2 47 8 TAKE SM_LiftingMagnet -1 0 0 false true -1015.16,29.71,16.30
+TRY 3 47 11 GRAB SM_LiftingMagnet -1 0 0 false true -1020.00,103.31,15.47
+TRY 3 47 11 LOAD SM_LiftingMagnet -1 2048 1 false false -1089.99,133.99,8.55
+TRY 3 47 11 TAKE SM_LiftingMagnet -1 0 0 false true -1013.78,98.53,25.28
+TRY 4 26 0 GRAB SM_Crate_Fragile_Broken -1 0 0 false true -959.88,-68.51,45.82
+TRY 4 26 0 LOAD SM_Crate_Fragile_Broken -1 1 1 false false -1085.98,-135.99,13.56
+TRY 4 26 0 TAKE SM_Crate_Fragile_Broken -1 0 0 false true -1079.33,-120.22,24.95
+TRY 5 26 8 GRAB SM_Crate_Fragile_Broken -1 0 0 false true -1019.34,31.33,24.89
+TRY 5 26 8 LOAD SM_Crate_Fragile_Broken -1 256 1 false false -1089.99,54.00,8.56
+TRY 5 26 8 TAKE SM_Crate_Fragile_Broken -1 0 0 false true -1017.55,28.13,33.04
+
+vacationNative · SHA-256 d9663cba174aa68934255395f4caa2c1978c9e6b4fba9d71e1fbc447ad887d09
+TRY 1 40 0 GRAB SM_BeachBall -1 0 0 false true -966.65,-72.85,67.54
+TRY 1 40 0 LOAD SM_BeachBall -1 1 1 false false -1085.98,-135.99,35.69
+TRY 1 40 0 TAKE SM_BeachBall -1 0 0 false true -967.17,-70.78,71.67
+TRY 2 40 8 GRAB SM_BeachBall -1 0 0 false true -1019.93,21.20,66.40
+TRY 2 40 8 LOAD SM_BeachBall -1 256 1 false false -1089.99,53.99,30.69
+TRY 2 40 8 TAKE SM_BeachBall -1 0 0 false true -1017.76,19.75,71.62
+TRY 3 41 0 GRAB SM_Football -1 0 0 false true -964.10,-65.54,94.79
+TRY 3 41 0 LOAD SM_Football -1 1 1 false false -1086.00,-135.96,24.55
+TRY 3 41 0 TAKE SM_Football -1 0 0 false true -955.00,-55.35,92.39
+TRY 4 41 8 GRAB SM_Football -1 0 0 false true -1024.87,13.54,94.79
+TRY 4 41 8 LOAD SM_Football -1 256 1 false false -1090.00,54.00,19.55
+TRY 4 41 8 TAKE SM_Football -1 0 0 false true -1034.00,3.35,92.39
+TRY 5 42 0 GRAB SM_LifeRing -1 0 0 false true -965.34,-53.79,74.70
+TRY 5 42 0 LOAD SM_LifeRing -1 0 0 false true -968.94,-56.35,76.84
+TRY 6 42 8 GRAB SM_LifeRing -1 0 0 false true -1019.92,36.15,58.17
+TRY 6 42 8 LOAD SM_LifeRing -1 256 1 false false -1089.99,54.00,16.66
+TRY 6 42 8 TAKE SM_LifeRing -1 0 0 false true -1017.77,31.97,66.00
+TRY 7 29 0 GRAB SM_Chicken -1 0 0 false true -966.14,-66.56,88.51
+TRY 7 29 0 LOAD SM_Chicken -1 0 0 false true -959.42,-56.07,74.12
+TRY 8 29 8 GRAB SM_Chicken -1 0 0 false true -1022.83,14.57,88.51
+TRY 8 29 8 LOAD SM_Chicken -1 0 0 false true -1029.58,4.07,74.12
+TRY 9 31 0 GRAB SM_Firework_Rocket -1 0 0 false true -964.31,-67.11,93.76
+TRY 9 31 0 LOAD SM_Firework_Rocket -1 0 0 false true -955.00,-59.35,90.02
+TRY 10 31 8 GRAB SM_Firework_Rocket -1 0 0 false true -1024.68,15.10,93.78
+TRY 10 31 8 LOAD SM_Firework_Rocket -1 0 0 false true -1034.00,7.35,90.02
+TRY 11 33 0 GRAB SM_Balloon -1 0 0 false true -967.23,-69.80,97.31
+TRY 11 33 0 LOAD SM_Balloon -1 1 1 false false -1086.00,-135.95,66.53
+TRY 11 33 0 TAKE SM_Balloon -1 0 0 false true -964.03,-67.58,99.37
+TRY 12 33 8 GRAB SM_Balloon -1 0 0 false true -1021.73,17.79,97.32
+TRY 12 33 8 LOAD SM_Balloon -1 256 1 false false -1089.99,53.99,61.54
+TRY 12 33 8 TAKE SM_Balloon -1 0 0 false true -1024.97,15.58,99.37
+TRY 13 35 0 GRAB SM_Trolley -1 0 0 false true -966.60,-53.64,1.62
+TRY 13 35 0 LOAD SM_Trolley -1 0 0 false true -967.24,-53.20,-0.40
+TRY 14 35 8 GRAB SM_Trolley -1 0 0 false true -1021.98,49.51,5.20
+TRY 14 35 8 LOAD SM_Trolley -1 0 0 false true -1022.55,47.62,7.99
+TRY 15 43 0 GRAB SM_Trash_Banana -1 0 0 false true -964.16,-65.39,94.03
+TRY 15 43 0 LOAD SM_Trash_Banana -1 0 0 false true -955.55,-55.35,89.89
+TRY 16 43 8 GRAB SM_Trash_Banana -1 0 0 false true -1024.82,13.37,94.05
+TRY 16 43 8 LOAD SM_Trash_Banana -1 0 0 false true -1033.45,3.35,89.89
+TRY 17 44 0 GRAB SM_Trash_Teddy -1 0 0 false true -964.65,-65.48,93.97
+TRY 17 44 0 LOAD SM_Trash_Teddy -1 0 0 false true -956.72,-55.35,89.89
+TRY 18 44 8 GRAB SM_Trash_Teddy -1 0 0 false true -1024.32,13.48,93.97
+TRY 18 44 8 LOAD SM_Trash_Teddy -1 0 0 false true -1032.28,3.35,89.89
+TRY 19 45 0 GRAB SM_Broom -1 0 0 false true -965.38,-64.56,92.29
+TRY 19 45 0 LOAD SM_Broom -1 0 0 false true -957.33,-50.24,86.32
+TRY 20 45 8 GRAB SM_Broom -1 0 0 false true -1023.39,21.56,87.79
+TRY 20 45 8 LOAD SM_Broom -1 0 0 false true -1031.03,27.30,71.84
+TRY 21 46 0 GRAB SM_Blaster -1 0 0 false true -964.53,-67.12,92.76
+TRY 21 46 0 LOAD SM_Blaster -1 0 0 false true -954.00,-57.95,88.42
+TRY 22 46 8 GRAB SM_Blaster -1 0 0 false true -1024.44,15.12,92.76
+TRY 22 46 8 LOAD SM_Blaster -1 0 0 false true -1035.00,5.95,88.42
