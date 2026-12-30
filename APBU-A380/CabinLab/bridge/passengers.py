@@ -1,0 +1,77 @@
+"""Build the offline gate adapter locally. Only validated integer data enters C++."""
+import os, hashlib
+from pathlib import Path
+import subprocess
+import shutil
+from tempfile import TemporaryDirectory
+
+def boarding_order(plan):
+    # Rear rows first as on the stock aircraft. Alternate decks when both
+    # have free seats, so light flights can use both parts of the cabin.
+    seats = plan["seats"]
+    if not 10 <= len(seats) <= 36:
+        raise ValueError("原生检票适配目前支持 10 到 36 座")
+    decks = [sorted((i for i, seat in enumerate(seats) if seat["d"] == d),
+                    key=lambda i: (int(seats[i]["label"][:-1]) * -1, seats[i]["y"]))
+             for d in (0, 1)]
+    order = [deck[i] for i in range(max(map(len, decks))) for deck in decks if i < len(deck)]
+    if sorted(order) != list(range(len(seats))):
+        raise ValueError("座位编号必须连续且唯一")
+    return order
+
+def msvc():
+    env = os.environ.copy()
+    if env.get("VSCMD_ARG_TGT_ARCH") == "x64" and shutil.which("cl"):
+        return env
+    vswhere = Path(env["PROGRAMFILES(X86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    vs = subprocess.check_output([vswhere, "-latest", "-products", "*", "-requires",
+                                  "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                                  "-utf8", "-property", "installationPath"]).decode("utf8").strip()
+    if not vs:
+        raise RuntimeError("需要 Visual Studio Build Tools 的 x64 C++ 编译器和 Windows SDK")
+    setup = Path(vs) / "VC/Auxiliary/Build/vcvars64.bat"
+    result = subprocess.check_output(["cmd.exe", "/d", "/u", "/c", "vcvars64.bat >nul && set"],
+                                     cwd=setup.parent).decode("utf-16le")
+    for line in result.splitlines():
+        key, sep, value = line.partition("=")
+        if key and sep:
+            env[key.upper()] = value
+    return env
+
+def compile_gate(plan, multiplier, folder):
+    if type(multiplier) is not int or multiplier not in (1,2,3):
+        raise ValueError("载客倍率只能是 1、2 或 3")
+    order = boarding_order(plan)
+    root = Path(__file__).resolve().parents[1]
+    config = f"constexpr int multiplier={multiplier};\nconstexpr int seatOrder[]={{" + ",".join(map(str, order)) + "};\n"
+    row_x = [float(s["x"]) for s in plan["seats"][::2]]
+    if not all(abs(x) < 10000 for x in row_x):
+        raise ValueError("坐标超出布局范围")
+    config += "constexpr float rowX[]={" + ",".join(f"{x:.4f}f" for x in row_x) + "};\n"
+    env = msvc()
+    target = Path(folder).resolve()
+    if target != Path(folder).absolute():
+        raise ValueError("请使用离线项目实际路径")
+    signature = hashlib.sha256(config.encode("ascii")).hexdigest()[:16]
+    dll = target / f"CabinLabPassengers-{signature}.dll"
+    with TemporaryDirectory(prefix="gate-",dir=target) as tmp:
+        (Path(tmp)/"cabin.hpp").write_text(config,encoding="ascii")
+        compiler = shutil.which("cl.exe",path=env["PATH"])
+        if not compiler:
+            raise RuntimeError("找不到 x64 C++ 编译器")
+        subprocess.run([compiler,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
+                        "/I.",root/"native/passengers.cpp","/link","/INCREMENTAL:NO","/OUT:gate.dll",
+                        "/IMPLIB:gate.lib","onecore.lib"],env=env,cwd=tmp,check=True)
+        os.replace(Path(tmp)/'gate.dll',dll)
+    path = dll.as_posix()
+    if any(c in path for c in ("'", "\n", "\r")):
+        raise ValueError("不支持的组件路径")
+    return f"""local function installGate()
+ local enable,why=package.loadlib('{path}','CabinLabPassengers')
+ if not enable or not enable(true) then
+  out('GATE_LOAD_FAILED',why or '27472029 mismatch')
+  error('Offline passenger component unavailable')
+ end
+ out('NATIVE_GATE',{multiplier},{len(order)})
+end
+"""

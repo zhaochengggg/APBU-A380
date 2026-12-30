@@ -12,7 +12,7 @@ play(function()
   for i=0,#plan.seats-1 do if valid(game.seats[i])then count=count+1 end end
   out(label,'phase',s.Phase,'staging',s.bStaging,'lost',game.c.bLost,'crew',vec(loc(game.c)),
    'stairs','native-v2','crewTick',game.c:IsActorTickEnabled(),'ignoreMove',game.pc:IsMoveInputIgnored(),'ignoreLook',game.pc:IsLookInputIgnored(),
-   'cursor',game.pc.bShowMouseCursor,'seats',count,'tickets',s.SeatsTaken,'mode',game.mode)
+   'cursor',game.pc.bShowMouseCursor,'seats',count,'tickets',s.SeatsTaken)
  end
  local function tick()
   if not valid(s) or not valid(p) then out('SCENE_LEFT');return end

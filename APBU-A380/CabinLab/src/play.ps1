@@ -1,4 +1,4 @@
-﻿param([switch]$OffscreenCheck,[switch]$NoGraphics,[switch]$Pick,[string]$Version)
+param([switch]$OffscreenCheck,[switch]$NoGraphics,[switch]$Pick,[string]$Version,[ValidateRange(1,3)][int]$Passengers=3)
 $ErrorActionPreference='Stop'
 $env:PYTHONUTF8='1'
 $env:PYTHONIOENCODING='utf-8'
@@ -33,7 +33,7 @@ foreach($item in @('lab','lab\TrashJet','lab\TrashJet\Binaries','snapshot-Profil
  if((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'This launcher only supports a separate local lab'}
 }
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('CabinLab-'+[guid]::NewGuid().ToString('N')+'.lua')
-$arg=@((Join-Path $project 'bridge\launch.py'),'--dest',$temp)
+$arg=@((Join-Path $project 'bridge\launch.py'),'--dest',$temp,'--offline-gate',$Passengers)
 if($Pick){$arg+='--pick'}
 if($Version){$arg+=@('--version',$Version)}
 try{
@@ -91,6 +91,7 @@ try{
   if($notice -and $notice.WaitOne(0)){'Giving the lab to the player.';break}
   if(Test-Path -LiteralPath $log){
    $t=Get-Content -LiteralPath $log -Tail 50 -ErrorAction SilentlyContinue
+   if($t -match 'GATE_LOAD_FAILED'){throw 'CabinLab passenger setup failed.'}
    if($Walk){
     if(-not $ready -and ($t -match ("\[A38\] "+$kind+"_READY .*ignoreMove false ignoreLook false"))){
      [IO.File]::WriteAllBytes($mods,$originalMods)

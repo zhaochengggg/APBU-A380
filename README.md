@@ -30,7 +30,7 @@ python APBU-A380/CabinLab/bridge/launch.py --version 02 --dest preview.local.lua
 
 ## Windows 离线试玩
 
-1. 将仓库克隆到无空格的路径。准备自己安装的干净试玩版，根目录下应有 Engine 和 TrashJet。准备 [UE4SS v4.0.0](https://github.com/UE4SS-RE/RE-UE4SS/releases/tag/v4.0.0) 中的 `UE4SS_v4.0.0.zip`。无需解压。
+1. 将仓库克隆到无空格的路径。安装 Visual Studio 2022 Build Tools 的“使用 C++ 的桌面开发”和 Windows 11 SDK。准备自己安装的干净试玩版，根目录下应有 Engine 和 TrashJet。准备 [UE4SS v4.0.0](https://github.com/UE4SS-RE/RE-UE4SS/releases/tag/v4.0.0) 中的 `UE4SS_v4.0.0.zip`。无需解压。
 2. 在根目录运行下方命令。第一条只校验游戏版本和压缩包，第二条将游戏复制到 `APBU-A380/lab` 并配置加载器。预留一份完整游戏的磁盘空间。脚本拒绝覆盖现有副本。
 3. 关闭其他游戏实例，双击 [A380-Snapshot.cmd](APBU-A380/A380-Snapshot.cmd) 默认加载 02，或用 [A380-Choose.cmd](APBU-A380/A380-Choose.cmd) 选择布局。选择器使用 Python 的 Tkinter。
 
@@ -58,10 +58,10 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 
 ## 载客与排查
 
-- 检查原班乘客，保持左前门开启直至候补入座。F6 切换自动、逐个放行、暂停新增三种模式。逐个放行时在检票台按 F7。
+- 启动选择器可设 1×、2× 或 3× 当日待检人数。快捷启动默认 3×，首日 9 人。按原版逐人查验证件，可拒载。等乘客入座再关门。每次启动从本地源码构建适配组件，只适用于隔离副本和 27472029。
 - F8 清点人数和货位，登机时 4 秒内再按一次查漏。F5 可备用装卸，F9 可备用操作附近的门、梯子或天线。竖梯仍需 W/S 控制。
 - 在货舱楼梯卡住时，先按住移动键并按 F8 留下当时的状态。按 Q 放下货物，停稳后按 F10。只检查该楼梯两端的落脚点，均无空间时不移动。诊断写在本机 `lab/TrashJet/Binaries/Win64/ue4ss/UE4SS.log` 的 `MOVE_CHECK` 行。
-- 查看[原版对照与实机检查记录](docs/runtime-checks.md)。试飞使用脚本辅助，键鼠检查另做。四个发动机外观共用原来的两套动力逻辑。候补会影响收入和服务量，票款分母沿用原合同人数。
+- 查看[原版对照与实机检查记录](docs/runtime-checks.md)。试飞使用脚本辅助，键鼠检查另做。四个发动机外观共用原来的两套动力逻辑。客流适配和实测见[原版行为审查](docs/native-review.md)。
 
 转换器在快照副本上添加两侧维修出口、右翼梯、机顶步道和翼上维修位。两份原布局及座位数保留。主舱机翼根部需要留出至少 74 厘米宽的横向过道。左前登机门沿用原机铰链。右前门、左后门和左右翼门跟随原机门扇先向外移，再向机尾侧滑。底层货舱门保留独立的外开动作。
 
@@ -74,7 +74,7 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 | 原机交互、舱门和楼梯定位 | [fit.lua](APBU-A380/CabinLab/src/fit.lua)、[interaction.lua](APBU-A380/CabinLab/src/interaction.lua)、[systems.lua](APBU-A380/CabinLab/src/systems.lua) |
 | 登机包与行李架 | [overhead.lua](APBU-A380/CabinLab/src/overhead.lua) |
 | 货位、脱困、键位和主循环 | [hold.lua](APBU-A380/CabinLab/src/hold.lua)、[cabinOps.lua](APBU-A380/CabinLab/src/cabinOps.lua)、[live.lua](APBU-A380/CabinLab/src/live.lua) |
-| 乘客、服务和离机 | [manifest.lua](APBU-A380/CabinLab/src/manifest.lua)、[orders.lua](APBU-A380/CabinLab/src/orders.lua)、[exit.lua](APBU-A380/CabinLab/src/exit.lua) |
+| 乘客、服务和离机 | [manifest.lua](APBU-A380/CabinLab/src/manifest.lua)、[routing.lua](APBU-A380/CabinLab/src/routing.lua)、[passengers.cpp](APBU-A380/CabinLab/native/passengers.cpp) |
 
 从 main 建分支，一个 PR 处理一类问题。记录版本标记、复现路线、预期与实际结果，区分网页测试、脚本走位和真人操作。修改布局时尽量新增快照，保留 01 和 02 用于回归。提交前运行上文的测试并编译受影响布局。
 

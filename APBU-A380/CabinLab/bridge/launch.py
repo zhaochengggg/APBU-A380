@@ -5,9 +5,9 @@ import argparse,sys,json,subprocess,os
 import snapshots as snap
 
 root=Path(__file__).resolve().parents[1]
-before=('common','labspawn','extra')
-after=('fit','attach','interaction','hold','systems','overhead','manifest','cabinOps','orders','exit','live')
-def select(versions):
+before=('common','labspawn')
+after=('fit','attach','interaction','hold','systems','overhead','routing','manifest','cabinOps','live')
+def select(versions,rate):
  import tkinter as tk
  from tkinter import ttk
  win=tk.Tk()
@@ -33,8 +33,11 @@ def select(versions):
  chosen=[]
  def ok(e=None):
   if rows.selection():
-   chosen.append(versions[int(rows.selection()[0])]);win.destroy()
+   chosen.append((versions[int(rows.selection()[0])],int(scale.get()[0])));win.destroy()
  bottom=tk.Frame(win,bg='#eff4f6');bottom.pack(fill=tk.X,pady=18,padx=24)
+ tk.Label(bottom,text='原版候机人数',bg='#eff4f6',fg='#183c50',font=('Microsoft YaHei UI',10)).pack(side=tk.LEFT)
+ scale=ttk.Combobox(bottom,values=('1×','2×','3×'),state='readonly',width=5)
+ scale.current(rate-1);scale.pack(side=tk.LEFT,padx=8)
  tk.Button(bottom,text='启动离线副本',command=ok,bg='#116864',fg='white',activebackground='#1f877f',activeforeground='white',font=('Microsoft YaHei UI',10,'bold'),bd=0,padx=18,pady=7).pack(side=tk.RIGHT)
  ttk.Button(bottom,text='取消',command=win.destroy).pack(side=tk.RIGHT,padx=12)
  win.bind('<Return>',ok);rows.bind('<Double-Button-1>',ok);win.bind('<Escape>',lambda e:win.destroy())
@@ -44,7 +47,7 @@ def select(versions):
  win.mainloop()
  return chosen[0] if chosen else None
 
-def build(s,dest):
+def build(s,dest,rate=None):
  key=snap.sig(s)
  print('本次使用',snap.label(s),key,flush=True)
  with TemporaryDirectory(prefix='CabinLab-build-') as tmp:
@@ -62,7 +65,12 @@ def build(s,dest):
    raise ValueError('生成结果与快照的座位数或版本不符')
   def read(name):
    return (root/'src'/(name+'.lua')).read_text('utf-8-sig')
-  code='\n'.join([read(n) for n in before]+[f.with_suffix('.lua').read_text('utf8')]+[read(n) for n in after])
+  init=[read(n) for n in before]
+  if rate is not None:
+   from passengers import compile_gate
+   init.append(compile_gate(p,rate,root/'native')+'installGate()')
+   print(f'原版候机人数 {rate}×，座位 {len(p["seats"])}',flush=True)
+  code='\n'.join(init+[f.with_suffix('.lua').read_text('utf8')]+[read(n) for n in after])
   with Path(dest).open('xb') as out:out.write(code.encode('utf8'))
   print('已生成机身、楼板、楼梯及交互点。',flush=True)
 def main():
@@ -71,6 +79,7 @@ def main():
  parser.add_argument('--pick',action='store_true')
  parser.add_argument('--list',action='store_true')
  parser.add_argument('--version')
+ parser.add_argument('--offline-gate',type=int,choices=(1,2,3))
  args=parser.parse_args()
  versions=snap.saved()
  if not versions:raise ValueError('请将设计器导出的方案放在 layouts 目录。')
@@ -82,10 +91,12 @@ def main():
   model=next((s for s in versions if args.version in (s["id"],snap.sig(s))),None)
   if not model:raise ValueError('所选快照已不存在，未启动。')
  elif args.pick:
-  model=select(versions)
-  if model is None:return 7
+  picked=select(versions,args.offline_gate or 3)
+  if picked is None:return 7
+  model,rate=picked
+  if args.offline_gate:args.offline_gate=rate
  else:model=versions[0]
- build(model,args.dest)
+ build(model,args.dest,args.offline_gate)
  return 0
 if __name__=='__main__':
  try:sys.exit(main())

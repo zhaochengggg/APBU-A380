@@ -94,7 +94,15 @@ export function routes({m,h,plan:P,requireFit,z,report}){
  requireFit(toMain,'主舱入口无法通向楼梯')
  P.routes=[]
  const rise=st.trace.filter((p,j,a)=>j===0||j===a.length-1||st.sub===2&&j%2===0||st.sub===1&&abs(j-a.length/2)<1.5)
- const steps=rise.map(([x,y,q],i)=>[x,y,q+68,15,'step'])
+ const steps=[]
+ for(const [x,y,q] of rise){
+  const prev=steps.at(-1)
+  if(prev){
+   const n=ceil(hypot(x-prev[0],y-prev[1])/94)
+   for(let j=1;j<n;j++)steps.push([prev[0]+(x-prev[0])*j/n,prev[1]+(y-prev[1])*j/n,prev[2]+(q+68-prev[2])*j/n,15,'step'])
+  }
+  steps.push([x,y,q+68,15,'step'])
+ }
  const border=P.gate.y
  const before=[[1280,-1737,-90,20,'desk'],[1270,-1602,-90,34],[1220,-1510,-90,40],[1100,-1370,-90,43],
   [920,-1270,-90,35],[865,-1090,-91,30],[door.x,-1030,-90,17],[door.x,border-60,-90,18],[door.x,door.y-24,P.baseZ+67,14,'entrance'],[door.x,door.y+55,P.baseZ+67,13,'inside']]

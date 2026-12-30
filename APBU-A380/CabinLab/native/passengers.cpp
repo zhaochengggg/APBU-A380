@@ -1,0 +1,112 @@
+// 27472029, offline CabinLab only. Loaded once in L_Menu, before ATJGameMode
+// builds the offers. Only the current process is touched. No new actor factory,
+// alternate desk, ticket, fare, or change to the simulated day.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <cstdint>
+#include <cstring>
+#include <cwchar>
+#include "cabin.hpp"
+
+namespace {
+using byte = unsigned char;
+constexpr int capacity = sizeof(seatOrder) / sizeof(int);
+static_assert(capacity >= 10 && capacity <= 36 && multiplier >= 1 && multiplier <= 3);
+constexpr int offers = 12 * multiplier < capacity ? 12 * multiplier : capacity;
+
+bool configure() {
+    const auto cmd = GetCommandLineW();
+    wchar_t path[MAX_PATH]{};
+    if (!GetModuleFileNameW(nullptr, path, MAX_PATH) ||
+        !wcsstr(path,L"\\lab\\TrashJet\\Binaries\\Win64\\TrashJet-Win64-Shipping.exe") ||
+        !wcsstr(cmd,L"-nosteam") || !wcsstr(cmd,L"-NoEOS") ||
+        !wcsstr(cmd,L"-NoOnlineSubsystem") || !wcsstr(cmd,L"DefaultPlatformService=Null") ||
+        !wcsstr(cmd,L"-UserDir=")) return false;
+
+    // Launcher already checks the executable SHA-256. Also require matching
+    // image size and exact local operands. Never search for a near match.
+    auto base = reinterpret_cast<byte*>(GetModuleHandleW(nullptr));
+    const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
+        base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    if (pe->OptionalHeader.SizeOfImage != 0xA6C5000) return false;
+
+    // Gate selection iterates a pointer range of signed seat indices. Supply
+    // read-only data for this layout, in range of both RIP-relative loads.
+    constexpr std::size_t first = 0x4a4d28c, last = 0x4a4d306;
+    constexpr std::size_t daily = 0x4a539a4;
+    constexpr std::size_t routeRows = 0x4a73947;
+    constexpr std::size_t check[] = {0x4a4d250, 0x4a58c7d, 0x4a58cba};
+    constexpr byte stockOffers[] = {0xb9,12,0,0,0,0x8d,4,0x45,1,0,0,0};
+    if (memcmp(base+daily,stockOffers,sizeof stockOffers) ||
+        memcmp(base+routeRows,"\x48\x8d\x05\xda\x31\xb8\x03",7) ||
+        memcmp(base+first,"\x4c\x8d\x3d\x2d\x21\xba\x03",7) ||
+        memcmp(base+last,"\x48\x8d\x05\xdb\x20\xba\x03",7)) return false;
+    for (auto at: check)
+        if (memcmp(base+at-4,"\xe0\x03\x00\x00\x0a",5)) return false;
+
+    MEM_ADDRESS_REQUIREMENTS range{};
+    range.LowestStartingAddress = base + 0xA6D0000;
+    range.HighestEndingAddress = base + 0x6fffffff;
+    MEM_EXTENDED_PARAMETER param{};
+    param.Type = MemExtendedParameterAddressRequirements;
+    param.Pointer = &range;
+    auto seats = static_cast<int*>(VirtualAlloc2(GetCurrentProcess(),nullptr,4096,
+        MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE,&param,1));
+    if (!seats) return false;
+    memcpy(seats,seatOrder,sizeof seatOrder);
+    // The stock path builder looks up X by seat pair before following
+    // the dynamic route. Extend that five-row lookup along with the gate.
+    static_assert(sizeof(rowX) / sizeof(float) == (capacity+1)/2);
+    memcpy(seats+capacity,rowX,sizeof rowX);
+    DWORD prev;
+    if (!VirtualProtect(seats,4096,PAGE_READONLY,&prev)) {
+        VirtualFree(seats,0,MEM_RELEASE);
+        return false;
+    }
+    // Keep the game's own iteration, types, RNG, passport checks and seat
+    // search. Only rescale 2*day+1 and its ceiling. The non-passport fallback
+    // and unrelated NPCs have separate ten-entry arrays which stay untouched.
+    constexpr byte dailyOffers[] = {
+        0xb9, offers,0,0,0,             // ceiling
+        0x8d,0x44,0x00,0x01,          // day*2 + 1
+        0x6b,0xc0,multiplier          // x requested multiplier
+    };
+    static_assert(sizeof dailyOffers == sizeof stockOffers);
+    int beginOffset = int(reinterpret_cast<uintptr_t>(seats) - uintptr_t(base+first+7));
+    int endOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+last+7));
+    int rowOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+routeRows+7));
+    constexpr std::size_t pages[] = {0x4a4d000,0x4a53000,0x4a58000,0x4a73000};
+    constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
+    DWORD original[pageCount]{};
+    int count=0;
+    for (auto page: pages) {
+        if (!VirtualProtect(base+page,4096,PAGE_EXECUTE_WRITECOPY,&original[count])) break;
+        ++count;
+    }
+    const bool ready = count == pageCount;
+    if (ready) {
+        memcpy(base+routeRows+3,&rowOffset,sizeof rowOffset);
+        memcpy(base+first+3,&beginOffset,sizeof beginOffset);
+        memcpy(base+last+3,&endOffset,sizeof endOffset);
+        for (auto at:check) base[at]=capacity;
+        memcpy(base+daily,dailyOffers,sizeof dailyOffers);
+    } else {
+        VirtualFree(seats,0,MEM_RELEASE);
+    }
+    bool restored = true;
+    while (count) {
+        --count;
+        if (!VirtualProtect(base+pages[count],4096,original[count],&prev)) restored=false;
+        if (!FlushInstructionCache(GetCurrentProcess(),base+pages[count],4096)) restored=false;
+    }
+    return ready && restored;
+}
+}
+
+// UE4SS Lua package.loadlib. Keep the caller's success sentinel at stack top
+// on success. No Lua ABI dependency or address inputs.
+extern "C" __declspec(dllexport) int CabinLabPassengers(void*) {
+    static const bool active = configure();
+    return active ? 1 : 0;
+}

@@ -1,6 +1,7 @@
 """Compile both tracked layouts and check the game-side projection without the game."""
 import json
 import math
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CABIN = ROOT / "APBU-A380" / "CabinLab"
 sys.path.insert(0, str(CABIN / "bridge"))
 import snapshots  # noqa: E402
+import passengers  # noqa: E402
 
 
 def check_projection(data, version, signature, expected):
@@ -23,6 +25,10 @@ def check_projection(data, version, signature, expected):
     assert p["signature"] == signature and p["counts"] == expected
     seats = p["seats"]
     assert len(seats) == sum(expected) == len(p["routes"])
+    order = passengers.boarding_order(p)
+    assert sorted(order) == list(range(len(seats)))
+    assert {seats[i]["d"] for i in order[:3]} == {0, 1}
+    assert all(route[0][-1] == "desk" and route[-1][-1] == "seat" for route in p["routes"])
     assert len({tuple(row["bin"]) for row in seats}) == len(seats)
     assert not any(row.get("tuck") for row in seats)
     assert len(parts("personal")) == len(seats)
@@ -141,11 +147,14 @@ def run():
             code = player.read_text("utf-8")
             assert out.with_suffix(".lua").read_text("utf-8") in code
             modules = ("fit", "attach", "interaction", "hold", "systems", "overhead",
-                       "manifest", "cabinOps", "orders", "exit", "live")
+                       "routing", "manifest", "cabinOps", "live")
             sequence = "\n".join((CABIN / "src" / (name + ".lua")).read_text("utf-8-sig")
                                  for name in modules)
             assert code.endswith(sequence)
             assert "makePrompt" not in code and "K2_DrawText" not in code
+            # Reject fake tickets and success states even if a scripted flight ends.
+            assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)
+            assert not re.search(r"spawn\(\w+,\s*['\"]TJPassenger", code)
             assert "ServerWorkCargo(" in code
             assert "SetGlobalTimeDilation" not in code and "ServerPilot(" not in code
 

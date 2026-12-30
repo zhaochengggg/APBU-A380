@@ -1,11 +1,7 @@
 -- In-cabin controls. Only this game's own player controller is read.
-local modeNames={(#plan.seats)..' 座自动候补','逐个放行候补','暂停新增候补'}
 local needNames={[1]='热餐',[2]='咖啡',[3]='汽水',[4]='呕吐袋',[5]='枕头'}
 local function seatLabel(i)
  return plan.seats[i+1].label
-end
-local function seatText(i)
- return (level(i)==1 and '上层 ' or '主舱 ')..seatLabel(i)
 end
 function A380:message(text)
  if self.opts.notify==false then return end
@@ -121,64 +117,14 @@ function A380:command(key,t)
   if detail then self.lastCountAt=nil else self.lastCountAt=t end
   self:summary(detail);return
  end
- if s.Phase>1 then self:summary();return end
- if key=='F6'then
-  if self.finished then self:summary();return end
-  self.mode=self.mode%3+1
-  if self.mode==3 and self.desk and not self.desk.admitted then self:drop(self.desk,'stopped')end
-  local label=self.mode==3 and self.count==0 and '只接原班乘客' or modeNames[self.mode]
-  self:message(label..(self.mode==2 and '  检票台按 F7 放行' or '  F8 查看人数'))
-  out('MODE',self.mode)
- elseif key=='F7'then
-  if self.mode~=2 then self:message('F6 切换候补模式，F8 查看载客情况');return end
-  if not self.desk or not self.desk.handle then self:message('等候补乘客到达检票台');return end
-  if xyDistance(loc(self.c),1282,-1737)>330 then self:message('请回到检票台放行候补乘客');return end
-  self.desk.approved=true
- end
 end
 function A380:keys(t)
  self.hold.c,self.hold.pc=self.c,self.pc
  if self.framePending then runwayOrigin(self)end
  self.keyState=self.keyState or {}
- for _,k in ipairs({'F4','F5','F6','F7','F8','F10'})do
+ for _,k in ipairs({'F4','F5','F8','F10'})do
   if edge(self.keyState,self.pc,k,t)and not self.pc.bShowMouseCursor and not gs:IsGamePaused(self.c)then
    self:command(k,t)
   end
  end
-end
-function A380:closeStandby()
- local removed=0
- for _,r in ipairs(self.people) do
-  if not r.gone and not r.sat and not r.sitting then
-   if not valid(r.who) or not r.admitted or r.at<=9 or (r.at==10 and loc(r.who).Y < plan.entry.y) then
-    self:drop(r,'door closed');removed=removed+1
-   end
-  end
- end
- self.paused=true
- if removed>0 then self:message('舱门已关，取消 '..removed..' 个未进舱的候补席位')end
- out('DOOR_CLOSED',removed,self.count,self.seated)
-end
-function A380:cleanup()
- self.order=nil
- for _,r in ipairs(self.people)do
-  if valid(r.who) and not r.gone then r.who:K2_DestroyActor();r.gone=true end
- end
- out('CABIN_RESET',self.turn,self.count)
-end
-function A380:depart()
- if not self.begun then return end
- -- Do not leave actors walking on the tarmac once the flight has started.
- local old=self.count
- for _,r in ipairs(self.people)do
-  if not r.gone and not r.sat then
-   if valid(r.who) and r.who.PState==3 then r.sat=true;self.seated=self.seated+1
-   else self:drop(r,'left at gate')end
-  end
- end
- if old>self.count then
-  self.s.SeatsTaken=self.nativeCount+self.count
-  self:message('起飞前 ' .. (old-self.count) .. ' 位候补未就座，已退回席位')
- end
- out('DEPART',self.s.SeatsTaken,self.seated)
 end
