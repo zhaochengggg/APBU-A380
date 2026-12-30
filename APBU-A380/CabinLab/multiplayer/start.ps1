@@ -150,6 +150,7 @@ function Start-CrewGame{
   if($text -match '\[A38\] MP_JOIN '){Write-Host '一位机组成员已完成同步。' -ForegroundColor Green}
   if($text -match '\[A38\] MP_CLIENT '){Write-Host 'A380 机舱已同步。' -ForegroundColor Green}
   if($text -match '\[A38\] MP_MISMATCH'){Write-Warning '版本不一致。请退出房间，所有人换用同一份联机包。'}
+  if($text -match 'LUA_ERRRUN|Ref was not function'){Write-Warning "UE4SS 回调异常，货位和机舱更新可能已停止。请保留日志 $log"}
   if($text -match '\[A38\] MP_ERROR'){Write-Warning "同步出错，请退出重试。日志在 $log"}
   if($text -match '\[A38\] MP_PUBLIC'){Write-Warning '请创建仅限好友的房间。公开房不加载 A380。'}
   if($text -match '\[A38\] MP_TIMEOUT'){Write-Warning '未找到兼容房主。请检查房间、网络和 Mod 版本。'}

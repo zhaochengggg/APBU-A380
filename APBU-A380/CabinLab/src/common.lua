@@ -8,11 +8,31 @@ local function R(p,y,r) return {Pitch=p or 0,Yaw=y or 0,Roll=r or 0} end
 local function loc(o) return o:K2_GetActorLocation() end
 local function get(c) local o=FindFirstOf(c); if valid(o) then return o end end
 local function later(ms,f)
- ExecuteWithDelay(ms,function()
-  ExecuteInGameThread(function()
-   local yes,why=pcall(f)
-   if not yes then out('EXCEPTION',why);out('FINISH') end
-  end)
+ ExecuteInGameThreadWithDelay(ms,function()
+  local yes,why=pcall(f)
+  if not yes then out('EXCEPTION',why);out('FINISH') end
+ end)
+end
+-- One persistent UE4SS 4 game-thread callback per session. Do not hand
+-- a new Lua registry reference across threads on every frame. A missing
+-- callback would freeze the cargo projection while leaving the RPCs live.
+local function runSession(update,onFailure)
+ local handle,downUntil,errors=nil,0,0
+ handle=LoopInGameThreadWithDelay(5,function()
+  if downUntil>0 and os.clock()<downUntil then return end
+  local ok,delay=pcall(update)
+  if not ok then
+   errors=errors+1
+   if onFailure(delay,errors)then
+    downUntil=os.clock()+.10
+    return
+   end
+  elseif delay then
+   if errors>0 then out('UPDATE_RESUMED',errors);errors=0 end
+   downUntil=delay>5 and os.clock()+delay/1000 or 0
+   return
+  end
+  CancelDelayedAction(handle)
  end)
 end
 out("BEGIN")

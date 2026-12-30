@@ -122,8 +122,8 @@ local function parseCargo(h,text)
   local r={cell=h.slots[cells[1]],cells=cells,x=x/n,y=y/n,kind=tonumber(k),
     seed=tonumber(s),lot=tonumber(l),turned=turn=='1',token=row}
   for _,view in ipairs(cargoViews)do
-   local mask,full=localBits(view,r)
-   if full then r.view=view;r.bits=mask;break end
+   local _,full=localBits(view,r)
+   if full then r.view=view;break end
   end
   if not r.view then return end
   result[#result+1]=r
@@ -146,25 +146,49 @@ local function findCargo(list,r)
  end
  return hit
 end
-local function renderCargo(h,a,r)
- local view=h.active[r.cell.rail]
- local mask=localBits(view,r)
+-- CargoTie replicates before the native stow animation has necessarily
+-- finished. The same 14 bits can mean different cells on these two PCs.
+-- Keep occupancy projected for the local cursor. Only retry a completed
+-- web if the game actually placed the cargo in the wrong physical cell.
+local function alignCargo(h,a,r)
+ local rail=r.cell.rail
+ local mask=localBits(h.active[rail],r)
  if mask==0 then mask=offGrid end
- -- Only rebuild a web after the game has reported a successful tie.
- -- Restore the client's aim bank immediately, even on a failed notify.
- assert(r.view.load(true))
- local ok,err=pcall(function()
-  a.CargoTie.Cells=r.bits
-  a.CargoTie.bTurned=r.turned
-  a:OnRep_CargoTie()
- end)
- assert(view.load(true))
  a.CargoTie.Cells=mask
- if not ok then error(err)end
+ a.CargoTie.bTurned=r.turned
  r.mask=mask;r.a=a;r.key=name(a);r.done=true
  h.tied[r.key]=r
  for _,id in ipairs(r.cells)do h.owner[id]=r end
  out('MP_CARGO',r.token)
+end
+local function verifyCargo(m,h,r,t)
+ local a=r.a
+ if r.checked or not valid(a.CargoWeb)then return end
+ local pos=loc(a)
+ if math.abs(r.x-pos.X)<2 and math.abs(r.y-pos.Y)<2 and math.abs(r.cell.z-pos.Z)<36 then
+  r.checked=true
+  return
+ end
+ local rail=r.cell.rail
+ if h.stowing[rail] then return end
+ if r.retried then
+  out('MP_CARGO_MISMATCH',r.token,vec(pos))
+  r.checked=true
+  return
+ end
+ -- OnRep starts native work which finishes on an item tick. Keep this
+ -- group selected through that tick. Never hold the cursor indefinitely.
+ h:select(r.view)
+ if h.active[rail]~=r.view then return end
+ m.rendering=true
+ local ok,err=pcall(function()a:OnRep_CargoTie()end)
+ m.rendering=false
+ if not ok then error(err)end
+ r.retried=true
+ r.done=false
+ r.untilTime=t+.65
+ h.stowing[rail]=true
+ out('MP_CARGO_REPROJECT',r.token,vec(pos))
 end
 function MP:receive(t)
  if t<(self.readAt or 0)then return end
@@ -194,11 +218,11 @@ function MP:receive(t)
    local prev=h.tied[key]
    if not prev or prev.token~=r.token or a.CargoTie.Cells~=prev.mask or self.dirty[key] then
     if prev then h:clear(prev)end
-    self.rendering=true
-    renderCargo(h,a,r)
-    self.rendering=false
+    alignCargo(h,a,r)
+    prev=r
     self.dirty[key]=nil
    end
+   verifyCargo(self,h,prev,t)
   end
  end
 end
@@ -413,6 +437,7 @@ local function update()
    return 250
   end
  end
+ m.running=true
  g.c,g.pc=c,pc
  local t=now(m.s)
  if m.host then
@@ -426,15 +451,17 @@ local function update()
   m.reportAt=t+6
   out('MP_READY',m.host and 'host' or 'client',#(FindAllOf('TJCrew')or{}),m.s.Phase,vec(loc(station(1))),vec(loc(c)),pc:IsMoveInputIgnored(),pc:IsLookInputIgnored())
  end
- return m.host and (m.s.Phase==1 or m.s.Phase==5) and 5 or 18
+ return 5
 end
-local function poll()
- local ok,delay=pcall(update)
- if not ok then
-  out('MP_ERROR',delay)
-  if mpSession then mpSession.failed=true;mpSession.closed=true end
+local function updateFailed(reason,count)
+ local m=mpSession
+ -- Never retry partial assembly and never duplicate handlers or stations.
+ if m and m.running and not m.closed and count<3 then
+  out('MP_UPDATE_RETRY',count,reason)
+  return true
  end
- if ok and delay then later(delay,poll)end
+ out('MP_ERROR',reason)
+ if m then m.failed=true;m.closed=true end
 end
 local function enter()
  if mpMode=='host' or mpMode=='join'then
@@ -443,7 +470,7 @@ local function enter()
   if mpMode=='host'then gs:OpenLevel(pc,FName('/Game/TJ/Maps/L_Game'),true,'listen')
   else gs:OpenLevel(pc,FName(mpAddress..':18784'),true,'')end
  end
- later(160,poll)
+ runSession(update,updateFailed)
 end
 out('MP_START',mpMode,protocol)
 later(1200,enter)

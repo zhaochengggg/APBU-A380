@@ -254,7 +254,7 @@ function Hold:tick(t,c,pc)
    self:clear(r)
   elseif not r.done then
    -- Hold the relevant group still until the stock web is attached.
-   if valid(a.CargoWeb)then r.done=true
+   if valid(a.CargoWeb) or (r.untilTime and t>=r.untilTime)then r.done=true
    else self.stowing[r.cell.rail]=true end
   end
  end

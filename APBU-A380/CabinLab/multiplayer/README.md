@@ -1,6 +1,6 @@
 # 胡闹航班 A380 原生联机测试版
 
-适用 Windows 试玩版 27472029，02 布局，36 座、44 个地绑格、16 个矮架格，候机人数 3 倍。请让所有人解压同一份 A380-Native-Coop-02-R4.zip，退出游戏，双击 A380-Multiplayer.cmd。不要混用其他联机包。
+适用 Windows 试玩版 27472029，02 布局，36 座、44 个地绑格、16 个矮架格，候机人数 3 倍。请让所有人解压同一份 A380-Native-Coop-02-R5.zip，退出游戏，双击 A380-Multiplayer.cmd。不要混用其他联机包。
 
 首次运行需要已安装 Steam 试玩版和一份副本的磁盘空间。复制时会跳过已有的 ue4ss 目录及 dwmapi.dll，原来的 TrashJetSaveMod 保留在 Steam 目录。启动器会自动寻找游戏，下载并校验 UE4SS v4.0.0，建立独立副本。也可以将官方 UE4SS_v4.0.0.zip 放在启动器旁。联机包带有本项目从源码编译的 CabinLabCrew.dll，运行时用于适配机体坐标和载客量。无需安装 Python、Node 或编译工具。
 

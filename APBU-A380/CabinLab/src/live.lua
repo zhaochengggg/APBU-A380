@@ -19,14 +19,17 @@ play(function()
   if not valid(game.pc) or not valid(game.c)then
    if not sys:IsStandalone(p)then return end
    game.pc=get('TJPlayerController');game.c=get('TJCrew')
-   if not game.pc or not game.c then later(400,tick);return end
+   if not game.pc or not game.c then return 400 end
   end
   local t=now(s)
   game:keys(t);game:pulse(t)
   local elapsed=t-started
   if not shown and elapsed>=.55 then shown=true;state('LIVE_READY')end
   if not checked and elapsed>=6.5 then checked=true;state('LIVE_CHECK')end
-  later(4,tick)
+  return 5
  end
- tick()
+ runSession(tick,function(err,count)
+  if valid(p) and valid(s) and count<3 then out('UPDATE_RETRY',count,err);return true end
+  out('EXCEPTION',err);out('FINISH')
+ end)
 end)
