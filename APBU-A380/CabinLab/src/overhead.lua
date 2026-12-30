@@ -71,7 +71,11 @@ local function storeCabinBag(seat,number,seen)
  for _,it in ipairs(FindAllOf('TJItem')or{})do
   if not seen[name(it)] and cabinBag(it)then
    local at=loc(it)
-   if math.abs(at.X-v.X)<54 and math.abs(math.abs(at.Y)-125)<52 and at.Z>=156 and at.Z<=242 then
+   -- The game takes X from the actual seat and Z from the fixed cabin.
+   -- It may have emitted this bag just before the origin changed.
+   local z=at.Z-originZ
+   if math.abs(at.X-v.X)<54 and math.abs(math.abs(at.Y)-125)<52 and
+     (at.Z>=156 and at.Z<=242 or z>=156 and z<=242)then
     if picked then out('BIN_SKIP',number,'ambiguous');return end
     picked=it
    end
@@ -205,11 +209,6 @@ function Hold:inputsTick(t)
   if req or left or alt or tapped(pc,'Q')or tapped(pc,'RightMouseButton')or (self.grabTime or -100)>self.reclaim.t then self.reclaim=nil
   else reclaimDropped(self,t)end
  end
- if not inHold(c)then
-  if bagType(c.Held)and binTarget(c)then
-   if not self.atBin then self.atBin=true;self:say('左键放回登机包   Q 散放')end
-  else self.atBin=false end
- end
  if req and (t-req.t>.22 or not valid(req.a)or name(req.a)~=req.key or req.a.Kind~=req.kind or req.a.CargoLot~=req.lot or req.a.Seed~=req.seed)then return end
  if not req and not left and not alt then return end
  if t-(self.lastAction or -50)<.09 or tapped(pc,'Q')or tapped(pc,'RightMouseButton')then return end
@@ -225,8 +224,7 @@ function Hold:inputsTick(t)
  self.mutating=false
  if not ok then out('INPUT_ERROR',done);return end
  if done~=nil then
-  self.lastAction=t;self.peekId=nil
-  self.notice=not done and msg and {msg=msg,bad=true,untilT=t+1.35}or nil
+  self.lastAction=t
   if key=='E'then planeState.pendingE=nil end
   -- A rejected load must leave the original piece in hand. A native
   -- put-down may have run first within this very click.
@@ -234,6 +232,8 @@ function Hold:inputsTick(t)
    req.retry=t+.43;self.reclaim=req
   end
   out('STORAGE_INPUT',key,done,msg,name(c.Held))
-  if msg then self:say(msg)end
+  if not done and msg and t-self.lastNotice>1.4 then
+   self:say(msg);self.lastNotice=t
+  end
  end
 end

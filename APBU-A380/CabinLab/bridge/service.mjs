@@ -64,9 +64,27 @@ export function serviceArea(ctx,chunks){
  const {plan:P,h,art:B,box,baseZ:Z,requireFit}=ctx
  const height=sampleWing(chunks,h)
  for(const d of P.doors){
-  // The curved cargo and maintenance doors otherwise protrude into
-  // the walkway even when fully open. Free the full width of the opening.
-  if(d.deck!==2 && d.kind!==9 && d.kind!==10)continue
+  // Kinds 9/10 are the original sliding hatches. Additional cabin doors
+  // use separate instances of those stations. Keep their full open stop
+  // clear of both the sill and the starboard ladder.
+  if(d.kind===9 || d.kind===10 || d.kind===0) {
+   d.travel=max(96,d.l+10)
+   // Measured native plug travel is 15 cm. Increase only where a
+   // curved door would cross the shell while sliding aft.
+   let depth=15
+   for(let row=0;row<=16;row++){
+    const level=d.z-Z+d.h*row/16
+    for(let col=0;col<=8;col++){
+     const px=d.x+d.l*(col/8-.5)
+     for(let u=0;u<=8;u++){
+      depth=max(depth,h.skin+5+M.half(h,px-u*d.travel/8,level)-M.half(h,px,level))
+     }
+    }
+   }
+   d.plug=Math.ceil(depth)
+   continue
+  }
+  if(d.kind!==8)continue
   const leaf=ctx.report.meshes['Leaf'+d.id]
   d.clearance=12+max(abs(leaf.min[1]),abs(leaf.max[1]))
  }

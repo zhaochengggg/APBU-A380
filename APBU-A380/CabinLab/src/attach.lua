@@ -58,22 +58,47 @@ local function syncDoors(t)
  A.last=t
  for _,r in ipairs(A.doors)do
   local d,a=r.d,r.station
-  local opened=r.open or valid(a) and a.State~=0
-  local dest=opened and 98 or 0
-  local ang=r.ang==nil and dest or math.min(r.ang+dt*105,math.max(dest,r.ang-dt*105))
-  if r.ang~=ang then
-   r.ang=ang;r.leaf:K2_SetWorldRotation(R(0,-d.s*ang,0),false,{},true)
-   if d.clearance then
-    local k=math.sin(math.min(90,ang)*math.pi/180)
-    put(r.leaf,d.pivot[1]+d.clearance*k,d.pivot[2]+d.s*12*k,d.pivot[3])
+  local panel=a.Part
+  if valid(panel)then
+   if not r.mounted then
+    -- Spawned hatches can build their mesh on the first game tick.
+    hide(panel)
+    if d.travel then a.Trigger:SetBoxExtent(V(d.l*.5,25,d.h*.5),true)end
+    r.mounted=true
    end
-   if r.stop then r.stop:SetCollisionEnabled(ang>59 and 0 or 3)end
-   if ang==dest then out('PANEL',d.id,d.kind,dest,vec(r.leaf:K2_GetComponentLocation()))end
+   local angle,dx,dy,blocked=0,0,0,false
+   if d.travel then
+    -- Read the game's own two-stage sideways motion every frame, even on
+    -- a reversal. Only the distances change for wider or curved apertures.
+    local v=panel.RelativeLocation
+    dx=v.X/96*d.travel
+    dy=v.Y/15*d.plug
+    blocked=-dx<d.l*.62
+   elseif d.kind==7 then
+    angle=panel.RelativeRotation.Yaw
+    blocked=math.abs(angle)<59
+   else
+    -- The new low cargo port is a different shape from the original ramp.
+    local dest=a.State~=0 and 98 or 0
+    r.ang=r.ang==nil and dest or math.min(r.ang+dt*105,math.max(dest,r.ang-dt*105))
+    angle=-d.s*r.ang
+    local k=math.sin(math.min(90,r.ang)*math.pi/180)
+    dx,dy=d.clearance*k,d.s*12*k
+    blocked=r.ang<59
+   end
+   if r.blocked~=blocked then
+    r.stop:SetCollisionEnabled(blocked and 3 or 0);r.blocked=blocked
+   end
+   if r.leaf and (r.dx~=dx or r.dy~=dy or r.angle~=angle)then
+    put(r.leaf,d.pivot[1]+dx,d.pivot[2]+dy,d.pivot[3])
+    r.leaf:K2_SetWorldRotation(R(0,angle,0),false,{},true)
+    r.dx,r.dy,r.angle=dx,dy,angle
+   end
+   if panel:GetCollisionEnabled()~=0 then panel:SetCollisionEnabled(0)end
   end
-  if valid(a)and valid(a.Part) and a.Part:GetCollisionEnabled()~=0 then a.Part:SetCollisionEnabled(0)end
  end
  for _,k in ipairs(A.blocked)do if k:GetCollisionEnabled()~=0 then k:SetCollisionEnabled(0)end end
- if A.gear and A.meshes.Gear then
+ if A.gear and A.meshes and A.meshes.Gear then
   local show=A.p.F.bGear
   if A.gearShown~=show then A.meshes.Gear:SetVisibility(show,false);A.gearShown=show end
  end

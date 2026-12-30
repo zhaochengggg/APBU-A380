@@ -107,7 +107,6 @@ local function startClimb(A,c,o,tag,top,t,help)
  A.climb={crew=c,tag=tag,path=path,hh=hh+2.5,d=top and total or 0,total=total,
   starting=true,top=top,since=t}
  out('LADDER_ON',tag,top,vec(v),name(c.Held))
- help('W 向上爬   S 向下爬   空格松手')
  return true
 end
 local function climbStep(A,c,t,dt,axis,jump,alive,help)

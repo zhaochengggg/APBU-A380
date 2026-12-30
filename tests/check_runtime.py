@@ -37,7 +37,13 @@ def check_projection(data, version, signature, expected):
     assert {d["kind"] for d in p["doors"]} == {0, 7, 8, 9, 10}
     for door in p["doors"]:
         art = meshes["Leaf" + str(door["id"])]
-        if door["kind"] in (8, 9, 10):
+        if door["kind"] in (0, 9, 10):
+            # The panel's origin is the forward jamb. Fully aft, the
+            # forward-most point of the panel must be clear of the opening.
+            assert door["travel"] >= door["l"] + 10
+            assert door["plug"] >= 15
+            assert art["max"][0] + door["l"] - door["travel"] < 0
+        if door["kind"] == 8:
             # At the open stop the full leaf needs to clear the threshold.
             theta = math.radians(-98 * door["s"])
             dx = min(x * math.cos(theta) - y * math.sin(theta)
@@ -63,6 +69,20 @@ def check_projection(data, version, signature, expected):
     assert max(abs(b[2]) + b[5] / 2 for b in parts("deck2")) < 202
     assert (len(ground), len(shelves)) == (44, 16)
     assert len({tuple(point) for point in ground + shelves}) == 60
+    # Each stock cargo operation can address 3x2 floor cells or 4x2 shelf
+    # cells. Check both shipped layouts retain the pitches used by the game.
+    for bank in decks:
+        assert bank["a"] == 0
+        cols = bank["cols"]
+        assert len(bank["points"]) == 2 * cols
+        x0, y0, z0 = bank["points"][0]
+        for i, (x, y, z) in enumerate(bank["points"]):
+            row, col = divmod(i, cols)
+            if bank["rail"]:
+                assert (x, y, z) == (x0 + 88 * col, y0 + 80 * row, z0)
+            else:
+                assert (x, y) == (x0 + 84 * col, y0)
+                assert abs(z - z0 - 80 * row) < 9
     assert parts("rackTray") and parts("rackPost")
     for x, y, z in shelves:
         for _, a, b, c, length, width, height, *_ in parts("rackTray") + parts("rackPost"):
@@ -121,10 +141,12 @@ def run():
             code = player.read_text("utf-8")
             assert out.with_suffix(".lua").read_text("utf-8") in code
             modules = ("fit", "attach", "interaction", "hold", "systems", "overhead",
-                       "manifest", "cabinOps", "orders", "exit", "prompt", "live")
+                       "manifest", "cabinOps", "orders", "exit", "live")
             sequence = "\n".join((CABIN / "src" / (name + ".lua")).read_text("utf-8-sig")
                                  for name in modules)
             assert code.endswith(sequence)
+            assert "makePrompt" not in code and "K2_DrawText" not in code
+            assert "ServerWorkCargo(" in code
             assert "SetGlobalTimeDilation" not in code and "ServerPilot(" not in code
 
 

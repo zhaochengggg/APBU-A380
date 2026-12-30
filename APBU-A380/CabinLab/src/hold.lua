@@ -42,15 +42,180 @@ local function footprintOccupied(r,v)
  local dx,dy=v.X-r.x,v.Y-r.y
  return math.abs(dx*r.cell.ux+dy*r.cell.uy)<44*r.dx+20 and math.abs(dy*r.cell.ux-dx*r.cell.uy)<40*r.dy+20
 end
+-- Stock CargoTie.Cells uses one bit per cell. The original work function
+-- tests a fixed 3 x 2 track and two 2 x 2 shelves in world space. Align a
+-- nearby group with these coordinates using the same world-origin API as
+-- the runway. No crew teleport, duplicate items, or replacement HUD.
+local function nearest(x)return math.floor(x+.5)end
+local function cargoFrame(h,slot,first)
+ local rail=slot.rail
+ local pt=h.slots[first]
+ local frame={rail=rail,map={}}
+ frame.x=nearest(pt.x+(rail and 1090 or 1086))
+ frame.y=nearest(pt.y-(rail and 54 or -136))
+ frame.z=nearest(slot.z-(rail and 8.55 or 13.55+slot.row*80))
+ for id,other in ipairs(h.slots)do
+  if other.rail==rail and other.angle==0 then
+   local start=rail and -1090 or -1086
+   local col=nearest((other.x-frame.x-start)/(rail and 88 or 84))
+   local row=other.row
+   local y=rail and 54+80*row or -136
+   local z=rail and 8.55 or 13.55+80*row
+   if col>=0 and col<(rail and 3 or 4) and row<2
+    and math.abs(other.x-frame.x-start-col*(rail and 88 or 84))<1
+    and math.abs(other.y-frame.y-y)<1 and math.abs(other.z-frame.z-z)<9 then
+    frame.map[id]=(rail and 8 or 0)+row*(rail and 3 or 4)+col
+   end
+  end
+ end
+ return frame
+end
+local function mapped(frame,r)
+ if not frame then return end
+ local mask=0
+ for _,id in ipairs(r.cells)do
+  local bit=frame.map[id]
+  if not bit then return end
+  mask=mask | (1 << bit)
+ end
+ return mask
+end
+function Hold:frameFor(c)
+ local t=gs:GetTimeSeconds(self.s)
+ -- Finish the in-progress native stow in the same coordinate frame.
+ if t<(self.busyUntil or -1)then return self.window end
+ if not inHold(c)then self.window=nil;return end
+ if t<(self.checkAt or -1)then return self.window end
+ self.checkAt=t+.055
+ local held=c.Held
+ local loading=valid(held)
+ local slot=self:target(loading)
+ local item
+ if not loading then
+  local hit,under=self:underAim()
+  if hit then item=hit;slot=under end
+ end
+ if not slot or slot.angle~=0 or (loading and not sizes[held.Kind])then
+  if t>(self.lookedAt or 0)+.48 then self.window=nil end
+  return self.window
+ end
+ local r=self.owner[slot.id]
+ if loading and not r then r=self:fit(held,slot)end
+ if not loading and not r and not item then
+  if t>(self.lookedAt or 0)+.48 then self.window=nil end
+  return self.window
+ end
+ self.lookedAt=t
+ local previous=self.window
+ local across=r and r.turned and loading
+ if previous and previous.map[slot.id] and (not r or mapped(previous,r))
+  and (not across or (previous.map[slot.id]-8)%3==0)
+  and (slot.rail or previous.z==nearest(slot.z-13.55-slot.row*80)) then return previous end
+ local start=slot.id-slot.row*slot.cols-slot.idx+1
+ if slot.rail then
+  local center=(r and r.cell or slot).idx
+  if across then start=start+center-1
+  else start=start+math.max(0,math.min(slot.cols-3,center-2))end
+ else
+  if start>4 and not self.slots[start-4].rail and math.abs(self.slots[start-4].x+168-self.slots[start].x)<1 then start=start-4 end
+ end
+ self.window=cargoFrame(self,slot,start)
+ return self.window
+end
+-- Keep inactive items tied without aliasing a bit in the active group.
+-- Set the mask only on a group change, after the native web has settled.
+function Hold:mapRecord(r,frame)
+ local a=r.a
+ if not valid(a)or a.CargoTie.Cells~=r.mask or not shown(a)or a.Seed~=r.seed or a.CargoLot~=r.lot then return end
+ local mask=mapped(frame,r)
+ r.localSlot=mask~=nil
+ r.mask=mask or (frame and (frame.rail and 128 or 8192))or r.baseMask
+ a.CargoTie.Cells=r.mask
+ if r.localSlot and r.pin then self:unpin(r,false);move(a,r.x,r.y,r.z)end
+end
+function Hold:setFrame(frame)
+ if self.frame==frame then return end
+ self.frame=frame
+ for _,r in pairs(self.tied)do
+  if not r.animating then self:mapRecord(r,frame)end
+ end
+end
+function Hold:workPlan(a,slot,action)
+ local frame=self.frame
+ if not frame or self.game and self.game.framePending or not valid(a)or not slot or not frame.map[slot.id]then return end
+ local r,code
+ if action==0 or action==1 then
+  if self.tied[name(a)]or a.CargoTie.Cells~=0 then return end
+  if action==0 and name(a.Holder)~=name(self.c)then return end
+  r=self:fit(a,slot)
+  if not r or (slot.rail and footprintOccupied(r,loc(self.c)))then return end
+  code=frame.map[r.cell.id]
+  if not code or not mapped(frame,r)then return end
+  -- For a long piece the center cell prefers the forward neighbour.
+  -- Selecting the last column forces the 2nd + 3rd native cells.
+  if r.dx==2 and (code-8)%3==1 then code=code+1 end
+  -- A manual quarter turn selects an end column. A center click
+  -- between two occupied cells cannot turn in the demo.
+  if r.turned and (code-8)%3==1 and self.owner[r.cell.id-1]and self.owner[r.cell.id+1]then return end
+ else
+  r=self.tied[name(a)]
+  if not r or not r.localSlot or r.animating or r.pin or self.owner[slot.id]~=r then return end
+  code=frame.map[slot.id]
+ end
+ return {r=r,cell=code,work=action,mask=mapped(frame,r)}
+end
+-- The initial handle target is the game's chosen point on the object.
+-- Store it in local space once so changing rows does not shift the grip.
+function Hold:rememberGrip()
+ local a,handle=self.c.Held,self.c.Handle
+ self.grip=nil
+ if valid(a)and valid(handle)and valid(handle:GetGrabbedComponent())then
+  local q={};handle:GetTargetLocationAndRotation(q,{})
+  self.grip={key=name(a),offset=km:InverseTransformLocation(a:GetTransform(),q)}
+ end
+end
+function Hold:workDone(task)
+ local r,work=task.r,task.work
+ local a=r.a
+ if not valid(a)then return false end
+ local t=gs:GetTimeSeconds(self.s)
+ if work==0 or work==1 then
+  local actual=a.CargoTie.Cells
+  if actual==0 or valid(a.Holder)then return false end
+  -- The stock operation chose a valid footprint. Apply F4 before the
+  -- first stow tick so the game animates and builds the web on that pair.
+  if actual~=task.mask or (r.turned or false)~=a.CargoTie.bTurned then
+   out('NATIVE_FOOTPRINT',actual,task.mask,r.key,r.turned)
+   a.CargoTie.Cells=task.mask;a.CargoTie.bTurned=r.turned;actual=task.mask
+  end
+  r.baseMask=r.mask;r.mask=actual;r.since=t;r.native=true;r.animating=true;r.localSlot=true
+  self.tied[r.key]=r
+  for _,id in ipairs(r.cells)do self.owner[id]=r end
+  self.busyUntil=t+.55
+ else
+  if a.CargoTie.Cells~=0 then return false end
+  self:clear(r)
+  if work==2 then self:rememberGrip()end
+  self.busyUntil=t+.45
+ end
+ out('CARGO_NATIVE',work,r.key,task.cell,a.CargoTie.Cells,table.concat(r.cells,','))
+ return true
+end
+function Hold:work(task)
+ self.nativeCall=true
+ local ok,err=pcall(function()self.c:ServerWorkCargo(task.r.a,task.cell,task.work)end)
+ self.nativeCall=false
+ if not ok then out('CARGO_CALL_ERROR',err);return false end
+ return self:workDone(task)
+end
 function Hold:new(p,s,c,pc,game)
  assert(sys:IsStandalone(p) and #FindAllOf('TJCrew')==1,'Single player only')
 
  local h=setmetatable({p=p,s=s,c=c,pc=pc,game=game,slots=aimSlots(),pins={},owner={},tied={},turn=false,lastLook=0,lastNotice=-50,closed=false},self)
 
  h.inputs={}
- -- The demo computes its fourteen cell indices in the old fuselage. Reuse
- -- the action it selected, never the old index. Defer work until outside
- -- the native callback so a grab/release cannot recurse through itself.
+ -- Preserve the game's own cargo request whenever the active group matches.
+ -- Outside that group, defer the extension until the input callback returns.
  local function mine(ctx)
   return not h.closed and valid(h.p) and valid(h.c) and name(ctx:get())==name(h.c)
  end
@@ -63,19 +228,42 @@ function Hold:new(p,s,c,pc,game)
   h.request={a=a,key=name(a),kind=a.Kind,seed=a.Seed,lot=a.CargoLot,action=action,t=t}
  end
  RegisterHook('/Script/TrashJet.TJCrew:ServerWorkCargo',function(ctx,expected,cell,work)
-  if not mine(ctx)then return end
+  if not mine(ctx)or h.nativeCall then return end
   local a=expected:get()
-  if inHold(h.c)then capture(a,work:get())else h.legacyHint=true end
+  if inHold(h.c) and valid(a)then
+   local action=work:get()
+   local r=h.tied[name(a)]
+   local slot=r and r.cell or h:target(action==0)
+   if action==1 then
+    local hit,base=h:underAim()
+    if hit then slot=name(a)==name(hit) and base or nil end
+   end
+   local task=h:workPlan(a,slot,action)
+   if task then
+    cell:set(task.cell)
+    h.incoming=task
+    return
+   end
+   capture(a,action)
+  end
   cell:set(-1)
+ end,function(ctx)
+  if h.nativeCall or not h.incoming or not mine(ctx)then return end
+  local task=h.incoming;h.incoming=nil
+  h.request=nil;h.lastAction=gs:GetTimeSeconds(h.s)
+  h:workDone(task)
  end)
  RegisterHook('/Script/TrashJet.TJCrew:ServerRelease',function(ctx,power)
-  if not mine(ctx)or h.mutating or not valid(h.pc)or not valid(h.c.Held)then return end
+  if not mine(ctx)or h.mutating or h.nativeCall or h.incoming or not valid(h.pc)or not valid(h.c.Held)then return end
   if power:get()<=0 and tapped(h.pc,'LeftMouseButton')and not tapped(h.pc,'Q')and not tapped(h.pc,'RightMouseButton')then
    capture(h.c.Held,0)
   end
  end)
  RegisterHook('/Script/TrashJet.TJCrew:ServerGrab',function(ctx,item)
   if mine(ctx)and not h.mutating then h.grabTime=gs:GetTimeSeconds(h.s)end
+ end,function(ctx)
+  if not mine(ctx)then return end
+  h:rememberGrip()
  end)
  return h
 end
@@ -97,8 +285,9 @@ function Hold:clear(r)
 end
 function Hold:reset()
  for _,r in pairs(self.tied)do self:unpin(r,true)end
- self.owner={};self.tied={};self.turn=false;self.legacyHint=false;self.request=nil;self.lastAction=nil;self.reclaim=nil;self.notice=nil;self.peekId=nil
+ self.owner={};self.tied={};self.turn=false;self.request=nil;self.lastAction=nil;self.reclaim=nil
  self.lastNotice=-50
+ self.incoming=nil;self.busyUntil=nil;self.checkAt=nil;self.window=nil;self.frame=nil;self.grip=nil;self.lookedAt=nil
 end
 function Hold:target(loading)
  if not inHold(self.c)then return end
@@ -192,10 +381,13 @@ end
 -- in the lower bay. With a raw mesh as root, the game applies outdoor wind
 -- every frame below the old belly and pools the item on world transitions.
 -- Restore the native hierarchy BEFORE untying, release or reuse.
--- The native transport volume is evaluated in world coordinates, even
--- after rebasing. Only the engine-side mount is in that frame.
+-- The departure check can run between the engine origin shift and the
+-- next Lua tick. Keep the transport mount inside the overlap of BOTH
+-- cabin bounds, so even that single frame cannot flag it as airport cargo.
 local function freightReference(r)
- return math.max(-850,math.min(845,r.x-originX))+originX,math.max(-135,math.min(135,r.y)),originZ+13.55
+ local dx=math.max(0,runwayX,originX)
+ local x=math.max(dx-850,math.min(845+math.min(0,runwayX),r.x))
+ return x,math.max(-135,math.min(135,r.y)),runwayZ+36
 end
 function Hold:unpin(r,reused)
  local a=r.a;local pin=r.pin
@@ -203,6 +395,10 @@ function Hold:unpin(r,reused)
  local m=a.Mesh
  if name(a.RootComponent)==name(pin) then
   local v=loc(a)
+  if r.animating then
+   local at=m:K2_GetComponentLocation();m:SetAbsolute(false,false,false)
+   m:K2_SetWorldLocation(at,false,{},true);r.animating=false
+  end
   if name(m:GetAttachParent())==name(pin)then m:K2_DetachFromComponent(1,1,1,false)end
   a.RootComponent=m
   if reused then move(a,v.X,v.Y,v.Z)end
@@ -219,30 +415,102 @@ local function alignWeb(r)
   w:K2_SetWorldLocation(world(r.x,r.y,z),false,{},true)
  end
 end
+-- The original work call checks distance to the old cabin. Reuse the
+-- TJItem's own StowFrom / StowStart animation and CargoWeb on the real
+-- contract item; translate the moving mesh to its selected mount.
+local surfaces={
+ [20]='case',[21]='case',[25]='wood',[26]='wood',[28]='wood',[30]='wood',[48]='wood',
+ [27]='heavy',[36]='heavy',[47]='heavy',[34]='metal',[37]='metal',[39]='metal'
+}
+local function cue(h,key,at)
+ local s=h.s
+ if not valid(s)then return end
+ local impact=key:sub(1,7)=='impact_'
+ local vol=impact and .42 or key=='strap_release' and .85 or .90
+ s:MultiSound(FName(key..'_'..math.random(impact and 3 or 2)),at,vol,impact and .94 or 1)
+end
+local function cargoHand(h,a,v,rot)
+ -- Native Load, FastenLoose and Release use this same hand action.
+ -- Take is a normal ServerGrab and supplies its own lift and grab sound.
+ local f=h.c.HandAction
+ f.Target=a;f.Hand=1
+ f.Origin.X=v.X;f.Origin.Y=v.Y;f.Origin.Z=v.Z
+ f.Facing=rot;f.Start=gs:GetTimeSeconds(h.s);f.Kind=6
+end
+local function originalMount(r)
+ -- Centers of the native footprint used to build each strap in 27472029.
+ local o=r.cell
+ if o.rail then return -1090+(r.dx-1)*44,54+(r.dy-1)*40,8.55+(aboveBase[r.kind]or 0)end
+ return -1086+(o.idx-1)*84,-136,13.55+o.row*80+(aboveBase[r.kind]or 0)
+end
+local function startStow(r)
+ local a=r.a
+ local v,rot=a:K2_GetActorLocation(),a:K2_GetActorRotation()
+ local q=world(r.x,r.y,r.z)
+ local u,w=r.cell.ux,r.cell.uy
+ local x,y,z=originalMount(r)
+ local dx,dy=v.X-q.X,v.Y-q.Y
+ r.start=V(x+u*dx+w*dy,y-w*dx+u*dy,z+v.Z-q.Z)
+ r.orientation=R(rot.Pitch,rot.Yaw-r.cell.angle,rot.Roll)
+ r.animating=true
+ a.StowFrom=km:MakeTransform(r.start,r.orientation,V(1,1,1))
+ a.StowStart=r.since
+end
+function Hold:mount(r,v,rot)
+ local a=r.a
+ local pin=self.pins[r.key]
+ if not valid(pin) or name(pin:GetOwner())~=r.key then
+  local cl=StaticFindObject('/Script/Engine.SceneComponent')
+  pin=a:AddComponentByClass(cl,true,km:MakeTransform(v,rot,V(1,1,1)),false)
+  assert(valid(pin),'No cargo mount')
+  self.pins[r.key]=pin
+ elseif valid(pin:GetAttachParent())then pin:K2_DetachFromComponent(1,1,1,false)end
+ pin:K2_SetWorldLocation(v,false,{},true)
+ pin:K2_SetWorldRotation(rot,false,{},true)
+ a.RootComponent=pin;r.pin=pin
+ a.Mesh:K2_AttachToComponent(pin,FName('None'),1,1,1,false)
+end
 function Hold:anchor(r)
  local a=r.a;local m=a.Mesh
  local px,py,pz=freightReference(r)
  if not r.pin then
-  assert(name(a.RootComponent)==name(m),'Cargo mesh root changed')
-  local pin=self.pins[r.key]
   local rot=a:K2_GetActorRotation()
   rot.Yaw=rot.Yaw+r.cell.angle
-  if not valid(pin) or name(pin:GetOwner())~=r.key then
-   local cl=StaticFindObject('/Script/Engine.SceneComponent')
-   local tr=km:MakeTransform(world(px,py,pz),rot,V(1,1,1))
-   pin=a:AddComponentByClass(cl,true,tr,false)
-   assert(valid(pin),'No cargo mount')
-   self.pins[r.key]=pin
-  elseif valid(pin:GetAttachParent()) then pin:K2_DetachFromComponent(1,1,1,false) end
-  pin:K2_SetWorldLocation(world(px,py,pz),false,{},true)
-  pin:K2_SetWorldRotation(rot,false,{},true)
-  a.RootComponent=pin;r.pin=pin
-  if r.cell.angle~=0 then m:K2_SetWorldRotation(rot,false,{},true) end
-  m:K2_AttachToComponent(pin,FName('None'),1,1,1,false)
+  self:mount(r,world(px,py,pz),rot)
+  m:K2_SetWorldRotation(rot,false,{},true)
  end
  move(a,px,py,pz)
  m:K2_SetWorldLocation(world(r.x,r.y,r.z),false,{},true)
  alignWeb(r)
+end
+function Hold:stowing(r,t)
+ local a=r.a;local m=a.Mesh
+ local x,y,z=originalMount(r)
+ local v=a:K2_GetActorLocation()
+ local dx,dy=v.X-x,v.Y-y
+ local u,w=r.cell.ux,r.cell.uy
+ -- Translation follows the native actor's stow arc, rotation is inherited.
+ local web=a.CargoWeb
+ if not valid(web) and t-r.since<.8 then
+  m:K2_SetWorldLocation(world(r.x+dx*u-dy*w,r.y+dx*w+dy*u,r.z+v.Z-z),false,{},true)
+  return
+ end
+ if valid(web)then
+  -- The game measures web height from the old floor to the visible mesh.
+  -- Remove just the floor delta so its upper edge touches the same load.
+  local b,e={},{}
+  sys:GetComponentBounds(web,b,e,{})
+  local delta=m:K2_GetComponentLocation().Z-v.Z
+  local scale=web:K2_GetComponentScale()
+  if e.Z>0 and 2*e.Z-delta>1 then
+   web:SetWorldScale3D(V(scale.X,scale.Y,scale.Z*(1-delta/(2*e.Z))))
+  end
+ end
+ m:SetAbsolute(false,false,false)
+ r.animating=false
+ self:anchor(r)
+ if valid(web) then cue(self,'strap_fasten',world(r.x,r.y,r.z))
+ else out('STOW_TIMEOUT',r.key,r.kind)end
 end
 function Hold:place(a,slot,t,loose)
  if not inHold(self.c)or not slot then return false,'在底舱靠近货位再操作'end
@@ -253,17 +521,25 @@ function Hold:place(a,slot,t,loose)
  local r,why=self:fit(a,slot)
  if not r then return false,why end
  if r.cell.rail and footprintOccupied(r,v) then return false,'请先退到过道'end
+ local task=self:workPlan(a,slot,carrying and 0 or 1)
+ if task and self:work(task)then return true end
  if carrying then self.c:ServerRelease(0)end
  if valid(a.Holder)or valid(self.c.Held)then return false,'没有成功放手'end
+ r.since=gs:GetTimeSeconds(self.s);r.baseMask=r.mask;self.busyUntil=r.since+.55
+ startStow(r)
  cargoState(a,r.mask,r.turned)
  if a.CargoTie.Cells~=r.mask then
+  a.StowStart=-10
   cargoState(a,0,false);if carrying then self.c:ServerGrab(a,a:K2_GetActorLocation())end;return false,'物品未能固定'
  end
- self.tied[r.key]=r;r.since=t
+ self.tied[r.key]=r
  for _,id in ipairs(r.cells)do self.owner[id]=r end
- -- The native item builds its web on its next actor update, using the
- -- current root as its height reference. Wait for that mesh to exist.
- move(a,r.x,r.y,r.z)
+ local v,rot=a:K2_GetActorLocation(),a:K2_GetActorRotation()
+ self:mount(r,r.start,r.orientation)
+ a.Mesh:SetAbsolute(true,false,false)
+ a.Mesh:K2_SetWorldLocation(v,false,{},true)
+ cargoHand(self,a,v,rot)
+ cue(self,'impact_'..(surfaces[r.kind]or 'soft'),v)
  out('HOLD_LOAD',r.key,r.lot,r.kind,r.mask,table.concat(r.cells,','),r.x,r.y,r.z)
  return true,'已绑 '..slotText(r.cell)..' · '..#r.cells..' 格'
 end
@@ -276,15 +552,20 @@ function Hold:take(slot,t,releaseOnly)
  local a=r.a;local v=loc(c)
  if not shown(a) or a.CargoTie.Cells~=r.mask or valid(a.Holder)then return false,'这件货已经移走'end
  if (v.X-slot.x)^2+(v.Y-slot.y)^2>272^2 then return false,'距离太远'end
- if t-r.since<.20 then return false,'捆绑中，请稍等'end
+ if r.animating or t-r.since<.20 then return false,'捆绑中，请稍等'end
+ local task=self:workPlan(a,slot,releaseOnly and 3 or 2)
+ if task and self:work(task)then return true end
  self:unpin(r,false)
  cargoState(a,0,false)
  move(a,r.x,r.y,r.z)
  if releaseOnly then
+  cargoHand(self,a,a:K2_GetActorLocation(),a:K2_GetActorRotation())
+  cue(self,'strap_release',a:K2_GetActorLocation())
   self:clear(r)
   out('HOLD_UNSTRAP',r.key,a.CargoLot,a.Kind,slot.id)
   return true,'已松绑，货物留在原位'
  end
+ cue(self,'strap_release',a:K2_GetActorLocation())
  c:ServerGrab(a,a:K2_GetActorLocation())
  if name(c.Held)~=r.key or name(a.Holder)~=name(c)then
   if not valid(a.Holder)then
@@ -397,13 +678,6 @@ end
 
 function Hold:tick(t,c,pc)
  self.c=c;self.pc=pc
- if self.legacyHint then
-  self.legacyHint=false
-  if t-self.lastNotice>2.7 then
-   self:say('地绑位和矮货架在底舱 · 左键装卸，E 松紧绑带')
-   self.lastNotice=t
-  end
- end
  local f=self.p.F
  local phase=self.s.Phase
  for _,r in pairs(self.tied)do
@@ -418,6 +692,20 @@ function Hold:tick(t,c,pc)
    self:clear(r)
   elseif phase>=6 then
    self:unpin(r,false);self:clear(r)
+  elseif r.animating then
+   if r.native then
+    if valid(a.CargoWeb) or t-r.since>.85 then
+     r.animating=false;self:mapRecord(r,self.frame)
+     move(a,r.x,r.y,r.z);alignWeb(r)
+    end
+   else
+    self:stowing(r,t)
+    if not r.animating then self:mapRecord(r,self.frame)end
+   end
+  elseif r.localSlot then
+   local v=loc(a)
+   if math.abs(v.X-r.x)+math.abs(v.Y-r.y)+math.abs(v.Z-r.z)>.5 then move(a,r.x,r.y,r.z)end
+   alignWeb(r)
   else
    local v=loc(a);local q=air(a.Mesh:K2_GetComponentLocation())
    local px,py,pz=freightReference(r)
@@ -430,34 +718,52 @@ function Hold:tick(t,c,pc)
   end
  end
  self:highlight()
- if inHold(c)then
-  if not self.below then self.below=true;self:say('底舱 · 左键绑货 / 取走   E 松紧绑带   Q 散放   F4 转向')end
- else self.below=false end
 end
 
--- Loose pieces are still physical items. Only fasten a piece actually
--- resting on the chosen support. Do not grab a nearby item through a wall.
+-- A loose suitcase may hide its floor slot entirely. Follow the same
+-- visible item the player's crosshair hits, then look under that item.
+-- Only called on an empty-hand press, never as a per-frame item scan.
+local function resting(a)
+ if not valid(a) or not sizes[a.Kind] or not shown(a) or valid(a.Holder) or a.ClosetSlot>=0
+  or a.CargoTie.Cells~=0 or name(a.RootComponent)~=name(a.Mesh)then return end
+ local mid,e={},{}
+ sys:GetComponentBounds(a.Mesh,mid,e,{})
+ return air(mid),e.Z,sizes[a.Kind]
+end
+local function support(slot,v,h,size)
+ local dz=v.Z-h-slot.z
+ if dz< -11 or dz>17 then return end
+ local x,y=v.X-slot.x,v.Y-slot.y
+ local du,dv=math.abs(x*slot.ux+y*slot.uy),math.abs(y*slot.ux-x*slot.uy)
+ if du<=(size>1 and 90 or 45) and dv<=(size>1 and 82 or 42)then return du*du+dv*dv+dz*dz end
+end
 function Hold:loose(slot)
  local best,dist=nil,1e9
  for _,a in ipairs(FindAllOf('TJItem')or{})do
-  if sizes[a.Kind]and shown(a) and not valid(a.Holder) and a.ClosetSlot<0 and a.CargoTie.Cells==0 and name(a.RootComponent)==name(a.Mesh) then
-   local q=loc(a)
-   if (q.X-slot.x)^2+(q.Y-slot.y)^2<131^2 and math.abs(q.Z-slot.z)<107 then
-    local mid,e={},{}
-    sys:GetComponentBounds(a.Mesh,mid,e,{})
-    local v=air(mid)
-    local dz=v.Z-e.Z-slot.z
-    local size=sizes[a.Kind]
-    local x,y=v.X-slot.x,v.Y-slot.y
-    local du,dv=math.abs(x*slot.ux+y*slot.uy),math.abs(y*slot.ux-x*slot.uy)
-    local score=du*du+dv*dv+dz*dz
-    if du<=(size>1 and 90 or 45) and dv<=(size>1 and 82 or 42) and dz>=-11 and dz<=17 and score<dist then
-     best=a;dist=score
-    end
-   end
-  end
+  local v,h,size=resting(a)
+  local score=v and support(slot,v,h,size)
+  if score and score<dist then best=a;dist=score end
  end
  return best
+end
+function Hold:underAim()
+ local c=self.c
+ local q,ray=lookRay(c)
+ local hit,cc={},{R=1,G=1,B=1,A=1}
+ if not sys:LineTraceSingle(c,world(q.X,q.Y,q.Z),world(q.X+ray.X*274,q.Y+ray.Y*274,q.Z+ray.Z*274),0,false,{c},0,hit,true,cc,cc,0)then return end
+ local part=hit.Component:get()
+ local a=valid(part)and part:GetOwner()
+ if not valid(a)or name(a:GetClass())~='TJItem'then return end
+ local r=self.tied[name(a)]
+ if r then return a,r.cell end
+ local v,h,size=resting(a)
+ if not v then return a end
+ local best,score=nil,1e9
+ for _,slot in ipairs(self.slots)do
+  local value=support(slot,v,h,size)
+  if value and value<score then score=value;best=slot end
+ end
+ return a,best
 end
 
 function Hold:cargoInput(req,buttonName,t)
@@ -465,6 +771,17 @@ function Hold:cargoInput(req,buttonName,t)
  local loading=(req and req.action==0)or(not req and valid(a))
  local strap=buttonName=='E'
  local slot=self:target(loading)
+ if not loading and not valid(self.c.Held)then
+  local hit,base=self:underAim()
+  if hit then
+   if not base then return end
+   if not self.tied[name(hit)]then
+    if strap then return self:place(hit,base,t,true)end
+    return -- loose items use the game's own grab
+   end
+   slot=base
+  end
+ end
  if req and req.action~=0 and valid(req.a)then
   local r=self.tied[req.key]
   if r and (not slot or self.owner[slot.id]~=r)then

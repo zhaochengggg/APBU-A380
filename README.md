@@ -41,7 +41,7 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 
 ## 在 02 上操作
 
-面向机头判断左右。**左键**拿放，**E** 互动，**Q** 主动放下。靠近目标后看准星下方的文字和格子颜色。
+面向机头判断左右。**左键**拿放，**E** 互动，**Q** 主动放下。准星旁保留游戏自带的操作提示，地面的绿框和红框标出可放位置和冲突位置。
 
 | 要做什么 | 位置与操作 |
 | --- | --- |
@@ -49,12 +49,12 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 | 放鸡笼和大件 | 站在底舱过道，拿货瞄准地面黄线。绿色框内按左键绑好，红框提示不合适。鸡笼 1 格，双格货用 F4 换方向，钢琴要相邻的 2 × 2 格。钢琴可横过来，面向货物倒退拉进货舱。 |
 | 放托运行李 | 对准矮货架的上格、下格或地绑位按左键。矮架只收适配的单格低货。地面 22 列双排，另有四组双层矮架，一共 60 格。 |
 | 取货或松绑 | 空手左键取回整件。想让货物留在格子里，按 E 松绑。散货仍在对应格内时，再按 E 系紧。Q 放下的散货不会自动计作绑好。 |
-| 放回登机包 | 在客舱抬头看座位上方的空格，出现座位号后按左键。这个包可以再取下来。登机包和合同托运行李分别处理。 |
+| 放回登机包 | 抬头对准座位上方的空格按左键。这个包可以再取下来。登机包和合同托运行李分别处理。 |
 | 开厕所门 | 对准门框上的小方按钮按 E。门会向旁边滑开，里面也有按钮。 |
 | 上机翼 | 从主舱中段两排座位之间，找两侧各一扇有黄色扶手的出口。按 E 打开，走上翼面。沿黄色标记到手摇杆，反复按 E 看原版进度。用锤子左键敲冰，用胶带对准漏油处按住左键。 |
 | 上机顶 | 主舱工具柜取锤子。走到上舱后部竖梯或右翼靠近机身的黄梯。按 E 抓梯，按住 W 上爬、S 下爬，松开方向键停住，空格松手。到顶沿护栏走到天线，对准故障天线按 E。原路到梯口按 E 再按 S 下来。 |
 
-起飞前确认货舱门和登机门均已关闭。飞行时原版的风、故障和自动驾驶脱开仍会发生，留意屏幕上方的提示。机翼和机顶护栏只覆盖维修路线。
+登机时长时间瞄准货物，停机坪上的队伍可能会暂时停步。移开准星后队伍会继续前进。起飞前确认货舱门和登机门均已关闭。飞行时原版的风、故障和自动驾驶脱开仍会发生，留意屏幕上方的提示。机翼和机顶护栏只覆盖维修路线。
 
 ## 载客与排查
 
@@ -63,7 +63,7 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 - 在货舱楼梯卡住时，先按住移动键并按 F8 留下当时的状态。按 Q 放下货物，停稳后按 F10。只检查该楼梯两端的落脚点，均无空间时不移动。诊断写在本机 `lab/TrashJet/Binaries/Win64/ue4ss/UE4SS.log` 的 `MOVE_CHECK` 行。
 - 查看[原版对照与实机检查记录](docs/runtime-checks.md)。试飞使用脚本辅助，键鼠检查另做。四个发动机外观共用原来的两套动力逻辑。候补会影响收入和服务量，票款分母沿用原合同人数。
 
-转换器在快照副本上添加两侧维修出口、右翼梯、机顶步道和翼上维修位。两份原布局及座位数保留。主舱机翼根部需要留出至少 74 厘米宽的横向过道。主舱侧门仍沿用外开动画。
+转换器在快照副本上添加两侧维修出口、右翼梯、机顶步道和翼上维修位。两份原布局及座位数保留。主舱机翼根部需要留出至少 74 厘米宽的横向过道。左前登机门沿用原机铰链。右前门、左后门和左右翼门跟随原机门扇先向外移，再向机尾侧滑。底层货舱门保留独立的外开动作。
 
 ## 协作入口
 
@@ -72,7 +72,7 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 | 设计器、参数和碰撞提示 | [model.js](A380-Studio/src/model.js)、[geometry.js](A380-Studio/src/geometry.js)、[motion.js](A380-Studio/src/motion.js) |
 | 快照到游戏的转换、机身、开孔及碰撞 | [bridge](APBU-A380/CabinLab/bridge) 下的 airframe、physics、gangway、interior 和 [service.mjs](APBU-A380/CabinLab/bridge/service.mjs) |
 | 原机交互、舱门和楼梯定位 | [fit.lua](APBU-A380/CabinLab/src/fit.lua)、[interaction.lua](APBU-A380/CabinLab/src/interaction.lua)、[systems.lua](APBU-A380/CabinLab/src/systems.lua) |
-| 登机包、收纳和屏幕提示 | [overhead.lua](APBU-A380/CabinLab/src/overhead.lua)、[prompt.lua](APBU-A380/CabinLab/src/prompt.lua) |
+| 登机包与行李架 | [overhead.lua](APBU-A380/CabinLab/src/overhead.lua) |
 | 货位、脱困、键位和主循环 | [hold.lua](APBU-A380/CabinLab/src/hold.lua)、[cabinOps.lua](APBU-A380/CabinLab/src/cabinOps.lua)、[live.lua](APBU-A380/CabinLab/src/live.lua) |
 | 乘客、服务和离机 | [manifest.lua](APBU-A380/CabinLab/src/manifest.lua)、[orders.lua](APBU-A380/CabinLab/src/orders.lua)、[exit.lua](APBU-A380/CabinLab/src/exit.lua) |
 

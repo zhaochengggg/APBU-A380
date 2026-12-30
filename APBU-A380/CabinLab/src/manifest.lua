@@ -30,7 +30,7 @@ function A380:create(p,s,c,pc,opts)
  return z
 end
 function A380:reset()
- self.hold:reset();self.lastCountAt=nil;self.report=nil
+ self.hold:reset();self.lastCountAt=nil
  self.turn=self.turn+1
  self.people={};self.regular={};self.byActor={};self.scanAt=0;self.lastRegular=nil; self.reserved={}; self.used={}; self.nativeCount=0;self.count=0;self.seated=0
  self.begun=false;self.finished=false;self.clearSince=nil;self.desk=nil;self.lastPax=-10
@@ -67,7 +67,8 @@ end
 function A380:admit(t)
  local i=self:assign()
  if i==nil then self.finished=true;self:message('候补已结束  F8 查看人数');return end
- local a=passenger(self.p,(i+(self.turn-1)*5)%24+1,1160,-1720,-89)
+ local gate=world(1160,-1720,-89)
+ local a=passenger(self.p,(i+(self.turn-1)*5)%24+1,gate.X,gate.Y,gate.Z)
  a.PState=1;a.GateStage=0
  local m=a.CharacterMovement
  m.bRunPhysicsWithNoController=true;m.bOrientRotationToMovement=true
@@ -125,6 +126,9 @@ function A380:walk(r,t)
  end
  local q=r.steps[r.at]
  local v=loc(a)
+ -- While aiming into the hold the fixed airport floor can briefly
+ -- stop walkers on the apron. Keep their tickets and original waypoints.
+ if originZ~=0 and r.at<=9 then r.mark=t end
  local d,dx,dy=xyDistance(v,q[1],q[2])
  local across=q[5]=='inside' and v.Y>=q[2] and math.abs(v.X-q[1])<18
  if (d<q[4] or across) and math.abs(v.Z-q[3])<46 then

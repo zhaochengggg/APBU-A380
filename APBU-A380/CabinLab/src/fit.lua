@@ -3,12 +3,14 @@ local planeState
 -- The demo checks the pilot against a world-space departure box. Rebase
 -- the entire standalone world in one engine operation on the runway.
 -- Airframe coordinates, physics contacts and every relative pose stay fixed.
-local originX,originZ=0,0
+local originX,originY,originZ=0,0,0
+local runwayX=math.floor(plan.pilot.x-1153+.5)
+local runwayZ=math.max(0,math.floor(plan.baseZ-108+.5))
 local function air(v)
- if originX==0 and originZ==0 then return v end
- return V(v.X+originX,v.Y,v.Z+originZ)
+ if originX==0 and originY==0 and originZ==0 then return v end
+ return V(v.X+originX,v.Y+originY,v.Z+originZ)
 end
-local function world(x,y,z)return V(x-originX,y,z-originZ)end
+local function world(x,y,z)return V(x-originX,y-originY,z-originZ)end
 local function loc(o)return air(o:K2_GetActorLocation())end
 local function move(o,x,y,z)return o:K2_SetActorLocation(world(x,y,z),false,{},true)end
 -- Never suspend the crew actor on the ramp. Movement, jumping, grabbing and
@@ -36,17 +38,73 @@ local function rampAt(v,pad)
   end
  end
 end
+-- A change of origin can be interpreted as an impulse by physical items.
+-- Carry their poses and velocities through that single engine transition.
+-- A heavy load keeps its actual holder and the same grip on its mesh.
+local function beforeShift(game)
+ if game.freeBodies then return end
+ local saved={}
+ local bone=FName('None')
+ local handle=game.c.Handle
+ local dragged=handle:GetGrabbedComponent()
+ for _,a in ipairs(FindAllOf('TJItem')or{})do
+  local held=valid(dragged)and valid(a)and name(a)==name(game.c.Held)and name(dragged:GetOwner())==name(a)
+  if valid(a)and not a.bHidden and (not valid(a.Holder)or held) and a.CargoTie.Cells==0 and a.ClosetSlot<0 then
+   local m=a.Mesh
+   if valid(m)and m:IsVisible()and name(a.RootComponent)==name(m)and m:IsSimulatingPhysics(bone)then
+    local state={a=a,m=m,id=a.Seed,lot=a.CargoLot,kind=a.Kind,at=loc(a),rot=a:K2_GetActorRotation(),
+     v=m:GetPhysicsLinearVelocity(bone),spin=m:GetPhysicsAngularVelocityInDegrees(bone),awake=m:IsAnyRigidBodyAwake()}
+    if held then
+     local q,rot={},{}
+     handle:GetTargetLocationAndRotation(q,rot)
+     state.target=air(q);state.targetRot=rot;state.handle=handle
+     local grip=game.hold.grip
+     state.point=grip and grip.key==name(a)and air(km:TransformLocation(a:GetTransform(),grip.offset))or air(q)
+    end
+    saved[#saved+1]=state
+    m:SetSimulatePhysics(false)
+   end
+  end
+ end
+ game.freeBodies=saved
+end
+local function afterShift(game)
+ if not game.freeBodies then return end
+ local bone=FName('None')
+ for _,r in ipairs(game.freeBodies)do
+  local a,m=r.a,r.m
+  if valid(a) and valid(m) and name(a.RootComponent)==name(m) and not a.bHidden and m:IsVisible()
+   and a.Seed==r.id and a.CargoLot==r.lot and a.Kind==r.kind and (r.handle or not valid(a.Holder))
+   and a.CargoTie.Cells==0 and a.ClosetSlot<0 then
+   local resume=valid(r.handle)and name(game.c.Held)==name(a)and name(a.Holder)==name(game.c)
+   if resume then r.handle:ReleaseComponent()end
+   move(a,r.at.X,r.at.Y,r.at.Z)
+   a:K2_SetActorRotation(r.rot,true)
+   m:SetSimulatePhysics(true)
+   if resume then
+    local pt,q=r.point,r.target
+    r.handle:GrabComponentAtLocationWithRotation(m,bone,world(pt.X,pt.Y,pt.Z),r.rot)
+    r.handle:SetTargetLocationAndRotation(world(q.X,q.Y,q.Z),r.targetRot)
+   end
+   if r.awake then
+    m:SetPhysicsLinearVelocity(r.v,false,bone)
+    m:SetPhysicsAngularVelocityInDegrees(r.spin,false,bone)
+   else m:PutRigidBodyToSleep(bone)end
+  end
+ end
+ game.freeBodies=nil
+end
 local function runwayOrigin(game)
  local p,s,c=game.p,game.s,game.c
  local function refresh()
   local o=gs:GetWorldOriginLocation(p)
-  originX,originZ=o.X,o.Z
+  originX,originY,originZ=o.X,o.Y,o.Z
  end
  if game.framePending then refresh()end
- local x,z,mode=0,0,'normal'
+ local x,y,z,mode=0,0,0,'normal'
+ local frame
  if s.Phase==2 then
-  x=math.floor(plan.pilot.x-1153+.5)
-  z=math.max(0,math.floor(plan.baseZ-108+.5))
+  x,z=runwayX,runwayZ
   mode='runway'
  elseif s.Phase<6 and not p.F.bCrashed and not c.bLost and not valid(c.Seat)then
   local prior=game.frameMode=='stair'
@@ -55,17 +113,22 @@ local function runwayOrigin(game)
   if slope and slope.legacy and v.Z>(prior and 173 or 186) and v.Z<plan.baseZ+(prior and 67 or 64)then
    z=math.max(0,math.floor(plan.baseZ-87+.5))
    mode='stair'
+  elseif s.Phase<=1 and not slope then
+   frame=game.hold:frameFor(c)
+   if frame then x,y,z,mode=frame.x,frame.y,frame.z,frame end
   end
  end
  if game.frameMode~=mode then
   game.frameMode=mode
-  if x~=originX or z~=originZ or game.framePending then
-   gs:SetWorldOriginLocation(p,{X=x,Y=0,Z=z})
+  if x~=originX or y~=originY or z~=originZ or game.framePending then
+   if frame or game.hold.frame or game.freeBodies then beforeShift(game)end
+   gs:SetWorldOriginLocation(p,{X=x,Y=y,Z=z})
    refresh()
-   out('RUNWAY_FRAME',s.Phase,x,z,mode)
+   out('RUNWAY_FRAME',s.Phase,x,z,frame and 'cargo' or mode,y)
   end
  end
- game.framePending=(originX~=x or originZ~=z)
+ game.framePending=(originX~=x or originY~=y or originZ~=z)
+ if not game.framePending then afterShift(game);game.hold:setFrame(frame)end
 end
 local function station(k,i)
  for _,a in ipairs(FindAllOf('TJStation')or{})do if a.Kind==k and a.Index==(i or 0)then return a end end
@@ -254,10 +317,19 @@ local function fit(p)
   end
  end
  for _,d in ipairs(plan.doors)do
-  local a=d.kind>0 and station(d.kind)or nil
-  if a then placeDoor(d,a);a.Trigger:SetCollisionEnabled(1)end
-  local r={d=d,station=a}
-  if d.kind~=7 then r.stop=block(p,d.x,d.mid,d.z+d.h/2,d.l,7,d.h)end
+  local a
+  if d.kind==0 then
+   -- Extra ground-only doors need their own native input target, motion
+   -- and sound. Never share the wing's index or the hold selector.
+   a=spawn(p,'TJStation',d.x,d.mid,d.z+d.h*.5,function(st)
+    st.Kind=d.s<0 and 9 or 10;st.Index=d.id;st.State=0
+   end)
+  else a=station(d.kind)end
+  assert(valid(a) and valid(a.Trigger),'missing trigger '..d.id)
+  out('BIND_DOOR',d.id,d.kind,name(a),name(a.Trigger),name(a.Part))
+  placeDoor(d,a)
+  a.Trigger:SetCollisionEnabled(1)
+  local r={d=d,station=a,stop=block(p,d.x,d.mid,d.z+d.h/2,d.l,7,d.h)}
   if d.kind==8 then
    A.ramp=a
    for _,o in ipairs(FindAllOf('BoxComponent')or{})do

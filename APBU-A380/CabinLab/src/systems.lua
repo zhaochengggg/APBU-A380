@@ -36,7 +36,6 @@ local function deckSystems(p,s,c,pc)
   local v=air(A.ramp.Trigger:K2_GetComponentLocation())
   if nearAim(c,{v.X,v.Y,v.Z},193,.96)then return A.ramp end
  end
- A.atSelector=selector
  local function operate(q,manual)
   if manual==nil then manual=true end
   if A.climb then return true end
@@ -63,17 +62,15 @@ local function deckSystems(p,s,c,pc)
   local choice=doorAt(q,manual)
   if choice then
    local d,a=choice.d,choice.station
-   if not valid(a) and s.Phase>1 and s.Phase<5 then help('地面舱门已锁，请使用机翼出口');return true end
-   if valid(a) then
-    local old=a.State
-    local use=d.kind==8 and A.bail or a
-    c:ServerInteract(use)
-    out('DOOR_ACTION',d.kind,old,a.State,vec(q))
-    if a.State==old then help('请靠近门把手再试一次')end
-   else
-    choice.open=not choice.open
-    out('AUX_DOOR',d.id,choice.open,vec(q))
+   if d.kind==0 and s.Phase>1 and s.Phase<5 then
+    if manual then help('地面舱门已锁，请使用机翼出口')end
+    return true
    end
+   local old=a.State
+   local use=d.kind==8 and A.bail or a
+   c:ServerInteract(use)
+   out('DOOR_ACTION',d.kind,old,a.State,vec(q))
+   if manual and a.State==old then help('请靠近门把手再试一次')end
    return true
   end
   if manual then help('靠近舱门、竖梯或机顶天线再按 F9')end
@@ -98,7 +95,7 @@ local function deckSystems(p,s,c,pc)
     end
    end
   end
-  if A.meshes then syncDoors(t)end
+  syncDoors(t)
   local parked=s.Phase<=1 or s.Phase==5
   if parked~=A.parked then
    for _,o in ipairs(A.apronLight)do o:SetVisibility(parked,false)end
@@ -106,7 +103,12 @@ local function deckSystems(p,s,c,pc)
    if A.meshes then
     for k,o in pairs(A.meshes)do if k:find('^Ground')then o:SetVisibility(parked,false)end end
    end
-   if not parked then for _,r in ipairs(A.doors)do r.open=false end end
+   for _,r in ipairs(A.doors)do
+    if r.d.kind==0 then
+     if not parked then r.station.State=0 end
+     r.station.Trigger:SetCollisionEnabled(parked and 1 or 0)
+    end
+   end
    A.parked=parked
   end
   if A.stairTruck and (A.stairTruck:GetCollisionEnabled()~=0 or A.stairTruck:IsVisible())then hide(A.stairTruck)end
@@ -133,11 +135,6 @@ local function deckSystems(p,s,c,pc)
      help(top and 'E 爬下梯子   W / S 上下   空格松手' or 'E 爬梯子   W / S 上下   空格松手')
     end
     A.ladderHint=o
-    local r=not o and doorAt(q,false)or nil
-    if r and A.nearDoor~=r and (r.d.kind==0 or r.d.kind==8)then
-     help(r.d.kind==8 and 'E 开关货舱门 · 主舱尾部拉杆也控制这扇门' or 'E 开关客舱门')
-    end
-    A.nearDoor=r
    end
   end
   -- A release event cancels retention immediately, even on the same frame as
