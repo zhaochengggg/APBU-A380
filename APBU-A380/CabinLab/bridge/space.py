@@ -55,7 +55,19 @@ def envelope(plan):
     fields.update(centerLo=floor-10,centerHi=roof+60,headLimit=roof-6,footLimit=floor-5,searchTop=roof+48,
              cabinFront=fore-160,aisleFront=plan['entry']['x'],aisleAft=aft+90,cabinBack=-aft-22)
 
+    # Preserve the game's cockpit-only capture volume and trolley park test.
+    # The dock rails, trolley and automatic return all use one layout anchor.
+    dx, z = plan['pilot']['dx'], plan['baseZ']
+    dock = plan['dock']
+    if len(dock) != 3 or abs(dock[2]-z) > .01:
+        raise ValueError("餐车停靠位应在主舱地面")
+    fields.update(monitorAft=1075+dx,monitorFront=1330+dx,
+                  monitorBottom=z-30,monitorTop=z+270,
+                  dock=dock,dockCeiling=dock[2]+40)
+
     def value(key, number):
+        if key == 'dock':
+            return '{' + ','.join(fmt(x) for x in number) + '}'
         if key == 'windowRows':
             return '{' + ','.join(fmt(x, 'f') for x in number) + '}'
         return fmt(number,'f' if key.endswith('F') or key == 'cabinBack' else '')

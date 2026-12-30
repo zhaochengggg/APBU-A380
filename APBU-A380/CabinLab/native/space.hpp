@@ -15,11 +15,21 @@ struct CabinBounds {
     double centerLo,centerHi,headLimit,footLimit,searchTop;
     double cabinFront,aisleFront,aisleAft;
     float cabinBack;
+    double monitorAft,monitorFront,monitorBottom,monitorTop;
+    double dock[3],dockCeiling;
 };
 namespace space27472029 {
 using byte=unsigned char;
 struct Anchor { int coordinate,stock; std::size_t member; };
 constexpr Anchor anchors[]={
+    // The feed refreshes only while the local viewer is inside the cockpit.
+    // Translate just this test. Leave power, quality and cadence to TJPlane.
+    {0x4a9e124,0x85fd758,offsetof(CabinBounds,monitorAft)},
+    {0x4a9e17f,0x85fd790,offsetof(CabinBounds,monitorFront)},
+    {0x4a9e1a1,0x85cb1f0,offsetof(CabinBounds,monitorBottom)},
+    {0x4a9e1ab,0x802ff68,offsetof(CabinBounds,monitorTop)},
+    // Repark only in the original 40 cm band above the relocated dock.
+    {0x4a6b2c8,0x79e6d88,offsetof(CabinBounds,dockCeiling)},
     // Broken-window effect and hazard. Same row numbers as the hammer.
     {0x4a8e4be,0x85fd960,offsetof(CabinBounds,leftGlass)},
     {0x4a8e4c8,0x85fd658,offsetof(CabinBounds,rightGlass)},
@@ -138,11 +148,18 @@ constexpr Anchor anchors[]={
     {0x4a78f1b,0x79ad758,offsetof(CabinBounds,mainLow)},
     {0x4a78f25,0x85dfc20,offsetof(CabinBounds,mainHigh)},
 };
+// Separate writable vectors used by the game mode, the trolley's parking
+// and interpolation routines, and the plane's dock mesh, respectively.
+constexpr int dockOrigins[]={0x98d8a48,0x98d8e00,0x98d94e0};
 constexpr int tools=0x98d8fd0;
 constexpr int glassHeight=0x4aa9e0b;
 constexpr int face=0x4a620ad;
 constexpr byte ids[]={1,1,2,3,53,4,45,11,46,11,11,51,52,49};
 inline bool matches(const byte *base) {
+    constexpr double stockDock[]={968,-148,0};
+    static_assert(sizeof stockDock == sizeof(CabinBounds::dock));
+    for(auto origin:dockOrigins)
+        if(memcmp(base+origin,stockDock,sizeof stockDock)) return false;
     for(auto v:anchors) {
         int delta;
         memcpy(&delta,base+v.coordinate,4);
@@ -165,6 +182,8 @@ inline void fit(byte *base,const CabinBounds *layout) {
     memcpy(base+glassHeight+3,&height,4);
     memcpy(base+glassHeight+7,"\x0f\x1f\x00",3);
     if(layout->sign>0) base[face]=0x86; // mirrored approach, same angle
+    for(auto origin:dockOrigins)
+        memcpy(base+origin,layout->dock,sizeof layout->dock);
     // Read each stock slot in place. Preserve its kind, suspension flag,
     // collision, seed, replacement behaviour and vertical item offset.
     for(int i=0; i<14; ++i) {

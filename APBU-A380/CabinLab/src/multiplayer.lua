@@ -246,6 +246,7 @@ function MP:command(c,id)
 end
 function MP:hostStart(c,pc)
  if not gatePrimed then
+  self.lateLayout=true
   out('MP_GATE_LATE',self.s.Day,#(FindAllOf('TJPassenger')or{}))
   installGate()
  end

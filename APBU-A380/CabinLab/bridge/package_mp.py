@@ -15,7 +15,7 @@ def package():
     layout = next(v for v in snapshots.saved() if v["id"] == "02")
     if snapshots.sig(layout) != "cd0b935328ca":
         raise ValueError("The portable kit targets the stock CabinLab 02 layout")
-    dest = repo / "out/A380-Native-Coop-02-R2.zip"
+    dest = repo / "out/A380-Native-Coop-02-R3.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)

@@ -273,9 +273,25 @@ local function fit(p,session)
   end
   A.doors[#A.doors+1]=r
  end
- for _,i in ipairs(FindAllOf('TJItem')or{})do
-  local v=loc(i)
-  if i.Kind==35 and math.abs(v.X-968)<20 then move(i,plan.dock[1],plan.dock[2],Z+.5)end
+ -- A late join may have already resolved the initial replicated slots
+ -- against the stock cabinet. Reapply the game's own notification once,
+ -- after installing the layout. Never take items back from a player.
+ if session then
+  local refreshed=0
+  for _,i in ipairs(FindAllOf('TJItem')or{})do
+   if valid(i) and not valid(i.Holder)then
+    if i.ClosetSlot>=0 and i.ClosetSlot<14 and (not session.host or session.lateLayout)then
+     i:OnRep_ClosetSlot()
+     refreshed=refreshed+1
+    elseif session.lateLayout and session.host and i.Kind==35 and i.Parked==2 then
+     local v=loc(i)
+     if math.abs(v.X-968)<1 and math.abs(v.Y+148)<1 and math.abs(v.Z-.5)<1 then
+      move(i,plan.dock[1],plan.dock[2],plan.dock[3]+.5)
+     end
+    end
+   end
+  end
+  out('MP_CLOSET_REFRESH',refreshed)
  end
  for _,b in ipairs(plan.boxes)do
   local o=block(p,table.unpack(b,2,8))
