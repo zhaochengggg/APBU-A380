@@ -3,7 +3,7 @@ play(function()
  local p,s,c,pc=get('TJPlane'),get('TJGameState'),get('TJCrew'),get('TJPlayerController')
  assert(p and s and c and pc and sys:IsStandalone(p),'Offline game required')
  local game=A380:create(p,s,c,pc)
- local meshes=model(p,game.hold.layout);game.hold.markers=meshes
+ model(p)
  local started=now(s)
  local shown,checked=false,false
  local function state(label)

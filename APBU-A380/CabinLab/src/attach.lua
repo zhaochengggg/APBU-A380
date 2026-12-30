@@ -1,4 +1,4 @@
-local function model(p,holdLayout)
+local function model(p)
  local km=StaticFindObject('/Script/Engine.Default__KismetMathLibrary')
  local cl=StaticFindObject('/Script/ProceduralMeshComponent.ProceduralMeshComponent')
  local tr=km:MakeTransform(V(0,0,0),R(),V(1,1,1))
@@ -56,7 +56,6 @@ local function model(p,holdLayout)
  for k,o in pairs(meshes)do
   local a,b={},{};sl:GetComponentBounds(o,a,b,{})
   out('PART',k,o:GetNumSections(),vec(a),vec(b))
-  if k:find('^Tie') or k:find('^Shelf')then o:SetVisibility(false,false)end
  end
  out('TRIANGLES',total)
  A.meshes=meshes

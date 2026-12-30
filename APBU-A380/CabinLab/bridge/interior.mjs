@@ -165,20 +165,6 @@ export function interior(c){
    }
   }
  }
- // True marker planes are positioned and scaled in game, independent from occupancy.
- for(let [name,color]of [['Focus','#44f4ae'],['Invalid','#ff5736'],['Busy','#ffba1c']]){
-  for(const shelf of [false,true]){
-   let b=new Shape()
-   for(let s of [-1,1])if(shelf){
-    b.box(color,0,0,s*30,77,2,3)
-    b.box(color,s*37,0,0,3,2,60)
-   }else{
-    b.box(color,0,s*37,1,85,3,2)
-    b.box(color,s*41,0,1,3,75,2)
-   }
-   meshObject(b.make(name),(shelf?'Shelf':'Tie')+name,[0,0,0])
-  }
- }
  // Wheels sit at the apron datum and retract with the native gear state.
  const gear=new Shape()
  for(let [x,y,n] of [[h.len*.304,0,1],[-h.len*.013,-137,2],[-h.len*.013,137,2],[-h.len*.047,-197,2],[-h.len*.047,197,2]]){

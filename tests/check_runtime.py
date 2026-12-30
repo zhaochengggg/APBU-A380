@@ -13,6 +13,7 @@ sys.path.insert(0, str(CABIN / "bridge"))
 import snapshots  # noqa: E402
 import passengers  # noqa: E402
 import ladders  # noqa: E402
+import cargo as freight  # noqa: E402
 
 
 def check_projection(data, version, signature, expected):
@@ -92,6 +93,20 @@ def check_projection(data, version, signature, expected):
             else:
                 assert (x, y) == (x0 + 84 * col, y0)
                 assert abs(z - z0 - 80 * row) < 9
+    views = freight.groups(p)
+    assert len(views) == 22
+    assert sorted(set().union(*(set(view[-1]) for view in views))) == list(range(1,61))
+    for rail, x, y, z, mask in views:
+        assert sorted(mask.values()) == list(range(8,14) if rail else range(8))
+        table = freight.floor_data(x,y,z,3) if rail else freight.shelf_data(x,y,z,4)
+        for cell, bit in mask.items():
+            row, column = divmod(bit - (8 if rail else 0), 3 if rail else 4)
+            pitch = 88 if rail else 84
+            projected = [table[0]+pitch*(column+.5), table[5]+80*row-40 if rail else table[3]-40,
+                         (table[2] if rail else table[7+row])+.55]
+            assert math.dist(projected, (ground+shelves)[cell-1]) < .001
+    for i in range(1,22):
+        assert any({i,i+1,i+22,i+23} <= set(v[-1]) for v in views), "2x2 seam"
     assert parts("rackTray") and parts("rackPost")
     for x, y, z in shelves:
         for _, a, b, c, length, width, height, *_ in parts("rackTray") + parts("rackPost"):
@@ -177,7 +192,11 @@ def run():
             assert not re.search(r"spawn\(\w+,\s*['\"]TJPassenger", code)
             assert all(i not in code for i in ("startClimb(", "climbStep(", "serviceHazards(", "SetMovementMode(5"))
             assert all(i not in code for i in ("transferCabinBags", "reclaimDropped", "ServerUse(", "SetActorTickEnabled("))
-            assert "ServerWorkCargo(" in code
+            assert "TJCrew:ServerWorkCargo" in code
+            assert all(i not in code for i in ("SetWorldOriginLocation", "GetWorldOriginLocation", "framePending",
+                "ServerWorkCargo(", "ServerGrab(", "CargoTie.bTurned=", "GrabComponentAtLocation",
+                "SetActorTickEnabled", "strap_fasten", "strap_release", "hold:place(", "hold:press("))
+            assert not re.search(r"\.CargoTie\.Cells\s*=(?!=)\s*(?!mask)", code)
             assert "SetGlobalTimeDilation" not in code and "ServerPilot(" not in code
 
 

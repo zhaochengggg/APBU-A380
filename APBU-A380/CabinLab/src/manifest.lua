@@ -85,7 +85,6 @@ function A380:deplane(t)
  end
 end
 function A380:pulse(t)
- runwayOrigin(self)
  self.systems(t,self.c,self.pc)
  self.hold.c,self.hold.pc=self.c,self.pc
  self.hold:inputsTick(t)

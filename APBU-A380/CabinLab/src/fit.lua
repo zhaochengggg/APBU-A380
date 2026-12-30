@@ -1,29 +1,11 @@
 -- Mount authored game objects on the single cabin frame. Only the airport remains in world coordinates.
 local planeState
--- The demo checks the pilot against a world-space departure box. Rebase
--- the entire standalone world in one engine operation on the runway.
--- Airframe coordinates, physics contacts and every relative pose stay fixed.
-local originX,originY,originZ=0,0,0
-local runwayX=math.floor(plan.pilot.x-1153+.5)
-local runwayZ=math.max(0,math.floor(plan.baseZ-108+.5))
-local function air(v)
- if originX==0 and originY==0 and originZ==0 then return v end
- return V(v.X+originX,v.Y+originY,v.Z+originZ)
-end
-local function world(x,y,z)return V(x-originX,y-originY,z-originZ)end
-local function loc(o)return air(o:K2_GetActorLocation())end
-local function move(o,x,y,z)return o:K2_SetActorLocation(world(x,y,z),false,{},true)end
--- Never suspend the crew actor on the ramp. Movement, jumping, grabbing and
--- dropping are processed by the game. Only a stair overlapping the old
--- cabin can trigger the demo's fallback to Y=0, Z=68.5. Use the existing
--- engine origin mechanism there. The aft transverse stair is outside it.
 local holdRamps={}
 for _,r in ipairs(plan.stairs)do
  if r.deck==2 then
   local rad=math.rad(r.a)
   local x,y=math.cos(rad),math.sin(rad)
-  local nearest=math.abs(r.x)-.5*(math.abs(x)*r.l+math.abs(y)*r.w)
-  holdRamps[#holdRamps+1]={r=r,x=x,y=y,legacy=nearest<1170}
+  holdRamps[#holdRamps+1]={r=r,x=x,y=y}
  end
 end
 local function rampAt(v,pad)
@@ -38,92 +20,11 @@ local function rampAt(v,pad)
   end
  end
 end
--- A change of origin can be interpreted as an impulse by physical items.
--- Carry their poses and velocities through that single engine transition.
--- A heavy load keeps its actual holder and the same grip on its mesh.
-local function beforeShift(game)
- if game.freeBodies then return end
- local saved={}
- local bone=FName('None')
- local handle=game.c.Handle
- local dragged=handle:GetGrabbedComponent()
- for _,a in ipairs(FindAllOf('TJItem')or{})do
-  local held=valid(dragged)and valid(a)and name(a)==name(game.c.Held)and name(dragged:GetOwner())==name(a)
-  if valid(a)and not a.bHidden and (not valid(a.Holder)or held) and a.CargoTie.Cells==0 and a.ClosetSlot<0 then
-   local m=a.Mesh
-   if valid(m)and m:IsVisible()and name(a.RootComponent)==name(m)and m:IsSimulatingPhysics(bone)then
-    local state={a=a,m=m,id=a.Seed,lot=a.CargoLot,kind=a.Kind,at=loc(a),rot=a:K2_GetActorRotation(),
-     v=m:GetPhysicsLinearVelocity(bone),spin=m:GetPhysicsAngularVelocityInDegrees(bone),awake=m:IsAnyRigidBodyAwake()}
-    if held then
-     local q,rot={},{}
-     handle:GetTargetLocationAndRotation(q,rot)
-     state.target=air(q);state.targetRot=rot;state.handle=handle
-     local grip=game.hold.grip
-     state.point=grip and grip.key==name(a)and air(km:TransformLocation(a:GetTransform(),grip.offset))or air(q)
-    end
-    saved[#saved+1]=state
-    m:SetSimulatePhysics(false)
-   end
-  end
- end
- game.freeBodies=saved
-end
-local function afterShift(game)
- if not game.freeBodies then return end
- local bone=FName('None')
- for _,r in ipairs(game.freeBodies)do
-  local a,m=r.a,r.m
-  if valid(a) and valid(m) and name(a.RootComponent)==name(m) and not a.bHidden and m:IsVisible()
-   and a.Seed==r.id and a.CargoLot==r.lot and a.Kind==r.kind and (r.handle or not valid(a.Holder))
-   and a.CargoTie.Cells==0 and a.ClosetSlot<0 then
-   local resume=valid(r.handle)and name(game.c.Held)==name(a)and name(a.Holder)==name(game.c)
-   if resume then r.handle:ReleaseComponent()end
-   move(a,r.at.X,r.at.Y,r.at.Z)
-   a:K2_SetActorRotation(r.rot,true)
-   m:SetSimulatePhysics(true)
-   if resume then
-    local pt,q=r.point,r.target
-    r.handle:GrabComponentAtLocationWithRotation(m,bone,world(pt.X,pt.Y,pt.Z),r.rot)
-    r.handle:SetTargetLocationAndRotation(world(q.X,q.Y,q.Z),r.targetRot)
-   end
-   if r.awake then
-    m:SetPhysicsLinearVelocity(r.v,false,bone)
-    m:SetPhysicsAngularVelocityInDegrees(r.spin,false,bone)
-   else m:PutRigidBodyToSleep(bone)end
-  end
- end
- game.freeBodies=nil
-end
-local function runwayOrigin(game)
- local p,s,c=game.p,game.s,game.c
- local function refresh()
-  local o=gs:GetWorldOriginLocation(p)
-  originX,originY,originZ=o.X,o.Y,o.Z
- end
- if game.framePending then refresh()end
- local x,y,z,mode=0,0,0,'normal'
- local frame
- if s.Phase<=1 and not c.bLost and not valid(c.Seat) then
-  frame=game.hold:frameFor(c)
-  if frame then x,y,z,mode=frame.x,frame.y,frame.z,frame end
- end
- if game.frameMode~=mode then
-  game.frameMode=mode
-  if x~=originX or y~=originY or z~=originZ or game.framePending then
-   if frame or game.hold.frame or game.freeBodies then beforeShift(game)end
-   gs:SetWorldOriginLocation(p,{X=x,Y=y,Z=z})
-   refresh()
-   out('RUNWAY_FRAME',s.Phase,x,z,frame and 'cargo' or mode,y)
-  end
- end
- game.framePending=(originX~=x or originY~=y or originZ~=z)
- if not game.framePending then afterShift(game);game.hold:setFrame(frame)end
-end
 local function station(k,i)
  for _,a in ipairs(FindAllOf('TJStation')or{})do if a.Kind==k and a.Index==(i or 0)then return a end end
 end
 local function put(o,x,y,z)
- if valid(o)then o:K2_SetWorldLocation(world(x,y,z),false,{},true)end
+ if valid(o)then o:K2_SetWorldLocation(V(x,y,z),false,{},true)end
 end
 local function relocate(o,x,y,z,yaw)
  if not valid(o)then return end

@@ -23,7 +23,7 @@ local function followRoute(r,steps)
   if not r.pathError then out('ROUTE_UNAVAILABLE',r.number,n,cursor);r.pathError=true end
   return
  end
- if r.writing and cursor==0 and r.ox==originX and r.oy==originY and r.oz==originZ then return end
+ if r.writing and cursor==0 then return end
  if r.writing then
   r.at=math.min(#steps,r.at+cursor)
   -- The demo considers horizontal proximity alone. A second passenger
@@ -41,12 +41,12 @@ local function followRoute(r,steps)
  local left=#steps-r.at+1
  for i=0,window-1 do
   local pt=steps[math.min(#steps,r.at+i)]
-  q[3*i+1]=doubleBits(pt[1]-originX)
-  q[3*i+2]=doubleBits(pt[2]-originY)
-  q[3*i+3]=doubleBits(pt[3]-68-originZ)
+  q[3*i+1]=doubleBits(pt[1])
+  q[3*i+2]=doubleBits(pt[2])
+  q[3*i+3]=doubleBits(pt[3]-68)
  end
  a.CabinNext=0
- r.writing=true;r.ox,r.oy,r.oz=originX,originY,originZ
+ r.writing=true
  if left<=window and math.abs(loc(a).Z-steps[#steps][3])<46 then
   -- Leave the final leg and the transition to the original state machine.
   a.CabinPathCount=left

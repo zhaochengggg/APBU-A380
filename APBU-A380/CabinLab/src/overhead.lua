@@ -31,7 +31,6 @@ local function binOf(a)
  if not cabinBag(a) then return end
  local v,e={},{}
  sys:GetComponentBounds(a.Mesh,v,e,{})
- v=air(v)
  local best,dist=nil,1e9
  for i,r in ipairs(plan.seats)do
   local b=r.bin
@@ -59,10 +58,9 @@ local function layBag(picked,i)
  local center,extent={},{}
  sys:GetComponentBounds(m,center,extent,{})
  local base=loc(picked)
- center=air(center)
  move(picked,base.X+slot[1]-center.X,base.Y+slot[2]-center.Y,base.Z+slot[3]+extent.Z-center.Z)
  local after={};sys:GetComponentBounds(m,after,{},{})
- out('BIN',i-1,name(picked),vec(air(after)),vec(extent))
+ out('BIN',i-1,name(picked),vec(after),vec(extent))
  return picked
 end
 local function storeCabinBag(seat,number,seen)
@@ -72,10 +70,8 @@ local function storeCabinBag(seat,number,seen)
   if not seen[name(it)] and cabinBag(it)then
    local at=loc(it)
    -- The game takes X from the actual seat and Z from the fixed cabin.
-   -- It may have emitted this bag just before the origin changed.
-   local z=at.Z-originZ
    if math.abs(at.X-v.X)<54 and math.abs(math.abs(at.Y)-125)<52 and
-     (at.Z>=156 and at.Z<=242 or z>=156 and z<=242)then
+     at.Z>=156 and at.Z<=242 then
     if picked then out('BIN_SKIP',number,'ambiguous');return end
     picked=it
    end
@@ -93,53 +89,21 @@ local function storeCabinBag(seat,number,seen)
  end
  return layBag(picked,i)
 end
-function Hold:binInput(req)
- local c=self.c;local a=req and req.a or c.Held
- if valid(a) and not bagType(a)then return end
- local i=binTarget(c)
- if not i then return end
- local other=inBin(i,name(a))
- if valid(a)then
-  if valid(other)then return false,'这个行李格已有包，请换一个空格'end
-  if name(c.Held)==name(a)then c:ServerRelease(0)end
-  if valid(c.Held)or valid(a.Holder)then return false,'未放下登机包'end
-  if not layBag(a,i)then return false,'登机包未放稳'end
-  return true,'已放回登机包 · '..plan.seats[i].label
- elseif other then
-  c:ServerGrab(other,other:K2_GetActorLocation())
-  if name(c.Held)==name(other)then out('BIN_TAKE',i,name(other));return true,'已拿取登机包'end
-  return false,'靠近行李架再拿取'
- end
-end
-
--- Both the UE input callback and the Lua frame can see a click. Dispatch
--- exactly once, never recycle Q, right-click throws or a fresh native grab.
-function Hold:inputsTick(t)
- local c,pc=self.c,self.pc
- local req=self.request;self.request=nil
- local left=edge(self.inputs,pc,'LeftMouseButton',t)
- local alt=edge(self.inputs,pc,'E',t)
- if self.p.F.bCrashed or self.s.Phase>=6 or not handsFree(c,pc)or valid(c.ClimbLadder)then return end
- if req and (t-req.t>.22 or not valid(req.a)or name(req.a)~=req.key or req.a.Kind~=req.kind or req.a.CargoLot~=req.lot or req.a.Seed~=req.seed)then return end
- if not req and not left and not alt then return end
- if t-(self.lastAction or -50)<.09 or tapped(pc,'Q')or tapped(pc,'RightMouseButton')then return end
- if not req and left and t-(self.grabTime or -50)<.06 then return end
- if alt and t-planeState.lastInteraction<.065 then return end
- local key=alt and 'E'or'Left'
- if req then key=(req.action==1 or req.action==3)and 'E'or'Left'end
- self.mutating=true
- local ok,done,msg=pcall(function()
-  if inHold(c)then return self:cargoInput(req,key,t)end
-  if key=='Left'then return self:binInput(req)end
+-- A personal bag is loose luggage. Observe a real left-click release;
+-- putting it down elsewhere, throwing and Q remain the game's actions.
+function Hold:listenBins()
+ RegisterHook('/Script/TrashJet.TJCrew:ServerRelease',function(ctx,power)
+  if not valid(self.c)or not valid(self.p)or name(ctx:get())~=name(self.c)then return end
+  local a=self.c.Held
+  if not bagType(a)or power:get()>0 or not handsFree(self.c,self.pc)then return end
+  if not tapped(self.pc,'LeftMouseButton')or tapped(self.pc,'Q')or tapped(self.pc,'RightMouseButton')then return end
+  local slot=binTarget(self.c)
+  if slot then self.binRequest={a=a,key=name(a),seed=a.Seed,i=slot,t=gs:GetTimeSeconds(self.s)}end
  end)
- self.mutating=false
- if not ok then out('INPUT_ERROR',done);return end
- if done~=nil then
-  self.lastAction=t
-  if key=='E'then planeState.pendingE=nil end
-  out('STORAGE_INPUT',key,done,msg,name(c.Held))
-  if not done and msg and t-self.lastNotice>1.4 then
-   self:say(msg);self.lastNotice=t
-  end
- end
+end
+function Hold:inputsTick(t)
+ local r=self.binRequest;self.binRequest=nil
+ if not r or t-r.t>.22 or self.p.F.bCrashed or self.s.Phase>=6 then return end
+ if not cabinBag(r.a)or name(r.a)~=r.key or r.a.Seed~=r.seed or valid(self.c.Held)then return end
+ if not inBin(r.i,r.key)then layBag(r.a,r.i)end
 end

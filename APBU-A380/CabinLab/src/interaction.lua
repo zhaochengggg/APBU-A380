@@ -24,7 +24,7 @@ local function handsFree(c,pc)
 end
 local function lookRay(c)
  local cam=c.Cam
- return air(cam:K2_GetComponentLocation()),cam:GetForwardVector()
+ return cam:K2_GetComponentLocation(),cam:GetForwardVector()
 end
 local function aimScore(u,r,x,y,z)
  local a,b,d=x-u.X,y-u.Y,z-u.Z

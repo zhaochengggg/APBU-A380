@@ -99,11 +99,6 @@ function A380:summary(detail)
 end
 function A380:command(key,t)
  local s=self.s
- if key=='F4' or key=='F5' then
-  local ok,msg=self.hold:press(key,t)
-  if msg then self:message(msg)end
-  return
- end
  if key=='F10' then
   local ok,moved,message=pcall(self.hold.unstick,self.hold)
   if not ok then out('STAIR_CHECK_ERROR',moved);self:message('无法确认梯口安全，已取消')
@@ -120,9 +115,8 @@ function A380:command(key,t)
 end
 function A380:keys(t)
  self.hold.c,self.hold.pc=self.c,self.pc
- if self.framePending then runwayOrigin(self)end
  self.keyState=self.keyState or {}
- for _,k in ipairs({'F4','F5','F8','F10'})do
+ for _,k in ipairs({'F8','F10'})do
   if edge(self.keyState,self.pc,k,t)and not self.pc.bShowMouseCursor and not gs:IsGamePaused(self.c)then
    self:command(k,t)
   end

@@ -2,6 +2,7 @@
 import os, hashlib
 from ladders import ladders
 from space import envelope
+from cargo import cargo_header, cargo_script
 from pathlib import Path
 import subprocess
 import shutil
@@ -55,7 +56,7 @@ def aircraft(plan):
     # over the pylon, reachable from the top side of the wing.
     mounts = [[x - 40, y, z - 25] for x,y,z in service["engine"]]
     config += vectors("mounts", mounts, 2)
-    return config+ladders(plan)+envelope(plan)
+    return config+ladders(plan)+envelope(plan)+cargo_header(plan)
 
 def compile_gate(plan, multiplier, folder):
     if type(multiplier) is not int or multiplier not in (1,2,3):
@@ -86,7 +87,7 @@ def compile_gate(plan, multiplier, folder):
     path = dll.as_posix()
     if any(c in path for c in ("'", "\n", "\r")):
         raise ValueError("不支持的组件路径")
-    return f"""local selectHatch,selectWing
+    return cargo_script(plan,path)+f"""local selectHatch,selectWing
 local function installGate()
  local enable,why=package.loadlib('{path}','CabinLabPassengers')
  if not enable or not enable(true) then

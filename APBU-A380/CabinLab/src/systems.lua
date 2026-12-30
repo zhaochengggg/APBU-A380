@@ -17,7 +17,7 @@ local function deckSystems(p,s,c,pc)
    local e=(q.X-d.x)^2+(q.Y-d.mid)^2+depth^2
    local reach=manual and 214 or 173
    if depth<77 and e<reach^2 and e<dist then
-    local dot,l=aimScore(air(c.Cam:K2_GetComponentLocation()),c.Cam:GetForwardVector(),d.x,d.mid,d.z+d.h*.55)
+    local dot,l=aimScore(c.Cam:K2_GetComponentLocation(),c.Cam:GetForwardVector(),d.x,d.mid,d.z+d.h*.55)
     if manual or (dot>.68 and l*math.sqrt(math.max(0,1-dot*dot))<d.l*.58+17)then choice=r;dist=e end
    end
   end
@@ -25,7 +25,7 @@ local function deckSystems(p,s,c,pc)
  end
  local function selector()
   if not valid(A.ramp)or not valid(A.ramp.Trigger)then return end
-  local v=air(A.ramp.Trigger:K2_GetComponentLocation())
+  local v=A.ramp.Trigger:K2_GetComponentLocation()
   if nearAim(c,{v.X,v.Y,v.Z},193,.96)then return A.ramp end
  end
  local function operate(q,manual)
