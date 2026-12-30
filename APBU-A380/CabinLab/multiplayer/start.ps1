@@ -42,7 +42,9 @@ function Install-CrewCopy{
  if(!$Demo){$Demo=Find-InstalledDemo}
  $Demo=(Resolve-Path -LiteralPath $Demo).Path
  Assert-FileHash "$Demo\$relative\$exe" $demoHash
- if((Test-Path -LiteralPath "$Demo\$relative\dwmapi.dll") -or (Test-Path -LiteralPath "$Demo\$relative\ue4ss") -or $root.StartsWith($Demo+'\',[StringComparison]::OrdinalIgnoreCase)){throw '请指定干净的 Steam 试玩版目录。'}
+ if($root.StartsWith($Demo+'\',[StringComparison]::OrdinalIgnoreCase)){throw '游戏源目录与目标目录不能重叠。'}
+ # Only copy the base demo. The Steam installation may use a different
+ # UE4SS build for TrashJetSaveMod. Never copy or edit those files.
  if(!$Loader){$Loader=Join-Path $PSScriptRoot 'UE4SS_v4.0.0.zip'}
  if(!(Test-Path -LiteralPath $Loader)){
   $Loader=Join-Path $root 'UE4SS_v4.0.0.zip'
@@ -64,12 +66,13 @@ function Install-CrewCopy{
  $stage=Join-Path $root ('install-'+[guid]::NewGuid().ToString('N'))
  [IO.Directory]::CreateDirectory($stage)|Out-Null
  foreach($folder in 'Engine','TrashJet'){
-  & robocopy.exe "$Demo\$folder" "$stage\$folder" /E /XJ /XD Saved Crashes Logs /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+  & robocopy.exe "$Demo\$folder" "$stage\$folder" /E /XJ /XD Saved Crashes Logs ue4ss /XF dwmapi.dll /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
   if($LASTEXITCODE -ge 8){throw "无法复制游戏文件。请检查磁盘空间。$stage"}
  }
  foreach($f in 'TrashJet.exe','NOTICES.txt','SOUND_CREDITS.md'){
   if(Test-Path -LiteralPath "$Demo\$f"){Copy-Item -LiteralPath "$Demo\$f" -Destination $stage}
  }
+ if((Test-Path -LiteralPath "$stage\$relative\ue4ss") -or (Test-Path -LiteralPath "$stage\$relative\dwmapi.dll")){throw '未能隔离已有加载器，请检查游戏目录。'}
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  $archive=[IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Loader).Path)
  try{
