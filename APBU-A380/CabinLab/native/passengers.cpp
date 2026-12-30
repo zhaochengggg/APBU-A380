@@ -31,6 +31,19 @@ bool configure() {
         base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
     if (pe->OptionalHeader.SizeOfImage != 0xA6C5000) return false;
 
+    // Two plane-local tables in the writable gameplay data section.
+    // The same ten indices are used by icing, leaks and repairs.
+    // Sound, smoke, and fire use the two engine mounting positions.
+    constexpr std::size_t ice = 0x98d9650, engines = 0x98d94b0;
+    constexpr double originalFaults[] = {
+        70,-300,-10, 62,-410,-10, 48,-640,-8.2f, 40,-770,-1.4f, 32,-900,5.4f,
+        70, 300,-10, 62, 410,-10, 48, 640,-8.2f, 40, 770,-1.4f, 32, 900,5.4f
+    };
+    constexpr double originalMounts[] = {120,-520,95,120,520,95};
+    static_assert(sizeof faults == sizeof originalFaults && sizeof mounts == sizeof originalMounts);
+    if (memcmp(base+ice,originalFaults,sizeof originalFaults) ||
+        memcmp(base+engines,originalMounts,sizeof originalMounts)) return false;
+
     // Gate selection iterates a pointer range of signed seat indices. Supply
     // read-only data for this layout, in range of both RIP-relative loads.
     constexpr std::size_t first = 0x4a4d28c, last = 0x4a4d306;
@@ -86,6 +99,8 @@ bool configure() {
     }
     const bool ready = count == pageCount;
     if (ready) {
+        memcpy(base+ice,faults,sizeof faults);
+        memcpy(base+engines,mounts,sizeof mounts);
         memcpy(base+routeRows+3,&rowOffset,sizeof rowOffset);
         memcpy(base+first+3,&beginOffset,sizeof beginOffset);
         memcpy(base+last+3,&endOffset,sizeof endOffset);

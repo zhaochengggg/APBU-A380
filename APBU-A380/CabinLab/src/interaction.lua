@@ -149,23 +149,3 @@ local function climbStep(A,c,t,dt,axis,jump,alive,help)
   dismount(A,axis<0 and 'bottom'or'top');A.untilLadder=t+.34
  end
 end
--- Only relocate native wing hazards from the retired airframe. Preserve
--- the live actor, damage level, tools, repair credit and removal logic.
-local function serviceHazards(A,t)
- if t<(A.nextHazardScan or 0)then return end
- A.nextHazardScan=t+.27
- for _,a in ipairs(FindAllOf('TJHazard')or{})do
-  local v=loc(a);local k=a.Kind
-  -- Stock wing and nacelle boxes in plane-local cm, with space for the
-  -- hazard sphere. Keep the inboard edge outside the cargo deck (192 cm).
-  -- Do not collect distant apron fires or reprocess our own repair points.
-  local y=math.abs(v.Y)
-  if (k==1 or k==5 or k==0) and y>202 and y<1100
-    and v.X>-240 and v.X<360 and v.Z>-130 and v.Z<math.min(200,plan.baseZ-48) then
-   local side=v.Y<0 and 1 or 2
-   local pt=k==1 and plan.service.ice[side] or k==5 and plan.service.leak[side] or plan.service.engine[side]
-   move(a,table.unpack(pt))
-   out('WING_REPAIR_POINT',name(a),k,vec(v),vec(loc(a)),a.Slot)
-  end
- end
-end

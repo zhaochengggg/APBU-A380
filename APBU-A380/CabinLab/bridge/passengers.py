@@ -1,4 +1,4 @@
-"""Build the offline gate adapter locally. Only validated integer data enters C++."""
+"""Build the offline gate adapter locally. Validate all generated coordinates before compilation."""
 import os, hashlib
 from pathlib import Path
 import subprocess
@@ -38,6 +38,23 @@ def msvc():
             env[key.upper()] = value
     return env
 
+def vectors(name, points, size):
+    if len(points) != size or any(len(v) != 3 for v in points):
+        raise ValueError(f"{name} 坐标数有误")
+    data = [float(x) for p in points for x in p]
+    if not all(abs(x) < 10000 for x in data):
+        raise ValueError(f"{name} 坐标超出布局范围")
+    return f"constexpr double {name}[]={{" + ",".join(f"{x:.6f}" for x in data) + "};\n"
+
+def aircraft(plan):
+    service = plan['service']
+    config = vectors("faults", service['faults'], 10)
+    # Native engine fire is at the mount + (40,0,68). Centre it
+    # over the pylon, reachable from the top side of the wing.
+    mounts = [[x - 40, y, z - 25] for x,y,z in service["engine"]]
+    config += vectors("mounts", mounts, 2)
+    return config
+
 def compile_gate(plan, multiplier, folder):
     if type(multiplier) is not int or multiplier not in (1,2,3):
         raise ValueError("载客倍率只能是 1、2 或 3")
@@ -48,11 +65,12 @@ def compile_gate(plan, multiplier, folder):
     if not all(abs(x) < 10000 for x in row_x):
         raise ValueError("坐标超出布局范围")
     config += "constexpr float rowX[]={" + ",".join(f"{x:.4f}f" for x in row_x) + "};\n"
+    config += aircraft(plan)
     env = msvc()
     target = Path(folder).resolve()
     if target != Path(folder).absolute():
         raise ValueError("请使用离线项目实际路径")
-    signature = hashlib.sha256(config.encode("ascii")).hexdigest()[:16]
+    signature = hashlib.sha256(config.encode("ascii") + (root/"native/passengers.cpp").read_bytes()).hexdigest()[:16]
     dll = target / f"CabinLabPassengers-{signature}.dll"
     with TemporaryDirectory(prefix="gate-",dir=target) as tmp:
         (Path(tmp)/"cabin.hpp").write_text(config,encoding="ascii")

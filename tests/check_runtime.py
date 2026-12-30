@@ -71,7 +71,7 @@ def check_projection(data, version, signature, expected):
     decks = p["mounts"]
     ground = [point for m in decks if m["rail"] for point in m["points"]]
     shelves = [point for m in decks if not m["rail"] for point in m["points"]]
-    # Native wing faults are recognized outside 202 cm from the centerline.
+    # Check the lower deck width independently of the wing.
     assert max(abs(b[2]) + b[5] / 2 for b in parts("deck2")) < 202
     assert (len(ground), len(shelves)) == (44, 16)
     assert len({tuple(point) for point in ground + shelves}) == 60
@@ -96,14 +96,26 @@ def check_projection(data, version, signature, expected):
                 assert c + height / 2 <= z + .5 or c - height / 2 >= z + 50
 
     service = p["service"]
-    assert len(parts("wingStep")) == len(parts("crankBase")) == 2
-    for side in (-1, 1):
-        assert any(b[2] * side > 0 for b in parts("wingRail"))
-    for key in ("engine", "ice", "leak"):
-        for x, y, z in service[key]:
-            assert z >= min(200, p["baseZ"] - 48), "repeated wing hazard relocation"
-            assert any(abs(x - a) < length / 2 and abs(y - b) < width / 2 and 0 < z - c < 99
-                       for _, a, b, c, length, width, *_ in parts("wing")), (key, x, y, z)
+    assert len(parts("wingStep")) == 2 and not parts("crankBase")
+    assert len(service["pods"]) == 4
+    for side, port, pod in zip((-1, 1), service["engine"], service["pods"]):
+        rail = [b for b in parts("wingRail") if b[2]*side > 0]
+        assert rail and all(abs(b[6]-57) < .001 for b in rail)
+        assert all(lo-.05 <= x <= hi+.05 for x, (lo, hi) in zip(port, pod["bounds"]))
+        assert abs(port[1]-pod["fan"][1]) < 1 and pod["leading"] < port[0] < pod["fan"][0]
+        stand = pod["approach"]
+        assert math.dist([*stand[:2], stand[2]+110], [*port[:2], port[2]+20]) < 175
+        assert any(abs(stand[0]-x) < l/2 and abs(stand[1]-y) < w/2 and abs(stand[2]-z) < 12
+                   for _, x, y, z, l, w, *_ in parts("wing"))
+    assert len(set(map(tuple, service['faults']))) == 10
+    assert 'double faults' in passengers.aircraft(p)
+    for index, (x, y, z) in enumerate(service['faults']):
+        assert (index < 5) == (y < 0)
+        if index % 5:
+            assert abs(y) - abs(service['faults'][index-1][1]) > 100
+        for dx, dz in ((0,0),(-22,2)):
+            assert any(abs(x+dx-a) < length/2 and abs(y-b) < width/2 and -3 < z+dz-c < 23
+                       for _, a,b,c,length,width,*_ in parts("wing")), (index,x,y,z)
     assert "HatchCover" in meshes and parts("roofWalk") and parts("guard")
     for ladder in (p["hatch"], service["ladder"]):
         path = ladder["path"]

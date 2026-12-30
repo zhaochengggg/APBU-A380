@@ -123,7 +123,6 @@ local function deckSystems(p,s,c,pc)
    A.seatQueryOff=outside
   end
   local usable=alive and handsFree(c,pc)
-  if alive and s.Phase>=1 then serviceHazards(A,t)end
   if A.climb and not gs:IsGamePaused(c)then
    local axis=usable and ((tapped(pc,'W')and 1 or 0)-(tapped(pc,'S')and 1 or 0))or 0
    climbStep(A,c,t,dt,axis,usable and tapped(pc,'SpaceBar'),alive,help)

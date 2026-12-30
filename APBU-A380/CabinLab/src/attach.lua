@@ -54,6 +54,10 @@ local function model(p,holdLayout)
 end
 local function syncDoors(t)
  local A=planeState
+ for _,fan in ipairs(A.fans)do
+  local src=fan.source
+  fan.follower:K2_SetWorldRotation(src:K2_GetComponentRotation(),false,{},true)
+ end
  local dt=math.min(.15,math.max(0,t-(A.last or t)))
  A.last=t
  for _,r in ipairs(A.doors)do
@@ -99,7 +103,9 @@ local function syncDoors(t)
  end
  for _,k in ipairs(A.blocked)do if k:GetCollisionEnabled()~=0 then k:SetCollisionEnabled(0)end end
  if A.gear and A.meshes and A.meshes.Gear then
-  local show=A.p.F.bGear
+  -- The native gear stays visible during retraction. HiddenInGame is
+  -- set on the old mesh only, leaving its visibility flag under game control.
+  local show=A.gear.bVisible
   if A.gearShown~=show then A.meshes.Gear:SetVisibility(show,false);A.gearShown=show end
  end
 end

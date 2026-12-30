@@ -1,4 +1,5 @@
 import * as M from 'cabinlab/model.js'
+import {enginePorts} from 'cabinlab/geometry.js'
 const {abs,max,min,hypot,atan2,PI,cos,sin}=Math
 const deg=180/PI
 const clamp=(x,a,b)=>max(a,min(b,x))
@@ -92,18 +93,17 @@ export function serviceArea(ctx,chunks){
  const wing=P.doors.find(o=>o.kind===10)
  const x=wing.x,y0=abs(wing.y)-6
  const yr=root+116*scale
- // Tufts of painted walkway follow the mesh. Keep the walkway clear even
+ // The ramp follows the mesh. Keep the walkway clear even
  // when the wing root is one step lower than the cabin floor.
  const rampZ=height(x,yr)+2
  requireFit(Number.isFinite(rampZ),'机翼出口下方没有可通行的翼面')
  const end=max(yr,y0+1.3*abs(Z-rampZ))
  const crest=height(x,end)+2
  const w=wing.l-1,ang=atan2(crest-Z,end-y0),L=hypot(end-y0,crest-Z)
- const service={ex:x,front:root,engine:[],ice:[],leak:[]}
+ const service={ex:x,front:root,engine:[],faults:[]}
  P.service=service
- const engineX=232*scale,engineY=root+321*scale
- const iceX=80*scale,iceY=root+246*scale
- const leakX=191*scale,leakY=root+158*scale
+ const pods=service.pods=enginePorts(h,Z)
+ requireFit(pods.length===4&&pods.every(p=>Number.isFinite(p.leading)&&p.radius>0),'发动机吊架和机翼不能对齐')
  // Both wings use the same AMV airfoil section. Follow its change in pitch
  // and dihedral. Reject any tile whose corners would extend into air.
  const dx=74*scale,dy=70*scale
@@ -129,24 +129,24 @@ export function serviceArea(ctx,chunks){
    const ax=x+side*(wing.l/2+3)
    B.beam(gold,[ax,sign*(M.half(h,ax,53)-h.skin-2),Z+53],[ax,sign*(M.half(h,ax,135)-h.skin-2),Z+135],2.4)
   }
-  const q=height(engineX,engineY)
-  requireFit([q,crest,height(iceX,iceY),height(leakX,leakY)].every(Number.isFinite),'发动机和维修点必须落在实际翼面上')
   const side=sign>0?1:0
-  service.engine[side]=[engineX,sign*engineY,q+79]
-  service.ice[side]=[iceX,sign*iceY,height(iceX,iceY)+5]
-  service.leak[side]=[leakX,sign*leakY,height(leakX,leakY)+3]
-  // Portable hand-crank stand at the working position of each engine bank.
-  const yy=sign*engineY
-  B.box(navy,engineX,yy,q+4,63,49,9)
-  B.box(zinc,engineX,yy,q+42,34,27,77)
-  B.box(gold,engineX,yy,q+78,46,32,5)
-  B.box(navy,engineX,yy+sign*13,q+88,40,6,22)
-  box('crankBase',engineX,yy,q+39,41,32,80)
-  for(const s of [-1,1])B.beam(rim,[engineX+s*22,yy-sign*19,q+6],[engineX+s*12,yy,q+62],2.6)
-  for(let j=1;j<9;j++){
-   const t=j/9,px=x+(engineX-x)*t,py=end+(engineY-63-end)*t
-   const b=height(px,py)
-   if(Number.isFinite(b))B.box(gold,px,sign*py,b+1.2,7,14,1.7)
+  const pod=pods[side],engineY=abs(pod.fan[1])
+  // Attach the stock lever on the exposed top of the inner pylon.
+  const engineX=pod.leading+pod.radius*.49
+  const q=height(engineX,engineY)
+  requireFit(q<=pod.bounds[2][1]+3&&q>=pod.bounds[2][0]&&engineX<pod.fan[0],'手摇杆需要安装在发动机吊架上')
+  pod.approach=[pod.leading-60*scale,pod.fan[1]-sign*33*scale,height(pod.leading-60*scale,engineY-33*scale)]
+  requireFit([q,crest].every(Number.isFinite),'发动机和维修点必须落在实际翼面上')
+  service.engine[side]=[engineX,sign*engineY,q]
+  // Stock slots 0..4 port / 5..9 starboard, inboard to outboard.
+  // Use the same anchor for ice and oil. Oil originates 22 cm aft,
+  // 2 cm higher in the game. Keep both over walkable surfaces.
+  const span=abs(pods[side+2].fan[1])-root
+  for(const [offset,fraction] of [[166,.133],[133,.286],[61,.56],[-103,.748],[-296,.96]]){
+   const x=offset*scale,y=root+fraction*span
+   const z=height(x,y),leakZ=height(x-22,y)
+   requireFit([z,leakZ].every(Number.isFinite)&&abs(z-leakZ)<8,'结冰和漏油位置需要落在可维修的翼面上')
+   service.faults.push([x,sign*y,max(z,leakZ-2)+4])
   }
  }
  // Outside ladder follows the starboard shell and ends beside the catwalk.
@@ -160,26 +160,26 @@ export function serviceArea(ctx,chunks){
  // The demo has a 57 cm high rail along the aft edge of each work
  // area and a short angled return. Keep the rest of the wing exposed.
  // Sample the wing itself so the rail follows its pitch along the span.
- const aft=lx-55*scale
- const railEnd=engineY+172*scale
+ const aft=lx-48*scale
+ const railEnd=root+388*scale
  for(const s of [-1,1]){
   let last
   for(let j=0;j<=11;j++){
-   const x=aft+max(0,j-9)*48*scale
-   const y=(root+6)+(railEnd-root-6)*min(9,j)/9+max(0,j-9)*47*scale
+   const x=aft+max(0,j-9)*47*scale
+   const y=(root+6)+(railEnd-root-6)*min(9,j)/9+max(0,j-9)*50*scale
    const z=height(x,y)
    requireFit(Number.isFinite(z),'机翼后缘的维修护栏需要支撑')
    const pt=[x,s*y,z]
    const edge=(p,q)=>[p[0],p[1],p[2]+q]
-   B.beam(navy,edge(pt,-3),edge(pt,55),2.1)
+   B.beam(navy,edge(pt,-2),edge(pt,55),2.1)
    if(last){
     const dx=x-last[0],dy=s*y-last[1],dz=z-last[2],len=hypot(dx,dy)
     const q=edge(pt,55)
     B.beam(gold,edge(last,55),q,2.3)
     B.beam(zinc,edge(last,26),edge(pt,26),1.45)
     B.beam(navy,edge(last,4),edge(pt,4),3.1)
-    box('wingRail',(x+last[0])/2,(s*y+last[1])/2,(z+last[2])/2+25,
-        hypot(len,dz)+1,5,64,atan2(dz,len)*deg,atan2(dy,dx)*deg)
+    box('wingRail',(x+last[0])/2,(s*y+last[1])/2,(z+last[2])/2+28.5,
+        hypot(len,dz)+1,5,57,atan2(dz,len)*deg,atan2(dy,dx)*deg)
    }
    last=pt
   }

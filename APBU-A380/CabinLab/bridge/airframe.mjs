@@ -19,7 +19,7 @@ requireFit(counts[0]+counts[1]>=10 && !list('seat').some(o=>o.deck===2),'快照�
 // Shell triangles, window exclusions and collision all read the same apertures.
 const savedIssues=M.inspect(m).issues
 const exits=addExits(m,requireFit)
-const body=G.aircraftBody(m,{mode:'outer',flightDeck:true})
+const body=G.aircraftBody(m,{mode:'outer',flightDeck:true,runningFans:true})
 const underside=Math.min(...body.children.map(o=>new T.Box3().setFromObject(o).min.y))
 const baseZ=Math.max(h.hold+84,Math.ceil(-160-underside+21))
 const z=d=>baseZ+M.floorZ(h,d)

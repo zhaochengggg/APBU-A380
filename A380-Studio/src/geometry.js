@@ -530,11 +530,34 @@ function projector(h,ref,flightDeck=false){
   return [axially,sy,z]
  }
 }
-function appendages(h,ref=false,keep=0,showWings=true,flightDeck=false){
+// Shared by the offline converter and the preview. Derive the real fan
+// centres and pylon contact from AMV triangles, never from a cabin offset.
+export function enginePorts(h,baseZ){
+ const project=projector(h,false,true)
+ const points=i=>AMV.g[i].flat().map(j=>project(AMV.v[j],i))
+ const limits=v=>[0,1,2].map(k=>[Math.min(...v.map(p=>p[k])),Math.max(...v.map(p=>p[k]))])
+ return [18,19,20,21].map(i=>{
+  const f=limits(points(i)),bounds=limits(points(i-17))
+  const [x,y,z]=f.map(([a,b])=>(a+b)/2)
+  const radius=(f[1][1]-f[1][0])/2
+  let leading=-Infinity
+  for(const face of AMV.g[26]){
+   const v=face.map(j=>project(AMV.v[j],26))
+   for(let j=0;j<v.length;j++){
+    const [a,b]=v[j],[u,w]=v[(j+1)%v.length]
+    if(b===w||Math.min(b,w)>y||Math.max(b,w)<y)continue
+    leading=Math.max(leading,a+(y-b)*(u-a)/(w-b))
+   }
+  }
+  bounds[2]=bounds[2].map(t=>t+baseZ)
+  return {fan:[x,y,z+baseZ],radius,bounds,leading}
+ })
+}
+function appendages(h,ref=false,keep=0,showWings=true,flightDeck=false,runningFans=false){
  const B=new Shape(),f=h.len/7059
  const transform=projector(h,ref,flightDeck)
  for(let i=0;i<AMV.g.length;i++){
-  if(i===0&&!ref||i===26&&ref)continue
+  if(i===0&&!ref||i===26&&ref||runningFans&&i>=22&&i<=25)continue
   let fin=i===5,tail=fin||i===16||i===17
   if(!ref&&!showWings&&!tail)continue
   for(let ids of AMV.g[i]){
@@ -609,7 +632,7 @@ function appendages(h,ref=false,keep=0,showWings=true,flightDeck=false){
     let q=[[-37.12,11.4+t],[-31.28-.93*t,11.4+t],[-32.35-.93*t,12.08+t],[-37.38,12.08+t]]
     B.face(c,...q.map(([x,z])=>P([s*.53,x,-z])))
    }
-   if(!showWings||keep&&s*keep<0)continue
+   if(runningFans||!showWings||keep&&s*keep<0)continue
    for(let i of (s===1?[19,21]:[18,20])){
     const pts=AMV.g[i].flat().map(j=>AMV.v[j]),aa=[0,1,2].map(j=>pts.map(t=>t[j]))
     let [y,x,z]=aa.map(a=>(Math.min(...a)+Math.max(...a))*.5)
@@ -630,7 +653,7 @@ export function aircraftBody(m,opt={}){
  if(mode==='ref'){body.add(appendages(h,true));return body}
  if(mode!=='bare'){
   for(const s of sides)body.add(skin(m,s,mode==='cut',near===s,opt.flightDeck))
-  body.add(appendages(h,false,mode==='cut'?-near:0,mode==='inside'?false:wings,opt.flightDeck))
+  body.add(appendages(h,false,mode==='cut'?-near:0,mode==='inside'?false:wings,opt.flightDeck,opt.runningFans))
  }
  body.add(floors(m,0,opt),floors(m,1));if(h.hold)body.add(floors(m,2))
  return body

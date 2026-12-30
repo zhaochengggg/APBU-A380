@@ -175,12 +175,32 @@ local function placeDoor(d,st)
   st.Trigger:SetBoxExtent(V(d.l*.5,25,d.h*.5),true)
  end
 end
+-- The two real fan components continue to receive the game's RPM and
+-- coast-down. The two outer intakes share the corresponding side's pose.
+local function mountFans(A,p)
+ A.fans={}
+ for i,source in ipairs({p.FanL,p.FanR})do
+  assert(valid(source) and name(source.StaticMesh)=='SM_EngineFan','Missing original engine fan')
+  local follower=component(p,'StaticMeshComponent',0,0,0)
+  follower:SetCollisionEnabled(0)
+  follower:SetStaticMesh(source.StaticMesh)
+  for k=0,source:GetNumMaterials()-1 do follower:SetMaterial(k,source:GetMaterial(k))end
+  local function mount(o,j)
+   local pod=plan.service.pods[j]
+   local scale=pod.radius*.97/48.47
+   o:SetWorldScale3D(V(scale,scale,scale))
+   put(o,table.unpack(pod.fan))
+  end
+  mount(source,i);mount(follower,i+2)
+  A.fans[i]={source=source,follower=follower}
+ end
+end
 local function fit(p)
  assert(sys:IsStandalone(p),'Standalone only')
  local A={ground={},doors={},old={},blocked={},boxes={},glass=nil,gear=nil,p=p,tools={},low={},lights={}}
  planeState=A
  local Z=plan.baseZ
- local hidden={SM_Plane_Interior=1,SM_Plane_Exterior=1,SM_Plane_Wings=1,SM_RoofCatwalk=1,SM_EngineFan=1,
+ local hidden={SM_Plane_Interior=1,SM_Plane_Exterior=1,SM_Plane_Wings=1,SM_RoofCatwalk=1,
   SM_Plane_GearBays=1,SM_Plane_ExitSigns=1,SM_Plane_CeilingLights=1,SM_CargoRack=1,SM_CargoFloorTrack=1,
   SM_Plane_PortholePane=1,SM_Plane_Glass_Windshield=1}
  local deck={SM_Cockpit_Panel=1,SM_Compass_Card=1,SM_Gauge_Needle=1,SM_Horizon_Ball=1,SM_Lamp=1,SM_Throttle=1,SM_Radar_Sweep=1,SM_CabinMonitor=1}
@@ -372,6 +392,7 @@ local function fit(p)
    A.apronLight[#A.apronLight+1]=o
   end
  end
+ mountFans(A,p)
  out('CABINLAB',plan.signature,'mainZ',Z,'oldOff',#A.old,'box',#A.boxes,'stairs',#plan.stairs,'doors',#plan.doors,'wc',#plan.wcs,'glass',name(A.glass))
  return A
 end
