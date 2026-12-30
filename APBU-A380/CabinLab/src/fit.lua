@@ -349,7 +349,8 @@ local function fit(p)
   out('BIND_DOOR',d.id,d.kind,name(a),name(a.Trigger),name(a.Part))
   placeDoor(d,a)
   a.Trigger:SetCollisionEnabled(1)
-  local r={d=d,station=a,stop=block(p,d.x,d.mid,d.z+d.h/2,d.l,7,d.h)}
+  local r={d=d,station=a}
+  if not d.ramp then r.stop=block(p,d.x,d.mid,d.z+d.h/2,d.l,7,d.h)end
   if d.kind==8 then
    A.ramp=a
    for _,o in ipairs(FindAllOf('BoxComponent')or{})do

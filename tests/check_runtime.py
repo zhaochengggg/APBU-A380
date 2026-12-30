@@ -50,12 +50,14 @@ def check_projection(data, version, signature, expected):
             assert door["plug"] >= 15
             assert art["max"][0] + door["l"] - door["travel"] < 0
         if door["kind"] == 8:
-            # At the open stop the full leaf needs to clear the threshold.
-            theta = math.radians(-98 * door["s"])
-            dx = min(x * math.cos(theta) - y * math.sin(theta)
-                     for x in (art["min"][0], art["max"][0])
-                     for y in (art["min"][1], art["max"][1]))
-            assert door["clearance"] + dx >= 5
+            # Top of the lowered ramp meets the fixed platform. A closed
+            # door has no separate invisible blocker across the opening.
+            assert len(door["ramp"]) == 4
+            assert all(abs(r[2]*door["s"]+79-90)<42 for r in door["ramp"])
+            y, z = door["lip"]
+            assert door["pivot"][0] == door["x"] and z < door["z"]
+            apron=parts('apron'+str(door['id']))
+            assert any(abs(k+t/2-z)<1 and abs(m-y)<w/2 for _,x,m,k,l,w,t,*_ in apron)
         if door["kind"] in (9, 10):
             assert not parts("apron" + str(door["id"]))
             for seat in seats:

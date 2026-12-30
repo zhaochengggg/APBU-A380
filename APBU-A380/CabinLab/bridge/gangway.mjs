@@ -4,10 +4,13 @@ export function gangways({h,meshObject,plan:P,box}){
  const active=P.doors.filter(q=>q.kind===7||q.deck===2||q.rear)
  const ground=-160
  for(const v of active){
-  const depth=v.deck===2?119:65,height=v.z-ground
+  // At the cargo door the airport platform ends at the tip of the
+  // lowered leaf. Keep the entire sweep of the ramp clear.
+  const [mouth,level]=v.lip??[v.y,v.z]
+  const depth=65,height=level-ground
   const span=height*1.36
   let w=v.kind===7?124:v.deck===2?158:134
-  const start=v.y+v.s*(span+depth),end=v.y+v.s*depth,base=v.y-v.s*3
+  const start=mouth+v.s*(span+depth),end=mouth+v.s*depth,base=mouth-v.s*3
   if(v.kind===7)P.gate={dx:v.x-860,y:start,scale:height/160}
   const boxTag='apron'+v.id
   const S=new Shape(),steel='#385164',sand='#ffb94d',white='#d0dadb'
@@ -28,20 +31,20 @@ export function gangways({h,meshObject,plan:P,box}){
   }
   const theta=Math.atan2(height,span),mid=(end+start)/2
   box(boxTag,v.x,mid-v.s*3*Math.sin(theta),ground+height/2-3*Math.cos(theta),Math.hypot(span,height),w,6,theta*180/Math.PI,-v.s*90)
-  box(boxTag,v.x,(base+end)/2,v.z-4,Math.min(v.l,w),depth+3,8)
-  S.box(steel,v.x,(base+end)/2,v.z-5,w,depth+3,10)
-  S.box(white,v.x,(base+end)/2,v.z-.9,w,depth+3,2)
+  box(boxTag,v.x,(base+end)/2,level-4,Math.min(v.l,w),depth+3,8)
+  S.box(steel,v.x,(base+end)/2,level-5,w,depth+3,10)
+  S.box(white,v.x,(base+end)/2,level-.9,w,depth+3,2)
   for(let s of [-1,1]){
    const x=v.x+s*(w*.5-3)
    box(boxTag,x,mid,ground+height/2+35,Math.hypot(span,height),5,66,theta*180/Math.PI,-v.s*90)
-   box(boxTag,x,(base+end)/2,v.z+30,5,depth-20,60)
-   S.beam(steel,[x,start,ground-2],[x,end,v.z-9],5)
-   S.beam(steel,[x,end,v.z-42],[x,mid,ground+height/2-19],5)
-   S.beam(sand,[x,end,v.z+65],[x,base+v.s*18,v.z+65],2.3)
-   S.beam(steel,[x,base+v.s*18,v.z],[x,base+v.s*18,v.z+65],2)
+   box(boxTag,x,(base+end)/2,level+30,5,depth-20,60)
+   S.beam(steel,[x,start,ground-2],[x,end,level-9],5)
+   S.beam(steel,[x,end,level-42],[x,mid,ground+height/2-19],5)
+   S.beam(sand,[x,end,level+65],[x,base+v.s*18,level+65],2.3)
+   S.beam(steel,[x,base+v.s*18,level],[x,base+v.s*18,level+65],2)
    for(let d of [0,Math.abs(start-end)*.47]){
     const y=end+v.s*d
-    S.beam(steel,[x,y,ground+16],[x,y,v.z-10-d*height/span],5)
+    S.beam(steel,[x,y,ground+16],[x,y,level-10-d*height/span],5)
     S.beam('#202933',[x-8,y,ground+19],[x+8,y,ground+19],19,14)
     S.beam(white,[x-9,y,ground+19],[x+9,y,ground+19],9,12)
    }

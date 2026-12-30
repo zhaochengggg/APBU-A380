@@ -42,6 +42,16 @@ local function model(p,holdLayout)
  for _,r in ipairs(A.doors)do
   local o=assert(meshes['Leaf'..r.d.id])
   put(o,table.unpack(r.d.pivot));r.leaf=o
+  if r.d.ramp then
+   r.panels={}
+   for _,strip in ipairs(r.d.ramp)do
+    local y,z,roll,t,length=table.unpack(strip)
+    local b=block(p,0,0,0,r.d.l-1,t,length)
+    assert(b:K2_AttachToComponent(o,FName('None'),2,2,2,false),'Ramp attachment failed')
+    b:K2_SetRelativeLocationAndRotation(V(0,y,z),R(0,0,roll),false,{},true)
+    r.panels[#r.panels+1]=b
+   end
+  end
  end
  for k,o in pairs(meshes)do
   local a,b={},{};sl:GetComponentBounds(o,a,b,{})
@@ -58,8 +68,6 @@ local function syncDoors(t)
   local src=fan.source
   fan.follower:K2_SetWorldRotation(src:K2_GetComponentRotation(),false,{},true)
  end
- local dt=math.min(.15,math.max(0,t-(A.last or t)))
- A.last=t
  for _,r in ipairs(A.doors)do
   local d,a=r.d,r.station
   local panel=a.Part
@@ -70,7 +78,7 @@ local function syncDoors(t)
     if d.travel then a.Trigger:SetBoxExtent(V(d.l*.5,25,d.h*.5),true)end
     r.mounted=true
    end
-   local angle,dx,dy,blocked=0,0,0,false
+   local angle,dx,dy,blocked,roll=0,0,0,false,0
    if d.travel then
     -- Read the game's own two-stage sideways motion every frame, even on
     -- a reversal. Only the distances change for wider or curved apertures.
@@ -82,21 +90,18 @@ local function syncDoors(t)
     angle=panel.RelativeRotation.Yaw
     blocked=math.abs(angle)<59
    else
-    -- The new low cargo port is a different shape from the original ramp.
-    local dest=a.State~=0 and 98 or 0
-    r.ang=r.ang==nil and dest or math.min(r.ang+dt*105,math.max(dest,r.ang-dt*105))
-    angle=-d.s*r.ang
-    local k=math.sin(math.min(90,r.ang)*math.pi/180)
-    dx,dy=d.clearance*k,d.s*12*k
-    blocked=r.ang<59
+    -- Original selector controls the pitch from -50 to +29 degrees.
+    -- Turn the axis to the side of this hold. Its own surface is the
+    -- collision, including while stationary or reversing mid-stroke.
+    roll=d.s*(panel.RelativeRotation.Pitch+50)
    end
-   if r.blocked~=blocked then
+   if r.stop and r.blocked~=blocked then
     r.stop:SetCollisionEnabled(blocked and 3 or 0);r.blocked=blocked
    end
-   if r.leaf and (r.dx~=dx or r.dy~=dy or r.angle~=angle)then
+   if r.leaf and (r.dx~=dx or r.dy~=dy or r.angle~=angle or r.roll~=roll)then
     put(r.leaf,d.pivot[1]+dx,d.pivot[2]+dy,d.pivot[3])
-    r.leaf:K2_SetWorldRotation(R(0,angle,0),false,{},true)
-    r.dx,r.dy,r.angle=dx,dy,angle
+    r.leaf:K2_SetWorldRotation(R(0,angle,roll),false,{},true)
+    r.dx,r.dy,r.angle,r.roll=dx,dy,angle,roll
    end
    if panel:GetCollisionEnabled()~=0 then panel:SetCollisionEnabled(0)end
   end

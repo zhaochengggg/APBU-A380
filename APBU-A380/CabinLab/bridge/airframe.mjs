@@ -34,7 +34,10 @@ const stairs=st.map(o=>({deck:o.deck,sub:o.sub,x:o.x,y:o.y,z:z(o.deck),a:o.a,l:o
 for(const o of st){const s=M.stairInfo(o);requireFit(s.angle<49 && s.clear>45,'楼梯过陡或过窄，请加长或加宽')}
 const units=list('door').map((o,i)=>{
  let kind=o===fwd?7:o===freight?8:exits.includes(o)?(o.side>0?10:9):0
- const pivot=M.hinge(h,o);pivot[2]+=baseZ
+ // The cargo station is a bottom-hinged ramp. Its cabin-side face
+ // sits on the sill when the game lowers it.
+ const pivot=kind===8?[o.x,o.y-o.side*(h.skin-.16),z(o.deck)]:M.hinge(h,o)
+ if(kind!==8)pivot[2]+=baseZ
  return {id:i+1,kind,rear:o===aft,x:o.x,y:o.y,z:z(o.deck),s:o.side,l:o.l,h:o.h,pivot,deck:o.deck,
   mid:M.half(h,o.x,M.floorZ(h,o.deck)+o.h*.5)*o.side}
 })

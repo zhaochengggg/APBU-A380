@@ -86,8 +86,20 @@ export function serviceArea(ctx,chunks){
    continue
   }
   if(d.kind!==8)continue
-  const leaf=ctx.report.meshes['Leaf'+d.id]
-  d.clearance=12+max(abs(leaf.min[1]),abs(leaf.max[1]))
+  // Follow the cargo skin in four strips. Each box rotates with the
+  // visual leaf, so a partially open ramp is a real sloping surface.
+  const yy=z=>M.half(h,d.x,d.z-Z+z)-abs(d.y)
+  d.ramp=[]
+  for(let j=0;j<4;j++){
+   const z0=d.h*j/4,z1=d.h*(j+1)/4,y0=yy(z0),y1=yy(z1)
+   const lean=atan2(y1-y0,z1-z0),t=h.skin*cos(lean)
+   d.ramp.push([d.s*((y0+y1)/2+cos(lean)*t/2),(z0+z1)/2-sin(lean)*t/2,
+                d.s*lean*deg,t,hypot(y1-y0,z1-z0)+.6])
+  }
+  const a=79/deg
+  d.lip=[d.pivot[1]+d.s*(cos(a)*yy(d.h)+sin(a)*d.h),
+         d.z-sin(a)*yy(d.h)+cos(a)*d.h]
+  requireFit(d.ramp.every(r=>abs(r[2]*d.s+79-90)<42)&&d.lip[1]>-141,'货舱门放下时斜率超出步行范围')
  }
  const scale=h.len/3960,root=h.width/2
  const wing=P.doors.find(o=>o.kind===10)
