@@ -94,11 +94,13 @@ def compile_gate(plan, multiplier, folder, *, crew=False):
         assembler = shutil.which("ml64.exe",path=env["PATH"])
         if not assembler:
             raise RuntimeError("找不到 x64 MASM 编译器")
-        subprocess.run([assembler, "/nologo", "/c", "/Focargo_frame.obj", root/"native/cargo_frame.asm"],
-                       env=env, cwd=tmp, check=True)
+        frames = ["cargo_frame", "surfaces"]
+        for source in frames:
+            subprocess.run([assembler, "/nologo", "/c", f"/Fo{source}.obj", root/f"native/{source}.asm"],
+                           env=env, cwd=tmp, check=True)
         defines = ["/DCABINLAB_CREW"] if crew else []
         subprocess.run([compiler,*defines,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
-                        "/I.",root/"native/passengers.cpp","cargo_frame.obj","/link","/INCREMENTAL:NO","/OUT:gate.dll",
+                        "/I.",root/"native/passengers.cpp",*[f"{s}.obj" for s in frames],"/link","/INCREMENTAL:NO","/OUT:gate.dll",
                         "/IMPLIB:gate.lib","onecore.lib"],env=env,cwd=tmp,check=True)
         os.replace(Path(tmp)/'gate.dll',dll)
     path = "./CabinLabCrew.dll" if crew else dll.as_posix()

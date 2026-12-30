@@ -14,6 +14,13 @@
 #include "cabin.hpp"
 #include "fixed_cargo.hpp"
 
+// Read-only operands for the passenger surface lookup in surfaces.asm.
+extern "C" {
+    extern const double UpperDeckZ = geometry.upperFloor;
+    extern const double MainSurfaceZ = geometry.mainFloor + 1.0;
+    extern const double UpperSurfaceZ = geometry.upperFloor + 1.0;
+}
+
 namespace {
 using byte = unsigned char;
 constexpr int capacity = sizeof(seatOrder) / sizeof(int);
@@ -88,7 +95,7 @@ bool configure() {
     static_assert(sizeof(rowX) / sizeof(float) == (capacity+1)/2);
     memcpy(seats+capacity,rowX,sizeof rowX);
     constexpr auto doorOffset=sizeof seatOrder+sizeof rowX;
-    static_assert(doorOffset+sizeof doorStations<=512 && sizeof geometry<=512);
+    static_assert(doorOffset+sizeof doorStations<=512 && 512+sizeof geometry<=4096);
     auto stations=reinterpret_cast<byte*>(seats)+doorOffset;
     memcpy(stations,doorStations,sizeof doorStations);
     const auto cabinSpace=reinterpret_cast<CabinBounds*>(seats+128);
@@ -116,7 +123,7 @@ bool configure() {
         0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000,
         0x4917000,0x4918000,0x491e000,0x4920000,0x4929000,0x4941000,
         0x4925000,0x4926000,0x492c000,0x493d000,0x493e000,0x4940000,
-        0x49e7000,0x4ae7000,0x4b55000,
+        0x49e7000,0x4ae7000,0x4b55000,0x495b000,0x4a89000,
         0x4a95000,0x4a52000,0x4a6b000,0x4a9e000,0x4a8e000,0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
     constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
     DWORD original[pageCount]{};

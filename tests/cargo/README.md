@@ -7,7 +7,8 @@
 在仓库根目录运行，使用新标签保留之前的日志。第二个位置参数是标签，第三个是本地编译的压缩包。
 
 ```powershell
-python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R7.zip all
+python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R8.zip all
+python -B tests/cargo/check.py $QaRoot trial2 out/A380-Native-Coop-02-R8.zip spills
 ```
 
 | 末尾参数 | 复查内容 |
@@ -17,6 +18,7 @@ python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R7.zip all
 | rotate | 两边被占后原版自动转向 |
 | edge | 钢琴占最后四格，检查超过 32767 的编号 |
 | late | 晚加入、两个身份字段相同的箱子，取下再绑 |
+| spills | 复用同一双进程环境，检查原生溢水、扩散、两个客舱的呕吐物、拖把清理计数和两端同步。另见[测试条件](../../docs/native-review.md) |
 | capacity | 单独启动房主，暂停机舱业务更新，逐格绑货并核对 60 件物品和绑带 |
 
 可单独使用 bike、piano 或 race 排查失败步骤。对应测试用 Lua 仅在测试副本临时加载，不能随玩家包分发。测试结果和游戏文件不要提交。

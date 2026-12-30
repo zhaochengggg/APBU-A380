@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
-    "edge": ("piano",), "late": (), "capacity": (),
+    "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
     "piano": ("piano",),
@@ -54,7 +54,7 @@ def load_kit(path, case):
         hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
         require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
-    source = {"late":"late.lua", "capacity":"capacity.lua"}.get(case, "concurrent.lua")
+    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
     return preamble + lua + b'\n' + probe.encode() + b'\n', lib
 
@@ -240,6 +240,28 @@ def verify_late(logs):
 
 
 
+def verify_spills(logs):
+    require('[A38] SPILL_DONE host 0 4' in logs['host'], 'expected four mop credits and no spill left')
+    require('[A38] SPILL_DONE guest 0' in logs['guest'], 'guest still has a spill')
+    def xyz(v):
+        return tuple(map(float,v.split(',')))
+    points = {}
+    for side, text in logs.items():
+        rows = [s.split('[A38] SPILL ',1)[1].split() for s in text.splitlines() if '[A38] SPILL ' in s]
+        require(len(rows)==4, f'{side} unexpected spill count {rows}')
+        for who,kind,at,sphere,visual in rows:
+            v = xyz(at)
+            require(who==side and math.dist(v,xyz(sphere))<.1 and math.dist(v,xyz(visual))<2,
+                    f'{side} misaligned collision or mesh {at} {sphere} {visual}')
+            points[side,kind,v[2]] = v
+        for k,expected in [('6',(-541,215,251)),('4',(620,-70,251)),('4',(405,-70,475))]:
+            require(math.dist(points[side,k,expected[2]],expected)<.1, f'{side} incorrect source {expected}')
+        puddle = points[side,'3',251]
+        require(math.dist(puddle,points[side,'6',251])<250, f'{side} distant spread {puddle}')
+    require(math.dist(points['host','3',251],points['guest','3',251])<.1, 'water spread was not replicated')
+    print('PASS spills: both decks, lavatory, water propagation, four mop credits and peer cleanup')
+
+
 def main():
     global ROOT
     require(len(sys.argv) in (4,5), __doc__)
@@ -256,6 +278,8 @@ def main():
         host.start(body,lib,port)
         ready='[A38] JOIN_READY both_stowed' if case=='late' else '[A38] MP_HOST '
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
+        if case=='spills':
+            done='[A38] SPILL_DONE '
         start=time.monotonic()
         while time.monotonic()-start<(100 if case=='capacity' else 62):
             host.refresh()
@@ -281,7 +305,9 @@ def main():
         require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='late':
+    if case=='spills':
+        verify_spills(logs)
+    elif case=='late':
         verify_late(logs)
     else:
         verify(logs,case)

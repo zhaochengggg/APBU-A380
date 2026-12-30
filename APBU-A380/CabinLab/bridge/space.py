@@ -65,8 +65,19 @@ def envelope(plan):
                   monitorBottom=z-30,monitorTop=z+270,
                   dock=dock,dockCeiling=dock[2]+40)
 
+    # Same pan origin used to position SM_Toilet in fit.lua. The game owns
+    # the source offset and spreads water from the resulting hazard.
+    lavs = plan["wcs"]
+    if not lavs or len(lavs[0]["pan"]) != 3:
+        raise ValueError("缺少原版马桶的安装位置")
+    main, upper = (h[2] for h in plan["hull"][:2])
+    pan = lavs[0]["pan"]
+    if not main < upper or pan[2] not in (main, upper):
+        raise ValueError("马桶与客舱地板高度不一致")
+    fields.update(pan=pan,mainFloor=main,upperFloor=upper)
+
     def value(key, number):
-        if key == 'dock':
+        if key in ("dock", "pan"):
             return '{' + ','.join(fmt(x) for x in number) + '}'
         if key == 'windowRows':
             return '{' + ','.join(fmt(x, 'f') for x in number) + '}'

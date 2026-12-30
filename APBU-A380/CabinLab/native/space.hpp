@@ -2,6 +2,7 @@
 // placement checks. Preserve the different extents for each operation.
 #pragma once
 #include <cstddef>
+extern "C" void PassengerSurface();
 struct CabinBounds {
     double aft,fore,taper,radius,slope,lower,upper,roofEdge,roofLimit;
     double sill,tailSlope,wingStart,outer,trailing,leading,wingMin,wingMax;
@@ -17,11 +18,19 @@ struct CabinBounds {
     float cabinBack;
     double monitorAft,monitorFront,monitorBottom,monitorTop;
     double dock[3],dockCeiling;
+    double pan[3],mainFloor,upperFloor;
+    void (*passengerSurface)() = PassengerSurface;
 };
 namespace space27472029 {
 using byte=unsigned char;
 struct Anchor { int coordinate,stock; std::size_t member; };
 constexpr Anchor anchors[]={
+    // Toilet overflow and splash sound only. The original pan vector
+    // is also used by the stock mesh builder and must remain untouched.
+    {0x4a997d9,0x98d9468,offsetof(CabinBounds,pan)},
+    {0x4a997ec,0x98d9478,offsetof(CabinBounds,pan)+16},
+    {0x4a99802,0x98d9470,offsetof(CabinBounds,pan)+8},
+    {0x4a99845,0x98d9468,offsetof(CabinBounds,pan)},
     // The feed refreshes only while the local viewer is inside the cockpit.
     // Translate just this test. Leave power, quality and cadence to TJPlane.
     {0x4a9e124,0x85fd758,offsetof(CabinBounds,monitorAft)},
@@ -155,7 +164,15 @@ constexpr int tools=0x98d8fd0;
 constexpr int glassHeight=0x4aa9e0b;
 constexpr int face=0x4a620ad;
 constexpr byte ids[]={1,1,2,3,53,4,45,11,46,11,11,51,52,49};
+constexpr int vomitHeight=0x4a89633, spreadRead=0x495b0d5, spreadWrite=0x495b110;
 inline bool matches(const byte *base) {
+    // Check the saved passenger Z, the load/store of floor+1, and the
+    // contiguous (Y,Z) pair saved by the toilet water propagation branch.
+    if(memcmp(base+0x4a895fb,"\xf2\x0f\x11\x45\x1f",5) ||
+       memcmp(base+vomitHeight,"\xf2\x0f\x10\x05\x6d\x14\xe1\x02\xf2\x0f\x11\x45\x07",13) ||
+       memcmp(base+0x495b0a3,"\xf2\x0f\x11\x45\x90",5) ||
+       memcmp(base+spreadRead,"\xf2\x0f\x10\x4d\x88",5) ||
+       memcmp(base+spreadWrite,"\xf2\x0f\x11\x4c\x24\x68",6)) return false;
     constexpr double stockDock[]={968,-148,0};
     static_assert(sizeof stockDock == sizeof(CabinBounds::dock));
     for(auto origin:dockOrigins)
@@ -177,6 +194,14 @@ inline void fit(byte *base,const CabinBounds *layout) {
         int delta=shape+int(v.member)-v.coordinate-4;
         memcpy(base+v.coordinate,&delta,4);
     }
+    // Replace only the constant Z load with an indirect call through
+    // the read-only layout. Leave the native passenger action and XY alone.
+    const int surface=shape+int(offsetof(CabinBounds,passengerSurface))-vomitHeight-6;
+    memcpy(base+vomitHeight,"\xff\x15\0\0\0\0\x66\x90",8);
+    memcpy(base+vomitHeight+2,&surface,4);
+    // MOVSD -> MOVUPD on both ends. The low lane still gets the original
+    // Y clamp. The high lane carries source Z to the new puddle unchanged.
+    base[spreadRead]=base[spreadWrite]=0x66;
     const int height=shape+int(offsetof(CabinBounds,glassZ))-glassHeight-7;
     memcpy(base+glassHeight,"\x48\x8b\x05",3);
     memcpy(base+glassHeight+3,&height,4);

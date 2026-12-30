@@ -189,6 +189,20 @@ def check_projection(data, version, signature, expected):
     assert len(set(map(tuple, service['faults']))) == 10
     header = passengers.aircraft(p)
     assert "double faults" in header
+    # Model, original pan, and native overflow must share one origin.
+    x, y, z = wc["pan"]
+    assert z == p["baseZ"] and tuple(wc["pan"]) != (-650,137,0)
+    assert "{" + ",".join(map(ladders.fmt, (x,y,z))) + "} /* pan */" in header
+    # The stock source is 42 cm ahead of the bowl. Check that this
+    # offset still reaches the lavatory floor and misses the vanity.
+    assert any(abs(x+42-a) < length/2 and abs(y-b) < width/2 and abs(z-c-height/2) < 1
+               for _,a,b,c,length,width,height,*_ in parts("deck0"))
+    assert all(abs(x+42-a) > length/2 or abs(y-b) > width/2
+               for _,a,b,c,length,width,*_ in parts("basin"))
+    for deck, key in enumerate(("mainFloor", "upperFloor")):
+        floor = p["hull"][deck][2]
+        assert f"{ladders.fmt(floor)} /* {key} */" in header
+        assert all(seat["z"] == floor for seat in seats if seat["d"] == deck)
     assert "/* windowRows */" in header and "/* headLimit */" in header
     assert all(ladders.fmt(x-20, "f") in header for x,y,z in rows)
     # The cabin ladder permits the interior approach. The exterior ladder
@@ -265,6 +279,7 @@ def run():
                        for tag,slots in re.findall(r"\[(\d+)\]=\{([\d,]+)\}",cargo)}
             assert encoded == {tag: sorted(ids[b] for b in range(len(ids)) if mask & (1<<b))
                                for mask,tag in tags.items()}
+            assert not re.search(r"spawn\([^,]+,\s*['\"]TJHazard", code)
             assert "makePrompt" not in code and "K2_DrawText" not in code
             # Reject fake tickets and success states even if a scripted flight ends.
             assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)
