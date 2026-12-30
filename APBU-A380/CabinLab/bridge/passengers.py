@@ -1,5 +1,6 @@
 """Build the offline gate adapter locally. Validate all generated coordinates before compilation."""
 import os, hashlib
+from ladders import ladders
 from pathlib import Path
 import subprocess
 import shutil
@@ -53,7 +54,7 @@ def aircraft(plan):
     # over the pylon, reachable from the top side of the wing.
     mounts = [[x - 40, y, z - 25] for x,y,z in service["engine"]]
     config += vectors("mounts", mounts, 2)
-    return config
+    return config+ladders(plan)
 
 def compile_gate(plan, multiplier, folder):
     if type(multiplier) is not int or multiplier not in (1,2,3):
@@ -70,7 +71,7 @@ def compile_gate(plan, multiplier, folder):
     target = Path(folder).resolve()
     if target != Path(folder).absolute():
         raise ValueError("请使用离线项目实际路径")
-    signature = hashlib.sha256(config.encode("ascii") + (root/"native/passengers.cpp").read_bytes()).hexdigest()[:16]
+    signature = hashlib.sha256(config.encode("ascii") + (root/"native/passengers.cpp").read_bytes() + (root/"native/ladder.hpp").read_bytes()).hexdigest()[:16]
     dll = target / f"CabinLabPassengers-{signature}.dll"
     with TemporaryDirectory(prefix="gate-",dir=target) as tmp:
         (Path(tmp)/"cabin.hpp").write_text(config,encoding="ascii")
@@ -84,12 +85,15 @@ def compile_gate(plan, multiplier, folder):
     path = dll.as_posix()
     if any(c in path for c in ("'", "\n", "\r")):
         raise ValueError("不支持的组件路径")
-    return f"""local function installGate()
+    return f"""local selectHatch,selectWing
+local function installGate()
  local enable,why=package.loadlib('{path}','CabinLabPassengers')
  if not enable or not enable(true) then
   out('GATE_LOAD_FAILED',why or '27472029 mismatch')
   error('Offline passenger component unavailable')
  end
+ selectHatch=assert(package.loadlib('{path}','CabinLabHatch'))
+ selectWing=assert(package.loadlib('{path}','CabinLabWing'))
  out('NATIVE_GATE',{multiplier},{len(order)})
 end
 """

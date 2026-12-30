@@ -37,115 +37,33 @@ local function nearAim(c,pt,maxDist,limit)
  return dist<maxDist and dot>limit
 end
 
--- Station 34 in the demo climbs a curve fixed in world space. These rails
--- use the same inputs on the new shell. Keep the real crew and camera
--- ticking, move the normal capsule with sweeps and release it at either end.
-local function ladderAt(c,manual)
- local v=loc(c)
- local foot=v.Z-c.CapsuleComponent:GetScaledCapsuleHalfHeight()
- local cabin,wing=plan.hatch,plan.service.ladder
- local function ends(o,tag,range)
-  if not o then return end
-  local p=o.path
-  for _,top in ipairs({false,true})do
-   local at=p[top and #p or 1]
-   local tx=top and o.x or at[1]
-   local ty=tag=='wing' and (top and 34 or at[2]-30) or at[2]
-   if math.abs(foot-at[3])<42 and (v.X-tx)^2+(v.Y-ty)^2<range^2 then
-    if manual or (v.X-tx)^2+(v.Y-ty)^2<56^2 or nearAim(c,{tx,ty,at[3]+(top and 8 or 94)},194,.49)then
-     return o,tag,top
-    end
-   end
-  end
- end
- local o,tag,top=ends(cabin,'cabin',113)
- if o then return o,tag,top end
- if v.Y>plan.width*.5+8 or foot>plan.roofZ-40 then return ends(wing,'wing',131)end
-end
-local function lid(A,closed)
- if valid(A.cover)then A.cover:SetCollisionEnabled(closed and 3 or 0)end
- if A.meshes and valid(A.meshes.HatchCover)then A.meshes.HatchCover:SetVisibility(closed,false)end
-end
-local function dismount(A,why)
- local climb=A.climb
- if not climb then return end
- A.climb=nil
- local c=climb.crew
- if valid(c)then
-  local m=c.CharacterMovement
-  if valid(m)and m.MovementMode==5 and not valid(c.ClimbLadder)then
-   m:StopMovementImmediately();m:SetMovementMode(3,0)
-  end
-  out('LADDER_OFF',climb.tag,why,vec(loc(c)),c:IsActorTickEnabled(),name(c.Held))
- end
-end
-local function onRail(path,d)
- local a=path[1]
- for i=2,#path do
-  local b=path[i]
-  local l=math.sqrt((b[1]-a[1])^2+(b[2]-a[2])^2+(b[3]-a[3])^2)
-  if l>.001 and d<=l then
-   local f=d/l
-   return a[1]+f*(b[1]-a[1]),a[2]+f*(b[2]-a[2]),a[3]+f*(b[3]-a[3])
-  end
-  d=d-l;a=b
- end
- return table.unpack(a)
-end
-local function startClimb(A,c,o,tag,top,t,help)
- if A.climb or valid(c.ClimbLadder) or t<(A.untilLadder or 0)then return false end
- local v=loc(c);local hh=c.CapsuleComponent:GetScaledCapsuleHalfHeight()
- local path=o.path
- local total=0
- for j=2,#path do
-  local a,b=path[j-1],path[j]
-  total=total+math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2)
- end
- local m=c.CharacterMovement
- if tag=='cabin'then lid(A,false)end
- m:StopMovementImmediately();m:SetMovementMode(5,0)
- A.climb={crew=c,tag=tag,path=path,hh=hh+2.5,d=top and total or 0,total=total,
-  starting=true,top=top,since=t}
- out('LADDER_ON',tag,top,vec(v),name(c.Held))
- return true
-end
-local function climbStep(A,c,t,dt,axis,jump,alive,help)
- local climb=A.climb
+-- The original climb target uses one rail at a time. This lab is
+-- standalone. Select the fitted rail near the player and hold it stable
+-- until the game releases the ladder. Never drive or relocate the crew.
+local function selectRail(A,c,q)
+ if not selectHatch then return end
+ local climbing=valid(c.ClimbLadder)
  local h=plan.hatch
- if h and A.cover:GetCollisionEnabled()==0 and (not climb or climb.tag~='cabin')then
-  local v=loc(c)
-  if math.abs(v.X-h.x)>h.l/2+23 or math.abs(v.Y-h.y)>h.w/2+23 or math.abs(v.Z-h.ht)>67 then lid(A,true)end
- end
- if not climb then return end
- if not alive or name(c)~=name(climb.crew) or valid(c.ClimbLadder) or jump then
-  dismount(A,jump and 'space' or 'stop');A.untilLadder=t+.26;return
- end
- local m=c.CharacterMovement
- if m.MovementMode~=5 then dismount(A,'interrupted');return end
- local v=loc(c)
- local nextD=math.max(0,math.min(climb.total,climb.d+axis*dt*176))
- if climb.starting then nextD=climb.d end
- local x,y,z=onRail(climb.path,nextD);z=z+climb.hh
- local d=math.sqrt((x-v.X)^2+(y-v.Y)^2+(z-v.Z)^2)
- if d>175 then dismount(A,'relocated');return end
- if climb.starting and d>1 then
-  local k=math.min(1,dt*385/d)
-  x=v.X+(x-v.X)*k;y=v.Y+(y-v.Y)*k;z=v.Z+(z-v.Z)*k
- else climb.starting=false end
- m:StopMovementImmediately()
- local hit={}
- c:K2_SetActorLocation(world(x,y,z),true,hit,false)
- local q=loc(c)
- if (q.X-x)^2+(q.Y-y)^2+(q.Z-z)^2>3^2 then
-  climb.stopped=climb.stopped or t
-  if t-climb.stopped>.32 then
-   out('LADDER_BLOCK',vec(q),x,y,z,name(hit.Component))
-   dismount(A,'blocked');help('梯口被挡住，请移开障碍再试')
+ if not climbing then
+  local inner=h and math.abs(q.X-h.x)<350 and math.abs(q.Y-h.y)<234 and q.Z>h.q-14 or false
+  if inner~=A.innerRail then
+   if inner then assert(selectHatch(true))else assert(selectWing(true))end
+   local w=plan.service.ladder
+   if inner then
+    move(A.nativeLadder,h.x,h.y-28,(h.q+h.ht)/2+60)
+   else
+    move(A.nativeLadder,w.x,(w.path[1][2]+30)*.5,(w.foot+w.top)*.5+60)
+   end
+   A.innerRail=inner
   end
-  return
  end
- climb.stopped=nil;climb.d=nextD
- if not climb.starting and ((nextD<=0 and axis<0)or(nextD>=climb.total and axis>0))then
-  dismount(A,axis<0 and 'bottom'or'top');A.untilLadder=t+.34
+ if h and valid(A.cover)then
+  local crossing=math.abs(q.X-h.x)<h.l/2+25 and math.abs(q.Y-h.y)<h.w/2+25 and math.abs(q.Z-h.ht)<65
+  local open=(A.innerRail and climbing)or(A.lidOpen and crossing and not c.bLost)or false
+  if A.lidOpen~=open or A.lidArt~=A.meshes then
+   A.cover:SetCollisionEnabled(open and 0 or 3)
+   if A.meshes and valid(A.meshes.HatchCover)then A.meshes.HatchCover:SetVisibility(not open,false)end
+   A.lidArt=A.meshes;A.lidOpen=open
+  end
  end
 end

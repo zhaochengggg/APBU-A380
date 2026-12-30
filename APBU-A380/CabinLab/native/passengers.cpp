@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cwchar>
+#include "ladder.hpp"
 #include "cabin.hpp"
 
 namespace {
@@ -29,7 +30,7 @@ bool configure() {
     auto base = reinterpret_cast<byte*>(GetModuleHandleW(nullptr));
     const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
         base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    if (pe->OptionalHeader.SizeOfImage != 0xA6C5000) return false;
+    if (pe->OptionalHeader.SizeOfImage != 0xA6C5000 || !ladder::matches(base)) return false;
 
     // Two plane-local tables in the writable gameplay data section.
     // The same ten indices are used by icing, leaks and repairs.
@@ -64,7 +65,7 @@ bool configure() {
     MEM_EXTENDED_PARAMETER param{};
     param.Type = MemExtendedParameterAddressRequirements;
     param.Pointer = &range;
-    auto seats = static_cast<int*>(VirtualAlloc2(GetCurrentProcess(),nullptr,4096,
+    auto seats = static_cast<int*>(VirtualAlloc2(GetCurrentProcess(),nullptr,8192,
         MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE,&param,1));
     if (!seats) return false;
     memcpy(seats,seatOrder,sizeof seatOrder);
@@ -89,7 +90,9 @@ bool configure() {
     int beginOffset = int(reinterpret_cast<uintptr_t>(seats) - uintptr_t(base+first+7));
     int endOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+last+7));
     int rowOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+routeRows+7));
-    constexpr std::size_t pages[] = {0x4a4d000,0x4a53000,0x4a58000,0x4a73000};
+    constexpr std::size_t pages[] = {0x4a4d000,0x4a53000,0x4a58000,0x4a73000,
+        0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a29000,
+        0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000};
     constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
     DWORD original[pageCount]{};
     int count=0;
@@ -99,6 +102,7 @@ bool configure() {
     }
     const bool ready = count == pageCount;
     if (ready) {
+        ladder::fit(base,reinterpret_cast<Rail*>(seats+1024),exterior);
         memcpy(base+ice,faults,sizeof faults);
         memcpy(base+engines,mounts,sizeof mounts);
         memcpy(base+routeRows+3,&rowOffset,sizeof rowOffset);
@@ -124,4 +128,17 @@ bool configure() {
 extern "C" __declspec(dllexport) int CabinLabPassengers(void*) {
     static const bool active = configure();
     return active ? 1 : 0;
+}
+
+// One local player in the standalone lab. Only a complete, previously
+// compiled rail can be selected. There is no path or actor input.
+extern "C" __declspec(dllexport) int CabinLabWing(void*) {
+    if (!ladder::mounted) return 0;
+    *ladder::mounted=exterior;
+    return 1;
+}
+extern "C" __declspec(dllexport) int CabinLabHatch(void*) {
+    if (!ladder::mounted) return 0;
+    *ladder::mounted=cabin;
+    return 1;
 }

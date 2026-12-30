@@ -204,7 +204,7 @@ function Hold:inputsTick(t)
  local req=self.request;self.request=nil
  local left=edge(self.inputs,pc,'LeftMouseButton',t)
  local alt=edge(self.inputs,pc,'E',t)
- if self.p.F.bCrashed or self.s.Phase>=6 or not handsFree(c,pc)or planeState.climb or valid(c.ClimbLadder)then self.reclaim=nil;return end
+ if self.p.F.bCrashed or self.s.Phase>=6 or not handsFree(c,pc)or valid(c.ClimbLadder)then self.reclaim=nil;return end
  if self.reclaim then
   if req or left or alt or tapped(pc,'Q')or tapped(pc,'RightMouseButton')or (self.grabTime or -100)>self.reclaim.t then self.reclaim=nil
   else reclaimDropped(self,t)end

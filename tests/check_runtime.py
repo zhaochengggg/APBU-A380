@@ -12,6 +12,7 @@ CABIN = ROOT / "APBU-A380" / "CabinLab"
 sys.path.insert(0, str(CABIN / "bridge"))
 import snapshots  # noqa: E402
 import passengers  # noqa: E402
+import ladders  # noqa: E402
 
 
 def check_projection(data, version, signature, expected):
@@ -120,6 +121,11 @@ def check_projection(data, version, signature, expected):
                        for _, a,b,c,length,width,*_ in parts("wing")), (index,x,y,z)
     assert "HatchCover" in meshes and parts("roofWalk") and parts("guard")
     for ladder in (p["hatch"], service["ladder"]):
+        knots = list(ladders.sample([a[1:] for a in ladder["rungs"]]))
+        assert len(knots) == 39
+        assert all(math.isclose(math.hypot(ny,nz),1) for _,_,ny,nz,_ in knots)
+        assert all(q[4] > v[4] for v,q in zip(knots,knots[1:]))
+        assert all(abs(k[0]-ladder["x"])<.01 for k in ladder["rungs"])
         path = ladder["path"]
         assert abs(path[-1][2] - p["roofZ"]) < 5
         assert abs(path[-1][1]) < 2
@@ -169,6 +175,7 @@ def run():
             # Reject fake tickets and success states even if a scripted flight ends.
             assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)
             assert not re.search(r"spawn\(\w+,\s*['\"]TJPassenger", code)
+            assert all(i not in code for i in ("startClimb(", "climbStep(", "serviceHazards(", "SetMovementMode(5"))
             assert "ServerWorkCargo(" in code
             assert "SetGlobalTimeDilation" not in code and "ServerPilot(" not in code
 

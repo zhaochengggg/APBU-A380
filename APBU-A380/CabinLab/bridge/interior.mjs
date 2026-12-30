@@ -128,11 +128,11 @@ export function interior(c){
   for(let s of [-1,1]){
    lid.box(brass,0,s*(W/2-3),.2,L,4,.6)
    lid.box(edge,s*(L/2-3),0,.2,4,W,.6)
-   let a=x-L/2+3,b=y+s*(W*.5-3)
+   let a=x+s*(L/2-3),b=y-28
    B.beam(navy,[a,b,q],[a,b,ht+15],1.6)
-   B.beam(edge,[x-L/2,b,ht+22],[x+L/2-1,b,ht+22],1.9)
+   B.beam(edge,[a,b,ht+15],[a,b,ht+22],1.9)
   }
-  for(let v=q+18;v<ht;v+=22)B.beam(brass,[x-L/2+3,y-W/2+3,v],[x-L/2+3,y+W/2-3,v],1.8)
+  for(let v=q+18;v<ht;v+=22)B.beam(brass,[x-L/2+3,y-28,v],[x+L/2-3,y-28,v],1.8)
   for(let s of [-1,1])B.box(brass,x,y+s*(W*.5+3),q+1,L,5,2)
   if(!P.hatch){
    P.hatch={x,y,q,ht,l:L,w:W}

@@ -1,7 +1,6 @@
 -- Use the original item actors, trigger volumes and station callbacks whenever available.
 local function deckSystems(p,s,c,pc)
  local A=planeState
- local clock=nil
  local release=nil
  local released=pcall(function()
   RegisterHook('/Script/TrashJet.TJCrew:ServerRelease',function(ctx)
@@ -38,10 +37,7 @@ local function deckSystems(p,s,c,pc)
  end
  local function operate(q,manual)
   if manual==nil then manual=true end
-  if A.climb then return true end
-  local t=gs:GetTimeSeconds(s)
-  local o,tag,top=ladderAt(c,manual)
-  if o and not valid(c.ClimbLadder) then return startClimb(A,c,o,tag,top,t,help)end
+  if valid(c.ClimbLadder)then return true end
   local radio=A.radio
   if valid(radio) and q.Z>plan.roofZ+42 and math.abs(q.X-plan.radio[1])<143 and math.abs(q.Y)<88
    and (manual or nearAim(c,plan.radio,195,.61))then
@@ -73,7 +69,7 @@ local function deckSystems(p,s,c,pc)
    if manual and a.State==old then help('请靠近门把手再试一次')end
    return true
   end
-  if manual then help('靠近舱门、竖梯或机顶天线再按 F9')end
+  if manual then help('靠近舱门或机顶天线再按 F9')end
   return false
  end
  A.operate=operate
@@ -82,8 +78,7 @@ local function deckSystems(p,s,c,pc)
   c=who or c;pc=ctrl or pc
   if not valid(c)or not valid(pc)or not valid(p)or not valid(s)then return end
   local q=loc(c)
-  local dt=clock and math.max(0,math.min(.08,t-clock)) or 0
-  clock=t
+  selectRail(A,c,q)
   local alive=not c.bLost and not valid(c.Seat) and not p.F.bCrashed and s.Phase<6
   local current=c.Held
   -- The artificial horizon's native update resets its offset each frame.
@@ -115,7 +110,7 @@ local function deckSystems(p,s,c,pc)
   -- The native interaction trace can reach a seat through the curved
   -- wall. While outside, suspend seat queries only. No seat mesh,
   -- passenger, walking collision or pilot station changes.
-  local outside=A.climb~=nil or math.abs(q.Y)>plan.width*.5 or q.Z>plan.roofZ
+  local outside=valid(c.ClimbLadder) or math.abs(q.Y)>plan.width*.5 or q.Z>plan.roofZ
   if A.seatQueryOff~=outside then
    for _,r in ipairs(A.seatTargets or {})do
     if valid(r.o)then r.o:SetCollisionEnabled(outside and 0 or r.mode)end
@@ -123,19 +118,6 @@ local function deckSystems(p,s,c,pc)
    A.seatQueryOff=outside
   end
   local usable=alive and handsFree(c,pc)
-  if A.climb and not gs:IsGamePaused(c)then
-   local axis=usable and ((tapped(pc,'W')and 1 or 0)-(tapped(pc,'S')and 1 or 0))or 0
-   climbStep(A,c,t,dt,axis,usable and tapped(pc,'SpaceBar'),alive,help)
-  elseif not A.climb then
-   climbStep(A,c,t,dt,0,false,alive,help)
-   if usable then
-    local o,tag,top=ladderAt(c,false)
-    if o and A.ladderHint~=o then
-     help(top and 'E 爬下梯子   W / S 上下   空格松手' or 'E 爬梯子   W / S 上下   空格松手')
-    end
-    A.ladderHint=o
-   end
-  end
   -- A release event cancels retention immediately, even on the same frame as
   -- a native closet return. Never re-grab a manually released item.
   if release and released and alive and not valid(current)and t-release.t<=.2 and t>=release.t then
@@ -174,12 +156,12 @@ local function deckSystems(p,s,c,pc)
   -- Give native E (buttons, handles, engines, seats) first refusal. The
   -- fallback runs next frame only if no native interaction consumed the tap.
   if A.pendingE and t>A.pendingE then
-   if usable and t-A.pendingE<.24 and A.lastInteraction<A.pendingE-.055 and not A.climb then
+   if usable and t-A.pendingE<.24 and A.lastInteraction<A.pendingE-.055 and not valid(c.ClimbLadder)then
     operate(q,false)
    end
    A.pendingE=nil
   end
-  if edge(keys,pc,'E',t)and usable and not A.climb and not valid(c.ClimbLadder)then A.pendingE=t end
+  if edge(keys,pc,'E',t)and usable and not valid(c.ClimbLadder)then A.pendingE=t end
   if edge(keys,pc,'F9',t)and usable then operate(q,true)end
  end
  return tick

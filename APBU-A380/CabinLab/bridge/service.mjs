@@ -200,11 +200,13 @@ export function serviceArea(ctx,chunks){
  const path=[],rungs=[]
  const crown=sect.hi+Z
  let prev=-99
- for(let z=foot+7;z<crown-22;z+=2){
+ for(let z=foot+12;z<crown-10;z+=2){
   const y=M.half(h,lx,z-Z)+7
   if(!rungs.length||hypot(z-prev,y-rungs.at(-1)[1])>=23){rungs.push([lx,y,z]);prev=z}
  }
- for(let y=rungs.at(-1)[1]-20;y>=35;y-=21)rungs.push([lx,y,Z+M.arcHeight(sect,y)+7])
+ const shoulder=rungs.at(-1)[1]
+ for(let y=shoulder-20;y>73;y-=20)rungs.push([lx,y,Z+M.arcHeight(sect,y)+7])
+ rungs.push([lx,62,crown+8])
  const shift=(a,dx)=>[a[0]+dx,a[1],a[2]]
  for(const side of [-1,1])B.path(gold,rungs.map(p=>shift(p,side*20.5)),2.7)
  for(const p of rungs){
@@ -218,7 +220,7 @@ export function serviceArea(ctx,chunks){
   path.push([lx,y+43,z])
  }
  path.push([lx,path.at(-1)[1]-10,crown+5],[lx,37,crown+5],[lx,0,crown+.4])
- service.ladder={x:lx,foot,top:crown,path}
+ service.ladder={x:lx,foot,top:crown,path,rungs}
  // The stock aircraft has a railed roof walk. Cover the approach as well
  // as the antenna, leaving exactly one break at the starboard ladder.
  const hatch=P.hatch
@@ -250,6 +252,7 @@ export function serviceArea(ctx,chunks){
  box('ladderFoot',lx,y,foot-1,63,80,8)
  if(P.hatch){
   const o=P.hatch
+  o.rungs=[[o.x,o.y-28,o.q+10],[o.x,o.y-28,o.ht+7]]
   o.path=[[o.x,o.y,o.q],[o.x,o.y,o.ht+4],[o.x+o.l*.5+36,o.y,o.ht+2]]
  }
 }

@@ -322,7 +322,7 @@ local function fit(p)
     a.Trigger:SetBoxExtent(V(10.5,12,14),true);a.Trigger:SetCollisionEnabled(1);A.wc=a
    else hide(a.Part);hide(a.Trigger)end
   elseif k==31 then move(a,table.unpack(plan.radio));A.radio=a
-  elseif k==34 then hide(a.Body);hide(a.Trigger);A.oldLadder=a
+  elseif k==34 then hide(a.Body);hide(a.Trigger);A.nativeLadder=a
   elseif (k==11 or k==12 or k==14) and gal then
    local x=gal.x+({[11]=32,[12]=-103,[14]=-34})[k]
    relocate(a,x,gal.y,gal.q+(k==12 and 0 or 95),gal.s==1 and -90 or 90)
