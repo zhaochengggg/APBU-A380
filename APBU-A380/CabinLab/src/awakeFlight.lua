@@ -6,54 +6,49 @@ do
  local function send(m,q,t)
   local pad=m.pads[2]
   if q.active==0 then return end
-  local age=q.age
-  if q.sent and ((t-q.sent<.1 and not q.hit) or q.finished) then return end
-  local dt=q.sent and math.max(.001,t-q.sent) or 1
-  local function rate(v,k)
-   local delta=(v-(q[k] or v))/dt
-   q[k]=v
-   return delta
-  end
-  pad.Label=string.format('AX1 %d %d %d %.3f %.3f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d',
-   q.seed,m.s.Day,q.active,t,age,q.x,q.y,q.z,q.pitch,q.yaw,
-   rate(q.x,'px'),rate(q.y,'py'),rate(q.z,'pz'),rate(q.pitch,'pp'),rate(q.yaw,'ph'),
-   q.hit=='swallow' and 1 or 0)
+  local e=q.event
+  local state=e and e.op..e.result or 'idle'
+  if q.finalSent and not q.hit or (q.sent and t-q.sent<.1 and not q.hit and not q.finished and q.sentState==state)then return end
+  pad.Label=A.encode(q,t)
   pad:ForceNetUpdate()
-  q.sent=t;q.finished=age>=92 or q.hit~=nil
+  q.sentState=state;q.sent=t;q.finalSent=q.finished or q.hit~=nil
  end
  local function receive(m,q,t)
   if t>=(q.poll or 0)then
    q.poll=t+.032
    local text=m.pads[2].Label:ToString()
-   if text~=q.text and #text<180 and text:match('^AX1 [%d%. %-]+$')then
+   if text~=q.text then
     q.text=text
-    local a={}
-    for s in text:sub(5):gmatch('%S+')do
-     local n=tonumber(s)
-     if not n or math.abs(n)>2147483648 then return end
-     a[#a+1]=n
-    end
-    if #a==16 and a[1]==q.seed and a[2]==m.s.Day and a[3]>=1 and a[3]<=3
-      and a[3]%1==0 and a[5]>=0 and a[5]<96 and (not q.net or a[4]>q.net[4]) then
+    local a=A.decode(q,text)
+    if a then
      q.net=a;q.arrived=t
-     q.delay=A.clamp(m.s:GetServerWorldTimeSeconds()-a[4],0,.12)
+     q.delay=A.clamp(m.s:GetServerWorldTimeSeconds()-a[5],0,.12)
     end
    end
   end
-  local a=q.net
-  if not a then return end
-  if a[16]==1 then q.hit='swallow' end
-  local lag=q.hit and 0 or A.clamp(t-q.arrived+q.delay,0,.24)
-  q.active=a[3];q.age=a[5]+lag
-  q.x,q.y,q.z=a[6]+lag*a[11],a[7]+lag*a[12],a[8]+lag*a[13]
-  q.pitch,q.yaw=a[9]+lag*a[14],a[10]+lag*a[15]
+  if q.net then A.sync(q,q.net,t-q.arrived+q.delay)end
  end
  local function bind(m)
   local api={}
-  for _,op in ipairs({'Lift','Roar','Stone','Swallow','Clear'})do
+  for _,op in ipairs({'Lift','Roar','Stone','Swallow','Snare','Claw','Tendril','Clear'})do
    api[op]=loadLayoutFunction('Awake'..op)
   end
   m.awakeAPI=api
+ end
+ local function observe(m,q)
+  local e=q.event
+  local stage=e and e.op..'_'..e.result or 'clear'
+  if q.visitor==stage then return end
+  q.visitor=stage
+  out('AW_ECO',m.host,stage,q.age,q.active,q.size,q.wind)
+  if not e or not m.host or q.hit then return end
+  if e.result=='seek' or e.result=='watch' then
+   m.s:MultiSound2D(FName('thunder'),.71,e.op=='feed' and .44 or 1.28)
+  elseif e.result=='locked' or e.result=='grip' or e.result=='released' then
+   m.s:MultiSound2D(FName('creak_3'),.77,e.result=='grip' and .77 or .53)
+  elseif e.result=='eaten' or e.result=='stored' then
+   m.s:MultiSound2D(FName('thunder'),.67,.61)
+  end
  end
  local function cue(m,q,old)
   local a=q.age
@@ -135,7 +130,10 @@ do
   -- Never advance a new chase or apply another impulse after contact.
   if f.bCrashed or f.bLanded or s.Phase==5 then
    if q and f.bCrashed then
-    if not m.host then receive(m,q,t)end
+    if not m.host then
+     receive(m,q,t)
+     if q.hit and not q.drawnImpact then A.draw(m.awakeView,q,f);q.drawnImpact=true end
+    end
     if q.hit=='swallow' and (q.closing or 0)<1.2 then
      q.closeAt=q.closeAt or t
      q.closing=t-q.closeAt
@@ -153,7 +151,7 @@ do
    if not w or not valid(w.WorldRoot)then return end
    if m.host and not m.awakeAPI then bind(m)end
    if not m.awakeView or not valid(m.awakeView.root)then m.awakeView=A.initView(w)end
-   q=A.new(dest,seed,s.Day);m.awake=q
+   q=A.new(dest,seed,s.Day);q.apron=s.Active.Biome==6 and 8200 or 5400;m.awake=q
    out('AW_ROUTE',m.host,seed,dest,q.sites[1].x,q.sites[1].y,q.gate.x)
   end
   local v=m.awakeView
@@ -164,7 +162,8 @@ do
     cue(m,q,old)
     if h and h~='inside' then
      q.hit=h
-     if h=='swallow' then m.awakeAPI.Swallow() else m.awakeAPI.Stone()end
+     local op=({swallow='Swallow',snare='Snare',claw='Claw',tendril='Tendril'})[h] or 'Stone'
+     m.awakeAPI[op]()
      out('AW_HIT',h,q.age,f.X,f.Y,f.Alt)
     elseif h and not q.inside then
      q.inside=true;out('AW_THROAT',q.age)
@@ -172,12 +171,13 @@ do
     send(m,q,t)
    end
   else receive(m,q,t)end
-  local stage=A.stage(q.age)
+  observe(m,q)
+  local stage=q.finished and 'gone' or q.taken and 'held' or A.stage(q.life or q.age)
   if q.stage~=stage then
    q.stage=stage
    out('AW_STAGE',m.host,stage,q.age,q.active,f.X,f.Y,f.Alt,A.forms[q.sites[math.max(1,q.active)].kind].name)
   end
-  local apron=s.Active.Biome==6 and 8200 or 5400
+  local apron=q.apron
   landscape(v,f.X>3050 and f.X<dest-apron,t)
   A.draw(v,q,f)
   A.streamSurface(v,q,f,t,apron)

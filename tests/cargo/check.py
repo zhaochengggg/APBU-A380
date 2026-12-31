@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding|awake]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding|awake|ecosystem]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
-    "flight": (), "basin": (), "gust": (), "boarding": (), "awake": (),
+    "flight": (), "basin": (), "gust": (), "boarding": (), "awake": (), "ecosystem": (),
     "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
@@ -54,12 +54,12 @@ def load_kit(path, case):
         launcher = z.read("start.ps1").decode("utf-8-sig")
         hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
         require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
-        if case == "awake":
+        if case in ("awake","ecosystem"):
             require(b"function Deck.awake(" in lua and b"AwakeSwallow" in lib, "expected --awake kit")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
     source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "boarding":"../boarding.lua",
               "events":"../events.lua", "layers":"../layers.lua", "flight":"../flight.lua",
-              "basin":"../flight.lua", "gust":"../turbulence.lua", "awake":"../awake.lua"}.get(case, "concurrent.lua")
+              "basin":"../flight.lua", "gust":"../turbulence.lua", "awake":"../awake.lua", "ecosystem":"../awake.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
     if case == "events":
         # This build releases existing luggage. Board the passengers first.
@@ -488,7 +488,7 @@ def main():
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
         if case=='boarding':
             done='[A38] BOARD_DONE '
-        if case=='awake':
+        if case in ('awake','ecosystem'):
             done='[A38] AW_DONE '
         if case in ('flight','basin'):
             done='[A38] FLT_END '
@@ -501,7 +501,7 @@ def main():
         if case=='events':
             done='[A38] EVENT_DONE '
         start=time.monotonic()
-        while time.monotonic()-start<(110 if case in ('capacity','basin','events') else 62):
+        while time.monotonic()-start<(110 if case in ('capacity','basin','events','ecosystem') else 62):
             host.refresh()
             if guest is None:
                 if '[A38] CARGO_END' in host.text:
@@ -525,7 +525,22 @@ def main():
         require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='awake':
+    if case=='ecosystem':
+        require('[A38] AW_HIT snare ' in host.text and '[A38] AW_HIT ' not in guest.text,
+                'expected host-only snare')
+        contacts, outcomes = [], []
+        for side,log in logs.items():
+            for stage in ('AW_MEAL', 'AW_GRIP', 'AW_CRASH', 'AW_DONE'):
+                require('[A38] '+stage+' '+side+' ' in log, f'{side} missing {stage}')
+            require('[A38] AW_CRASH '+side+' snare' in log, 'missing replicated capture')
+            row=log.split('[A38] AW_DONE '+side+' ',1)[1].splitlines()[0]
+            require('飞机被裂隙巨手抓住了' in row and int(row.split()[0])<0, 'missing game result')
+            outcomes.append(row)
+            grip=log.split('[A38] AW_GRIP '+side+' ',1)[1].splitlines()[0].split()
+            contacts.append(tuple(map(float,grip[1:4])))
+        require(math.dist(*contacts)<1 and outcomes[0]==outcomes[1], 'different targets or results')
+        print('PASS ecosystem: same meal, hidden prey, grip position and stock settlement')
+    elif case=='awake':
         require('[A38] AW_THROAT ' in host.text and '[A38] AW_HIT swallow ' in host.text,
                 'expected a real throat crossing before the crash')
         require('[A38] AW_HIT ' not in guest.text, 'guest applied a collision')

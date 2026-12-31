@@ -65,6 +65,15 @@ def arch_texture(data):
     return indexed_png(data, 1536, 1536, colors)
 
 
+def visitor_texture(data):
+    width, height = 1024, 1536
+    if len(data) != width*height*3:
+        raise ValueError("Invalid visitor atlas")
+    rows = b"".join(b"\0"+data[k:k+width*3] for k in range(0, len(data), width*3))
+    return (b"\x89PNG\r\n\x1a\n" + block(b"IHDR", pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + block(b"IDAT", zlib.compress(rows)) + block(b"IEND", b""))
+
+
 def oral_light():
     # Smooth root shadows, shaded enamel and two cavern light profiles.
     # U is brightness for the tooth strip and lateral station for the throat.
@@ -123,4 +132,7 @@ def bake():
         raw = folder / "arch.bin"
         subprocess.run([tool, "--arch", raw], check=True, cwd=folder)
         maps.append("arch='" + arch_texture(raw.read_bytes()).hex() + "'")
+        raw = folder / "visitors.bin"
+        subprocess.run([tool, "--visitors", raw], check=True, cwd=folder)
+        maps.append("visitors='" + visitor_texture(raw.read_bytes()).hex() + "'")
     return "local awakeCatalogue=[[" + src + "]]\nlocal awakeMaps={\n" + ",\n".join(maps) + "\n}\n"

@@ -283,6 +283,17 @@ local function update()
  else c,pc=localCrew()end
  if not c then return 250 end
  if not g then
+  -- On a rendered level the replicated station can precede its two
+  -- meshes. Never start a partial fit or lose the one-shot host callback.
+  local lever=station(8,1)
+  if not (valid(lever) and valid(lever.Trigger) and valid(lever.Body) and valid(lever.Body.StaticMesh)
+     and valid(lever.Part2) and valid(lever.Part2.StaticMesh)) then
+   m.gripWait=(m.gripWait or 0)+1
+   if m.gripWait==1 then out('MP_WAIT_HANDLE') end
+   if m.gripWait>100 then error('Missing handle mesh after level load')end
+   return 120
+  end
+  if m.gripWait then out('MP_HANDLE_READY',m.gripWait);m.gripWait=nil end
   if m.host then m:hostStart(c,pc);installHook(m)else m:join(c,pc)end
   g=m.game
   if not g then

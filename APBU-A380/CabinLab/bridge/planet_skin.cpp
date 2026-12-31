@@ -35,6 +35,7 @@ static double noise(double x,double y,double z,unsigned s){
     return mix(layer(c),layer(c+1),w);
 }
 #include "arch_skin.hpp"
+#include "visitor_skin.hpp"
 // Stratify craters by scale, in the volume around the sphere. Sampling
 // the unit direction keeps the relief continuous across longitude seams.
 static double pits(double x,double y,double z,double span,unsigned s) {
@@ -145,6 +146,7 @@ static Texel paint(const Asset& p,double x,double y,double z,int i,int j) {
 // locked to the skull instead of sampling a camera or a flight clock.
 int main(int argc,char** argv) {
     if(argc==3&&std::string(argv[1])=="--arch")return arch::bake(argv[2]);
+    if(argc==3&&std::string(argv[1])=="--visitors")return visitors::bake(argv[2]);
     if(argc!=17)return 2;
     auto num=[&](int i){return std::stod(argv[i]);};
     const int W=std::stoi(argv[1]),H=std::stoi(argv[2]);

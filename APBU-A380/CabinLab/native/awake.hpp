@@ -17,7 +17,7 @@ inline Colour stockColour=nullptr;
 inline Tick stockTraffic=nullptr;
 inline Crash stockCrash=nullptr;
 inline Shake stockShake=nullptr;
-enum Event {None, Lift, Roar, Stone, Swallowed};
+enum Event {None, Lift, Roar, Stone, Swallowed, Snare, Claw, Tendril};
 inline Event next=None;
 
 inline alien::Surface* sample(alien::Surface* out,const alien::Scene* scene,float x,float y,void* table) {
@@ -49,8 +49,12 @@ inline void tick(byte* p) {
     const Event e=next;
     next=None;
     if(e==None || p[0x168]!=3 || !(p[0x330]&1) || (p[0x331]&3)) return;
-    if(e==Stone || e==Swallowed) {
-        stockCrash(p,e==Stone ? L"The rock did not move" : L"飞机被苏醒的星球吞噬了");
+    if(e>=Stone) {
+        const wchar_t* reason=e==Snare ? L"飞机被裂隙巨手抓住了" :
+            e==Claw ? L"飞机撞上了巨手的指爪" :
+            e==Tendril ? L"飞机撞上了吞星兽" :
+            e==Swallowed ? L"飞机被苏醒的星球吞噬了" : L"The rock did not move";
+        stockCrash(p,reason);
         return;
     }
     // The same seated/standing, belt, passenger and item reactions as a gust.
@@ -110,3 +114,6 @@ extern "C" __declspec(dllexport) int AwakeRoar(void*) {awake::next=awake::Roar;r
 extern "C" __declspec(dllexport) int AwakeStone(void*) {awake::next=awake::Stone;return 0;}
 extern "C" __declspec(dllexport) int AwakeSwallow(void*) {awake::next=awake::Swallowed;return 0;}
 extern "C" __declspec(dllexport) int AwakeClear(void*) {awake::next=awake::None;return 0;}
+extern "C" __declspec(dllexport) int AwakeSnare(void*) {awake::next=awake::Snare;return 0;}
+extern "C" __declspec(dllexport) int AwakeClaw(void*) {awake::next=awake::Claw;return 0;}
+extern "C" __declspec(dllexport) int AwakeTendril(void*) {awake::next=awake::Tendril;return 0;}

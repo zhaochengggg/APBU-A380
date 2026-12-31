@@ -77,7 +77,7 @@ do
   return tri,quad,finish
  end
  -- The authoring step bakes the grain, lighting and relief of each solid.
- -- Only the three travelling forms, sky, gate and mouth are decoded.
+ -- Decode the sleepers and any replacement at route selection.
  -- No asset extraction, file I/O or texture updates during the chase.
  local function skin(v,o,kind)
   if valid(v.skins[kind])then o:SetMaterial(0,v.skins[kind]);return end
@@ -93,13 +93,16 @@ do
   assert(valid(tex),'planet atlas import')
   local mat=o:CreateDynamicMaterialInstance(0,v.emissive,FName('None'))
   mat:SetTextureParameterValue(FName('SlateUI'),tex)
-  local tint=kind=='arch' and {R=1.12,G=1.45,B=1.52,A=1}
+  local tint=kind=='visitors' and {R=1.46,G=1.74,B=1.95,A=1}
+   or kind=='arch' and {R=1.12,G=1.45,B=1.52,A=1}
    or kind=='ash' and {R=1.21,G=1.89,B=2.03,A=1}
    or kind=='parent' and {R=.91,G=1.36,B=1.67,A=1} or {R=1.59,G=1.81,B=1.88,A=1}
   mat:SetVectorParameterValue(FName('TintColorAndOpacity'),tint)
   v.skins[kind]=mat
   v.maps[kind]=tex
  end
+ -- Both visitors use the same local flight coordinate system and atlas loader.
+ A.meshGroup,A.meshPose,A.meshScale,A.meshSkin=group,pose,scale,skin
  -- The fixed mesh and moving strip are both indexed. Duplicate just the
  -- back meridian, where the high and low ends of the UV map meet.
  local function shellPart(v,o,d,lower,create)
@@ -345,6 +348,10 @@ do
   end
  end
 
+ local function newShell(v)
+  local root=group(v.w,v.root)
+  return {root=root,cap=group(v.w,root,true),chin=group(v.w,root,true)}
+ end
  function A.initView(w)
   local v={w=w,mat={},triangles=0,lights={},skins={},maps={},slots={},rings={}}
   v.basic=LoadAsset('/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial')
@@ -356,8 +363,7 @@ do
   v.body=group(w,v.root)
   v.mouth=group(w,v.body,true)
   for i=1,3 do
-   local root=group(w,v.root)
-   v.slots[i]={root=root,cap=group(w,root,true),chin=group(w,root,true)}
+   v.slots[i]=newShell(v)
    v.rings[i]=rings(v,i)
   end
   fragments(v)
@@ -373,32 +379,64 @@ do
    v.side=q.seed%2==1 and 1 or -1
    for i,site in ipairs(q.sites)do
     skull(v,v.slots[i],site.kind)
+    scale(v.slots[i].root,1,1,1)
     pose(v.slots[i].root,site.x,site.y,A.rest,-90,180)
+    -- At most one of the three potential first nests has a fresh delivery.
+    -- Keep its texture on an actual section so UE can collect neither it
+    -- nor its dynamic material before the second encounter.
+    if A.variant(q,i)==2 then
+     v.reserve=v.reserve or newShell(v)
+     local kind=A.deliveryKind(site.kind)
+     skull(v,v.reserve,kind)
+     v.reserve.root:SetVisibility(false,true)
+     out('AW_RESERVE',i,A.forms[kind].name)
+    end
    end
-   v.showBite=false
+   v.showBite=false;v.gone=false
+   scale(v.body,1,1,1)
    out('AW_MESH',v.triangles,name(v.emissive))
    v.leg=q
   end
   if not v.visible then
    v.root:SetVisibility(true,true);v.visible=true
+   if v.reserve then v.reserve.root:SetVisibility(false,true)end
+   A.prepareEco(v)
    v.body:SetVisibility(false,true)
    for _,o in ipairs(v.dust)do o:SetVisibility(false,false)end
   end
   -- Fixed celestial direction at a finite sky depth, even on long routes.
   pose(v.parent,f.X+39900,f.Y+26600*v.side,f.Alt+14100,0,33*v.side,22*v.side)
+  A.drawEco(v,q)
   if q.active==0 then return end
   local id=q.active
-  local x,y,z,p,h,a=A.position(q,id)
+  local x,y,z,p,h,a,u=A.position(q,id)
   local b,slot=q.sites[id],v.slots[id]
-  if a>=92 then
+  if a>=92 or u<=0 then
    if not v.gone then
     slot.root:SetVisibility(false,true)
     v.body:SetVisibility(false,true)
-    v.gone=true
+    for _,o in ipairs(v.dust)do o:SetVisibility(false,false)end
+    v.gone=true;v.showBite=false
    end
    return
   end
+  if slot.kind~=b.kind then
+   if v.reserve and v.reserve.kind==b.kind then
+    slot.root:SetVisibility(false,true)
+    v.slots[id],v.reserve=v.reserve,slot
+    slot=v.slots[id];v.lastSize=nil;v.gone=true
+    out('AW_DELIVER',id,A.forms[b.kind].name)
+   else
+    -- A client can first see a route after a delivery.
+    skull(v,slot,b.kind)
+   end
+   v.showBite=false
+  end
+  if v.gone then slot.root:SetVisibility(true,true);v.gone=false end
   if not v.showBite then v.body:SetVisibility(true,true)end
+  if v.lastSize~=u or v.sizeLeg~=q then
+   scale(slot.root,u,u,u);scale(v.body,u,u,u);v.lastSize=u;v.sizeLeg=q
+  end
   pose(slot.root,x,y,z,p,h)
   pose(v.body,x,y,z,p,h)
   local gape=A.gape(a)*(1-.952*A.ramp(0,1.2,q.closing or 0))
@@ -414,12 +452,18 @@ do
   for i,o in ipairs(v.rings)do
    o:SetVisibility(chosen==i and a>10,false)
    if chosen==i and a>10 then
-    local u=.48+.52*A.ramp(10,17,a)
+    local crush=0
+    if q.event then
+     local t=A.huntClock(q.event,q.age-q.event.at)
+     if q.event.op=='place' then crush=1-A.ramp(13,18,t)
+     elseif q.event.result~='miss' and q.event.result~='watch' and q.event.op~='snare' then crush=A.ramp(7,13,t)end
+    end
+    local u=(.48+.52*A.ramp(10,17,a))*(1-.46*crush)
     scale(o,u,u,u);pose(o,0,0,0,0,0,form.ring+4*sin(a*.157))
    end
   end
   for i,o in ipairs(v.dust)do
-   local rise=(a-i*.6)/13
+   local rise=(q.age-i*.6)/13
    o:SetVisibility(rise>0 and rise<1.6,false)
    if rise>0 and rise<1.6 then
     local u=A.ramp(0,.93,rise)

@@ -97,9 +97,10 @@ do
  end
  function A.position(q,i)
   local a=q.sites[i]
-  if q.active~=i then return a.x,a.y,A.rest,-90,180,-1 end
+  if q.active~=i then return a.x,a.y,A.rest,-90,180,-1,1 end
   -- The point of aim is the oral cavity, below the equator of the skull.
-  return q.x,q.y,q.z,q.pitch+A.forms[a.kind].tilt*ramp(5.4,16.6,q.age),q.yaw,q.age
+  local life=q.life or q.age
+  return q.x,q.y,q.z,q.pitch+A.forms[a.kind].tilt*ramp(5.4,16.6,life),q.yaw,life,q.size or 1
  end
  local function trigger(q,f)
   local nearest,dist=nil,A.warn^2
@@ -121,9 +122,13 @@ do
  -- the mass cannot turn on the spot. A miss is survivable even at low speed.
  function A.step(q,f,dt)
   if q.active==0 then trigger(q,f);return end
-  if q.age>=92 then return end
-  local a=q.age+dt
-  q.age=a
+  if q.finished then return end
+  q.age=q.age+dt
+  if A.encounter then return A.encounter(q,f,dt)end
+  A.chase(q,f,dt,q.age)
+ end
+ function A.chase(q,f,dt,a)
+  if a>=92 then return end
   local dx,dy=f.X-q.x,f.Y-q.y
   local d=sqrt(dx*dx+dy*dy)
   local goal=deg(atan(dy,dx))
@@ -154,12 +159,13 @@ do
  -- A finite wind vector in world space. It cannot hold an aircraft still,
  -- write pilot inputs or change the AP. The stock displacement runs as usual.
  function A.pull(q,f,dt)
-  if q.age<11 or q.age>72 then q.wind=0;return end
+  local a=q.life or q.age
+  if q.taken or a<11 or a>72 then q.wind=0;return end
   local dx,dy,dz=q.x-f.X,q.y-f.Y,q.z-f.Alt
   local d=max(1,sqrt(dx*dx+dy*dy+dz*dz))
   local cp=cos(rad(q.pitch))
   local alignment=-(cp*(cos(rad(q.yaw))*dx+sin(rad(q.yaw))*dy)+sin(rad(q.pitch))*dz)/d
-  local k=ramp(11,21,q.age)*(1-ramp(61,72,q.age))*ramp(.44,.94,alignment)*(1-ramp(1440,4200,d))
+  local k=ramp(11,21,a)*(1-ramp(61,72,a))*ramp(.44,.94,alignment)*(1-ramp(1440,4200,d))
   q.wind=27*k
   if k>0 then
    f.X=f.X+q.wind*dt*dx/d
@@ -333,8 +339,9 @@ do
  end
  A.stone=stone
  local function contact(q,i,x,y,z,pad)
-  local cx,cy,cz,pitch,yaw,age=A.position(q,i)
-  x,y,z=x-cx,y-cy,z-cz
+  local cx,cy,cz,pitch,yaw,age,size=A.position(q,i)
+  if size<=0 then return end
+  x,y,z,pad=(x-cx)/size,(y-cy)/size,(z-cz)/size,pad/size
   local d2=x*x+y*y+z*z
   if age>=92 or d2>(A.radius+150+pad)^2 then return end
   local c,s=cos(rad(yaw)),sin(rad(yaw))
@@ -392,7 +399,8 @@ do
    if (f.X-x)^2+(f.Y-y)^2+(f.Alt-z)^2<1680^2 then hitting[#hitting+1]=i end
   end
   local near=abs(f.X-q.gate.x)<950
-  if not near and #hitting==0 then return end
+  local rig=A.nearRig and A.nearRig(q,f)
+  if not rig and not near and #hitting==0 then return end
   local hc,hs=cos(rad(f.Heading)),sin(rad(f.Heading))
   local pc,ps=cos(rad(f.Pitch)),sin(rad(f.Pitch))
   local rc,rs=cos(rad(f.Roll)),sin(rad(f.Roll))
@@ -403,6 +411,10 @@ do
    x,z=x*pc-z*ps,x*ps+z*pc
    x,y,z=f.X+x*hc-y*hs,f.Y+x*hs+y*hc,f.Alt+z
    if near and stone(q.gate,x,y,z,r) then return 'arch' end
+   if rig then
+    local hit=A.rigContact(rig,x,y,z,r)
+    if hit then return hit end
+   end
    for _,i in ipairs(hitting)do
     local h=contact(q,i,x,y,z,r)
     if h and h~='inside' then return h end
@@ -418,8 +430,9 @@ do
   if not prev then prev=u end
   local distance=sqrt((prev.X-u.X)^2+(prev.Y-u.Y)^2+(prev.Alt-u.Alt)^2)
   -- Substep relative motion so low frame rates cannot skip a thin segment.
-  local n=A.clamp(math.ceil((distance+dt*270)/9),1,180)
-  local probe={Heading=u.Heading,Roll=u.Roll,Pitch=u.Pitch}
+  local moving=q.event and 850 or 270
+  local n=A.clamp(math.ceil((distance+dt*moving)/9),1,240)
+  local probe={Heading=u.Heading,Roll=u.Roll,Pitch=u.Pitch,Speed=f.Speed or 115,VS=f.VS or 0}
   local h
   for j=1,n do
    local v=j/n
@@ -427,11 +440,14 @@ do
    probe.Y=prev.Y+(u.Y-prev.Y)*v
    probe.Alt=prev.Alt+(u.Alt-prev.Alt)*v
    A.step(q,probe,dt/n)
-   h=A.hits(q,probe)
+   h=q.captured or A.hits(q,probe)
    if h and h~='inside' then break end
   end
   q.last=u
-  if not h or h=='inside' then A.pull(q,f,math.min(dt,.2))end
+  if not h or h=='inside' then
+   A.pull(q,f,min(dt,.2))
+   if A.drag then A.drag(q,f,min(dt,.2))end
+  end
   return h
  end
 end
