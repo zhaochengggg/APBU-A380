@@ -6,7 +6,17 @@ EXTERN CabinRollExponent:REAL4
 EXTERN CabinGustRoll:REAL4
 EXTERN CabinGustPitch:REAL4
 EXTERN CabinGustCamera:REAL4
+EXTERN CabinAPRadius2:REAL4
 .CODE
+; Preserve the original addition and comparison flags for the native
+; conditional jump. Keep xmm10 intact for the separate leveling check.
+PUBLIC CabinAPRange
+CabinAPRange PROC
+    addss xmm0, xmm1
+    comiss xmm0, DWORD PTR [CabinAPRadius2]
+    ret
+CabinAPRange ENDP
+
 PUBLIC CabinRollTarget
 CabinRollTarget PROC
     mulss xmm6, DWORD PTR [CabinRollScale]

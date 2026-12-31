@@ -53,6 +53,17 @@ local function checkControls()
  assert(not panel.spd)
  key('Up2');key('Set6')
  assert(not f.bAP and panel.targets[2]==2800)
+ -- Both tick orders at the 1 km handoff, and the separate height limit.
+ f.Y=0
+ for _,limit in ipairs({{false,995,200},{true,995,200},{true,1750,100}})do
+  f.bAP=true;f.Alt=210
+  panel.descent=true;panel.distance=1700
+  key('Set4');key('Set5');panel:drive(f,t,.04,4)
+  assert(f.bAP and panel.app and panel.spd)
+  f.bAP,panel.distance,f.Alt=table.unpack(limit)
+  panel:drive(f,t,.04,4)
+  assert(not f.bAP and not panel.app and not panel.spd)
+ end
  -- Both seated eyes can aim at all seven printed controls. The radio
  -- line and buttons below the panel must not acquire a wheel target.
  for _,y in ipairs({-60,60})do
@@ -246,7 +257,28 @@ local function flightTest()
   elseif phase==2 and age>.36 then
    f.APHeading=f.Heading+38;f.APAltitude=f.Alt
    f.bAP=true;phase=3;start=t
-  elseif phase==3 and age>3.6 then
+  elseif phase==3 and age>3.6 and not basin then
+   -- Test the actual AUTO switch and the game's own trip, without APP
+   -- writing bAP on our behalf. Keep clear of terrain for this check.
+   if f.bAP then c:ServerInteract(station(3))end
+   assert(not f.bAP)
+   f.X=f.DestX-1220;f.Y=0;f.Roll=0;f.Heading=0;f.Pitch=0
+   f.Alt=2600;f.Speed=110
+   phase=6;start=t
+  elseif phase==6 and age>.25 then
+   c:ServerInteract(station(3))
+   assert(f.bAP,'AUTO denied above 1 km')
+   phase=7
+  elseif phase==7 and f.DestX-f.X>960 then
+   if f.DestX-f.X>1010 then assert(f.bAP,'AUTO released early')end
+   assert(age<5,'AUTO boundary timeout')
+  elseif phase==7 or (basin and phase==3 and age>3.6)then
+   if not basin then
+    assert(not f.bAP,'AUTO did not disconnect')
+    c:ServerInteract(station(3))
+    assert(not f.bAP,'AUTO accepted below 1 km')
+    out('AUTO_LIMIT',f.DestX-f.X)
+   end
    -- New initial condition. All subsequent changes use the pilot input.
    s.Phase=4;s.PhaseStart=t
    f.bAP=false;f.X=f.DestX-770;f.Y=0;f.Alt=54;f.Pitch=-4

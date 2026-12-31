@@ -9,6 +9,12 @@ constexpr float rollScale = .62f, pitchScale = .90f;
 static_assert(rollK>0 && pitchK>0 && turn>0 && rollScale>0 && pitchScale>0);
 
 constexpr float gustRoll=.45f, gustPitch=.65f, vertical=.70f, camera=.70f, cabin=.75f;
+// Stock AUTO compares (DestX-X)^2 + Y^2. Keep the same radial test.
+constexpr int apKm=1;
+constexpr float apRadius2=float(apKm*apKm)*1000000.f;
+constexpr int apEngage=0x4aa85ed, apTrip=0x4a9f258;
+constexpr int autoHint=0x85fbeea, lessonHint=0x8610298;
+static_assert(apKm>0 && apKm<10);
 // Only the multipliers at the weather sites change. Keep the stock random
 // draws, time windows, autopilot attenuation and minimum altitude.
 struct Operand { int at, size; const char* bytes; float value; };
@@ -36,6 +42,8 @@ extern "C" {
     void CabinRollTarget();
     void CabinGustAxes();
     void CabinWeatherShake();
+    void CabinAPRange();
+    extern const float CabinAPRadius2=apRadius2;
     extern const float CabinGustRoll = gustRoll;
     extern const float CabinGustPitch = gustPitch;
     extern const float CabinGustCamera = camera;
@@ -46,11 +54,13 @@ struct Settings {
     void (*scaleRoll)();
     void (*gustAxes)();
     void (*weatherShake)();
+    void (*apRange)();
+    float autoRadius2;
     float pitchTarget, pitchExponent, turnDegrees;
     float operands[count];
 };
 inline constexpr Settings settings=[] {
-    Settings values{CabinRollTarget, CabinGustAxes, CabinWeatherShake,
+    Settings values{CabinRollTarget, CabinGustAxes, CabinWeatherShake, CabinAPRange, apRadius2,
                     14.f*pitchScale, -pitchK, turn*57.29577951308232f, {}};
     for (std::size_t i=0;i<count;++i) values.operands[i]=weather[i].value;
     return values;
@@ -63,6 +73,11 @@ constexpr int pitch = 0x4aa094a, pitchLag = 0x4aa0ae9;
 constexpr int hand = 0x4aa0eb5, automatic = 0x4aa0ebf;
 constexpr int axes = 0x4aa0d42, shake = 0x4a9739e;
 inline bool matches(const byte* base) {
+    if (memcmp(base+apEngage-4,"\xf3\x0f\x58\xc1\x0f\x2f\x05\xa4\x52\xb5\x03\x73\x0c",13) ||
+        memcmp(base+apTrip-8,"\xf3\x0f\x59\xc0\xf3\x0f\x59\xc9\xf3\x0f\x58\xc1"
+                            "\x41\x0f\x2f\xc2\x73\x14\x48\x8d\x15\x4f\xdb\xb5\x03",25) ||
+        memcmp(base+autoHint-14,L"within 9 km of",28) ||
+        memcmp(base+lessonHint-18,L"landing (9 km).",30)) return false;
     for (const auto& op : weather)
         if (memcmp(base+op.at,op.bytes,op.size)) return false;
     // Check the stack frame, plane register, jolt callers and MultiShake.
@@ -100,6 +115,12 @@ inline void fit(byte* base, const Settings* table) {
         base[at+1]=0x15;
         reference(at+6,slot);
     };
+    // Restrict the change to AUTO's request and trip sites. The shared
+    // 9 km constant and xmm10 also serve weather and passive leveling.
+    reference(apEngage+7,&table->autoRadius2);
+    invoke(apTrip,&table->apRange);
+    memset(base+apTrip+6,0x90,2);
+    base[autoHint]=base[lessonHint]='0'+apKm;
     invoke(manual,&table->scaleRoll);
     memset(base+manual+6,0x90,6);
     reference(pitch+8,&table->pitchTarget);

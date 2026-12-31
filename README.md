@@ -8,7 +8,7 @@
 
 玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。本机双进程已验证握手和货舱交互，Steam 好友房为实验功能。
 
-打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R16.2.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
+打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R16.3.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
 
 ```powershell
 python APBU-A380/CabinLab/bridge/package_mp.py
@@ -21,11 +21,11 @@ python APBU-A380/CabinLab/bridge/package_mp.py
 
 两份布局保留了早期名称“折返梯 · 8 + 12 座”。实际人数由座位部件计算。这两份快照保存的是飞机布局，不含任何游戏进度。
 
-R16.2 支持直接瞄准中央面板，滚轮预选、中键确认、右键解除。无需 Insert。手飞时，手动收油或加油会自动解除 SPD，保留速度预选值。
+R16.3 将自动驾驶的禁用半径从 9 公里缩短到 1 公里。自动进近仍在高度 100 米或剩余 1 公里时交还操纵，以先到者为准。支持直接瞄准中央面板，滚轮预选、中键确认、右键解除。无需 Insert。手飞时，手动收油或加油会自动解除 SPD，保留速度预选值。
 
 R15.1 移植了 [BIT-ZY FlightDeck R13](https://github.com/BIT-ZY/APBU-A380-FlightDeck/tree/000d6f49352aa179d261279ac44cf7382236916b) 的整套九屏仪表。左右各有主飞行屏、配载图、进近屏和气象屏，中央共用预选和管制面板。保留本项目 R13 风挡、原生航图、警告灯和操作件。故障由游戏原样播报与显示。主屏按 FlightDeck 的排版显示速度（节）、AP、航向和高度（米）。断电时熄屏。
 
-[选 4 单人试飞、双座操作和 APP 接管条件](APBU-A380/CabinLab/multiplayer/README.md#r162-驾驶舱) · [移植清单和联机说明](docs/flightdeck-review.md)
+[选 4 单人试飞、双座操作和 APP 接管条件](APBU-A380/CabinLab/multiplayer/README.md#r163-驾驶舱) · [移植清单和联机说明](docs/flightdeck-review.md)
 
 R13 按原版幅度调整乱流。横滚和突发侧倾保留 45%，俯仰 65%，气穴下坠、垂直速度冲击和瞬时过载 70%，乱流直接触发的镜头震动 70%，舱内冲击 75%。天气强度和触发间隔沿用原版。
 

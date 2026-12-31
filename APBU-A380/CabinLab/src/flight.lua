@@ -291,15 +291,17 @@ do
  end
  function Flight:drive(f,t,dt,phase)
   if not available(f) or phase<2 or phase>4 then self:release();return end
+  -- At the final handoff native AUTO can disconnect before our next
+  -- panel tick. Release APP's throttle as well in either tick order.
+  if self.app and (self.ops.ridgeWarning or f.bGpws or not self.descent or f.Alt<=100 or self.distance<=1000) then
+   local terrain=self.ops.ridgeWarning or f.bGpws
+   self:release();f.bAP=false
+   self:note(t,terrain and '地形预警 · 手动接管' or '接管进近 · 手动着陆',5)
+   return
+  end
   if not f.bAP then
    self:releaseAxes()
   elseif self.app then
-   if self.ops.ridgeWarning or f.bGpws or not self.descent or f.Alt<=100 or self.distance<=1000 then
-    local terrain=self.ops.ridgeWarning or f.bGpws
-    self:release();f.bAP=false
-    self:note(t,terrain and '地形预警 · 手动接管' or '接管进近 · 手动着陆',5)
-    return
-   end
    f.APHeading=clamp(-math.deg(math.atan(f.Y/math.max(800,self.distance*.38))),-22,22)
    f.APAltitude=clamp(Flight.path(self.distance-f.Speed*4),70,4000)
   elseif self.vs then

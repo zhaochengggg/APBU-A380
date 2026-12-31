@@ -447,6 +447,10 @@ def verify_flight(logs, copilot):
             f'unexpected response to pilot input: {peak_roll}, {peak_pitch}')
     require('[A38] FLT_SETUP 6 ' in logs['host'],'missing High Alps scene')
     peer=rows('guest','peer')
+    if copilot:
+        require('[A38] AUTO_LIMIT ' in logs['host'], 'missing native AUTO boundary check')
+        require(any(r[12]=='true' and 1000 < -float(r[2]) < 1225 for r in peer),
+                'copilot never received AUTO inside 9 km')
     require(any(r[12]=='true' and abs(float(r[6]))>6 for r in peer), 'no peer AP turn')
     require(any(r[12]=='false' and float(r[6])>12 for r in peer), 'no peer manual turn')
     touchdown,=rows('host','contact')
