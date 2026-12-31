@@ -15,8 +15,8 @@ do
  end
  -- The hunting flank is visible before the pilot needs to bank.
  -- Both timelines advance monotonically, including a missed interception.
- function A.variant(q,id)return (q.seed//5+q.day+(id or q.active)-1)%4 end
- function A.deliveryKind(kind)return 1+(kind+2)%#A.forms end
+ -- The three sleepers use offsets 0, 2 and 5. Keep a fourth colour ready.
+ function A.reserveKind(q)return 1+(q.seed+q.day+3)%#A.forms end
  local function huntClock(e,t)
   if not e.patrol then return t end
   return t<12.6 and t*.5 or t-6.3
@@ -48,7 +48,7 @@ do
  A.syncCarry=carry
  -- A visitor targets a world position. The hand aimed at a plane commits
  -- before it descends; it never follows the camera or corrects a miss.
- local function visit(q,op,f,side)
+ local function visit(q,op,f,side,patrol)
   local e={op=op,at=q.age,x=q.x,y=q.y,z=q.z,heading=side*57,result='seek'}
   local h=rad(f.Heading)
   if op=='snare' then
@@ -57,22 +57,31 @@ do
    e.z=clamp(f.Alt+clamp(f.VS,-32,32)*(11+reachDelay),850,5100)
    e.heading=f.Heading+side*36
   elseif op=='place' then
-   -- Keep the delivery outside both the gate's stones and the sleepers.
-   local ahead=max(f.X+5550,q.sites[1].x+3260)
-   if abs(ahead-q.gate.x)<2440 then ahead=q.gate.x+2440 end
-   if ahead>q.dest-q.apron-1800 then return end
-   e.x=ahead;e.y=side*1420;e.z=clamp(f.Alt+510,2450,4070)
-   if q.mode==2 then
-    -- A different star from the other side of the rift after a meal.
-    q.sites[q.active].kind=A.deliveryKind(q.sites[q.active].kind)
+   -- Commit to a point on this heading before the hand appears. Include
+   -- motion while the fingers open. Do not steer the portal after a turn.
+   local lead=clamp(f.Speed,65,180)*(44+q.dice()*9)
+   local offset=side*(530+q.dice()*620)
+   local ahead=f.X+lead*cos(h)-offset*sin(h)
+   if ahead<f.X+3250 or abs(ahead-q.gate.x)<2450 or ahead>q.dest-q.apron-3500 then return end
+   for _,site in ipairs(q.sites)do if abs(ahead-site.x)<2900 then return end end
+   e.x=ahead;e.y=f.Y+lead*sin(h)+offset*cos(h)
+   e.z=clamp(f.Alt+clamp(f.VS,-28,28)*16+320,2320,5100)
+   e.heading=f.Heading+side*57
+   -- Freeze the intercept at the opening, not thirteen seconds later
+   -- when the hand lets go. An early bank must not be retargeted.
+   e.track={X=f.X+13*f.Speed*cos(h),Y=f.Y+13*f.Speed*sin(h),Heading=f.Heading,Speed=f.Speed}
+   local star=q.sites[q.active]
+   if not q.stored then
+    star.kind=star.kind==q.baseKind and A.reserveKind(q) or q.baseKind
    end
+   q.stored=false
    q.yaw=deg(math.atan(f.Y-e.y,f.X-e.x))
    q.pitch=-9;q.life=17;q.vz=0
    carry(q,e,0)
-  elseif q.mode==3 then
+  elseif patrol then
    -- An unbaited hunter patrols the other lip of the fault. Cross towards
    -- its side while the star is rising and it can intercept the pursuit.
-   e.x=q.sites[q.active].x-640;e.y=side*3380;e.z=clamp(f.Alt+270,2100,3450)
+   e.x=q.x-640;e.y=f.Y+side*3380;e.z=clamp(f.Alt+270,2100,5100)
    e.patrol=true;e.heading=side*22
    e.result='watch'
   end
@@ -121,8 +130,8 @@ do
     if t>=13 then
      e.result='released'
      q.taken=false;q.release=q.age
-     q.course=deg(math.atan(f.Y-q.y,f.X-q.x))
-     q.yaw=q.course;q.pitch=deg(math.atan(f.Alt-q.z,math.max(1,q.x-f.X)))
+     A.intercept(q,e.track,false)
+     q.yaw=deg(math.atan(f.Y-q.y,f.X-q.x));q.pitch=deg(math.atan(f.Alt-q.z,math.max(1,q.x-f.X)))
     end
    end
    if t>=21 then q.event=nil end
@@ -131,7 +140,7 @@ do
   t=huntClock(e,t)
   if e.result=='watch' then
    -- Look along the actual flight path, not just the pilot's current Y.
-   local cross=(f.Y+sin(rad(f.Heading))*f.Speed*11)*(e.heading>0 and 1 or -1)
+   local cross=(f.Y-e.y+sin(rad(f.Heading))*f.Speed*11)*(e.heading>0 and 1 or -1)+3380
    if t<=6.3 and cross>365 then e.result='seek'
    elseif t>6.3 then e.result='miss' end
   end
@@ -154,41 +163,82 @@ do
   end
   if t>=27 or e.result=='miss' and t>=19 then q.event=nil end
  end
+ -- Travel, not a repeating clock, opens the next opportunity. Leave an
+ -- undisturbed interval after a miss and reserve the normal APP descent.
+ local function finish(q,f)
+  q.event=nil;q.taken=true;q.size=0;q.finished=true;q.wind=0
+  q.nextX=nil
+  local last=q.dest-16500
+  local room=last-f.X
+  if room<11100 then return end
+  local gap=6900+q.dice()*math.min(room-10700,13400)
+  local x=f.X+gap
+  -- Approaching the arch should never require a simultaneous hand dodge.
+  if x>q.gate.x-7600 and x<q.gate.x+1600 then x=q.gate.x+1600+q.dice()*2100 end
+  if x+3800<last then q.nextX=x end
+ end
+ function A.resume(q,f)
+  q.nextX=nil
+  if f.X+3800>=q.dest-16500 or abs(f.X-q.gate.x)<1500 then return end
+  q.age=0;q.life=0;q.wave=q.wave+1
+  q.finished=false;q.finalSent=nil;q.sent=nil;q.sentState=nil
+  q.px,q.py,q.pz,q.pp,q.ph=nil,nil,nil,nil,nil
+  q.release=nil;q.check=nil;q.visited=nil;q.captured=nil;q.inside=nil
+  q.attempted=true
+  local side=q.dice()<.5 and -1 or 1
+  local deliver=q.stored or q.dice()<(q.lastOp=='snare' and .88 or .55)
+  if deliver and f.X+8800<q.dest-16500 then visit(q,'place',f,side)end
+  if not q.event then visit(q,'snare',f,side)end
+ end
+ local function visitor(q,f)
+  local side=q.dice()<.5 and -1 or 1
+  local roll=q.dice()
+  -- No prescribed chain. A hungry predator can head for the prey or
+  -- patrol a flank. A live star may also get a completely clear run.
+  if roll<.28 then visit(q,'pluck',f,side)
+  elseif roll<.56 then visit(q,'feed',f,side)
+  elseif roll<.79 then visit(q,'feed',f,side,true)end
+ end
  function A.encounter(q,f,dt)
   local age=q.age
-  if q.mode==nil then
-   q.mode=A.variant(q)
-   q.apron=q.apron or 5400
-   q.size=1
-  end
-  if f.X>=q.dest-q.apron or age>=148 then
-   q.event=nil;q.taken=true;q.size=0;q.finished=true;q.wind=0
-   return
-  end
+  if not q.size then q.size=1 end
+  local endX=q.dest-q.apron
+  if f.X>=endX or age>=148 then finish(q,f);return end
   if not q.taken then
    q.life=q.release and age-q.release+17 or age
    A.chase(q,f,dt,q.life)
    if q.life>=92 then q.size=0;q.taken=true end
   end
-  local side=q.sites[q.active].y<0 and 1 or -1
-  if not q.first and age>=8 then
-   q.first=true
-   visit(q,q.mode==0 and 'pluck' or 'feed',f,q.mode==3 and side or -side)
-  elseif not q.second and age>=36 and not q.event then
-   q.second=true
-   if f.X+3400<q.dest-q.apron then
-    if q.mode==0 or q.mode==2 then
-     if q.size==0 then visit(q,'place',f,side)end
-    elseif q.size==0 or (q.x-f.X)^2+(q.y-f.Y)^2>2100^2 then
-     visit(q,'snare',f,side)
+  local e=q.event
+  if e then
+   update(q,e,f,dt)
+   if q.event then return end
+   q.lastOp=e.op
+   if e.result=='stored' then q.stored=true end
+   if e.op=='snare' then finish(q,f);return end
+   if e.op=='place' then q.visited=nil;q.check=nil end
+  end
+  if q.size>0 and not q.taken then
+   if not q.visited then
+    q.check=q.check or age+(q.release and 1+q.dice()*6 or 5+q.dice()*10)
+    if age>=q.check then
+     q.visited=true;q.check=nil
+     if f.X+3700<endX then visitor(q,f)end
     end
    end
-  elseif q.mode==0 and q.release and not q.third and not q.event and age>=q.release+9 then
-   q.third=true
-   if f.X+2300<q.dest-q.apron then visit(q,'feed',f,side)end
+   return
   end
-  if q.event then update(q,q.event,f,dt)end
-  if q.second and not q.event and q.size==0 then q.finished=true end
+  -- Reassess after a catch. A stored star can be returned, a swallowed
+  -- one cannot. A hand may instead grab the plane, or nothing may follow.
+  if q.attempted or (q.life or 0)>=92 or f.X+3800>=endX then finish(q,f);return end
+  if not q.check then q.check=age+1+q.dice()*9 end
+  if age<q.check then return end
+  q.check=nil;q.attempted=true
+  local side=q.dice()<.5 and -1 or 1
+  local roll=q.dice()
+  if roll<(q.stored and .53 or .27) then visit(q,'place',f,side)
+  elseif roll<.72 and not (f.X>q.gate.x-6400 and f.X<q.gate.x+1200) then visit(q,'snare',f,side)end
+  if not q.event then finish(q,f)end
  end
  -- Pose around a local X axis pointing back into the aperture. All five
  -- digits and all six arms are continuous load-bearing curved solids.
@@ -408,22 +458,22 @@ do
    q[k]=v
    return A.clamp(delta,-1200,1200)
   end
-  return string.format('AX2 %d %d %.0f %d %.3f %.3f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d %d %.3f %.5f %d %d %d %d %.3f %.2f %.2f %.2f %.2f',
+  return string.format('AX3 %d %d %.0f %d %.3f %.3f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d %d %.3f %.5f %d %d %d %d %.3f %.2f %.2f %.2f %.2f %d %d',
     q.seed,q.day,q.dest,q.active,t,q.age,q.x,q.y,q.z,q.pitch,q.yaw,
     rate(q.x,'px'),rate(q.y,'py'),rate(q.z,'pz'),rate(q.pitch,'pp'),rate(q.yaw,'ph'),
     index(hits,q.hit),q.sites[q.active].kind,q.life or q.age,q.size or 1,q.taken and 1 or 0,
     q.finished and 1 or 0,index(ops,e.op),index(results,e.result),e.at or 0,
-    e.x or 0,e.y or 0,e.z or 0,e.heading or 0)
+    e.x or 0,e.y or 0,e.z or 0,e.heading or 0,e.patrol and 1 or 0,q.wave or 1)
  end
  function A.decode(q,text)
-  if #text>340 or not text:match('^AX2 [%d%. %-]+$')then return end
+  if #text>340 or not text:match('^AX3 [%d%. %-]+$')then return end
   local a={}
   for s in text:sub(5):gmatch('%S+')do
    local n=tonumber(s)
    if not n or math.abs(n)>2147483648 then return end
    a[#a+1]=n
   end
-  if #a~=29 or a[1]~=q.seed or a[2]~=q.day or math.abs(a[3]-q.dest)>.6 or not q.sites[a[4]]
+  if #a~=31 or (a[30]~=0 and a[30]~=1) or a[31]%1~=0 or a[31]<1 or a[31]>100 or a[1]~=q.seed or a[2]~=q.day or math.abs(a[3]-q.dest)>.6 or not q.sites[a[4]]
    or q.net and a[5]<=q.net[5] or a[6]<0 or a[6]>152 or not A.forms[a[18]]
    or a[19]<0 or a[19]>152 or a[20]<0 or a[20]>1 or a[25]<0 or a[25]>a[6]
    or a[17]~=0 and not hits[a[17]] or a[23]~=0 and (not ops[a[23]] or not results[a[24]])then return end
@@ -433,7 +483,7 @@ do
  end
  function A.sync(q,a,lag)
   q.active=a[4];q.hit=hits[a[17]];q.sites[q.active].kind=a[18]
-  q.mode=A.variant(q)
+  q.wave=a[31]
   q.taken=a[21]==1;q.finished=a[22]==1
   lag=(q.hit or q.finished) and 0 or A.clamp(lag,0,.24)
   q.age=a[6]+lag;q.life=a[19]+(q.taken and 0 or lag);q.size=a[20]
@@ -442,7 +492,7 @@ do
   if a[23]==0 then q.event=nil;return end
   q.event={op=ops[a[23]],result=results[a[24]],at=a[25],x=a[26],y=a[27],z=a[28],heading=a[29]}
   local e=q.event
-  e.patrol=q.mode==3 and e.op=='feed'
+  e.patrol=a[30]==1 and e.op=='feed'
   if lag>0 and q.taken and not q.finished and (e.result=='locked' or e.op=='place')then
    A.syncCarry(q,e,A.huntClock(e,q.age-e.at))
   end

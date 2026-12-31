@@ -9,68 +9,48 @@ local A=assert(load('local awakeCatalogue=...\n'..source('awake.lua')..'\n'..sou
 local function plane(x,y,z)
  return {X=x,Y=y,Alt=z,VS=0,Heading=0,Pitch=0,Roll=0,Speed=115}
 end
-local function fly(seed,dt,turn,check,dest)
- local q=A.new(dest or 45000,seed,1)
- local f=plane(q.sites[1].x-6900,0,2360)
- local events={}
- local impact
- for j=0,math.ceil(112/dt)do
-  if turn then turn(q,f)end
-  local hit=A.advance(q,f,j*dt)
-  if q.event then events[q.event.op..'/'..q.event.result]=true end
-  if check then check(q,f,hit)end
-  if hit and hit~='inside' then impact=hit;break end
+local function route(salt,dt,y,turn,alt,all,validator)
+ local q=A.new(83360,41378,1,salt)
+ q.apron=5400
+ local f=plane(11200,y,alt or 4000)
+ local trace,prev={},nil
+ local hit,maxY=nil,0
+ for j=0,math.ceil((all and 740 or 168)/dt) do
+  if turn then turn(q,f,j*dt)end
+  local h=A.advance(q,f,j*dt)
+  if q.active>0 then
+   local tag=q.event and q.event.op..'-'..q.event.result or q.finished and 'rest' or 'star'
+   if prev~=tag then trace[#trace+1]=tag..'@'..math.floor(f.X/1000+.5);prev=tag end
+   if validator then validator(q,f,j*dt)end
+  end
+  if h and h~='inside' then hit=h;break end
+  if q.finished and (not all or not q.nextX) then break end
   f.X=f.X+dt*f.Speed*math.cos(math.rad(f.Heading))
   f.Y=f.Y+dt*f.Speed*math.sin(math.rad(f.Heading))
   f.Alt=f.Alt+dt*f.VS
+  maxY=math.max(maxY,math.abs(f.Y))
  end
- return q,events,impact
-end
-assert(A.encounter and A.ecoRig,'no predators on the flight path')
-for seed=82370,82389 do
- local q=A.new(45000,seed,1)
- local ready=0
- for id,site in ipairs(q.sites)do
-  q.active=id
-  assert(A.variant(q)==A.variant(q,id))
-  if A.variant(q,id)==2 then
-   ready=ready+1
-   local k=A.deliveryKind(site.kind)
-   assert(k~=site.kind and A.forms[k])
-  end
- end
- assert(ready<=1,'multiple deliveries need separate prepared shells')
+ return table.concat(trace,','),hit or 'clear',q,maxY
 end
 
--- The same predator can miss an unsteered chase or commit to the decoy
--- trajectory. The original uncontrolled swallow remains reachable.
-local function steer(q,f)
- local a=q.age
- local k=q.sites[1].y<0 and 1 or -1
- if (a>=2 and a<16) or (a>36 and a<47)then f.Heading=k*34
- elseif a>47 and a<69 then f.Heading=-k*43
- else f.Heading=0 end
+-- Four seconds to react to a portal or twelve to spot a rising star.
+-- Bank in and roll out over time, then resume the runway heading.
+local function avoid(sign)
+ local since,stamp=0,nil
+ return function(q,f,t)
+  local ev=q.event
+  local key=q.wave and (ev and (ev.op=='snare' or ev.op=='place') and (q.wave..ev.op) or q.wave==1 and not q.taken and not q.release and 'wake')
+  if key and key~=stamp then stamp=key;since=t end
+  if not stamp then return end
+  if stamp=='wake' and (q.event and (q.event.op=='feed' or q.event.op=='pluck') and not q.event.patrol or q.taken) then f.Heading=0;return end
+  local u=t-since-(stamp=='wake' and 12 or 4)
+  local span=stamp:match('place') and 30 or 26
+  f.Heading=sign*math.min(36,math.max(0,u*3),math.max(0,(span-u)*3))
+ end
 end
--- Recorded AP roll-in took about two seconds. Limit the heading change
--- to three degrees a second and accept four more seconds for recognition.
-local function pilotTurn(q,f)
- if q.age<36 or q.finished then return end
- local away=q.sites[1].y>0 and 1 or -1
- f.Heading=away*math.min(38,math.max(0,q.age-42)*3)
-end
-local function lure(q,f)
- -- Pilot notices the guard 3 s after emergence, then rolls in for 2 s.
- local towards=q.sites[1].y<0 and 1 or -1
- f.Heading=towards*math.min(31,math.max(0,q.age-13)*3,math.max(0,35-q.age)*3)
- if q.age>35 then pilotTurn(q,f)end
-end
-local function releaseTurn(q,f)
- if q.age>=45 and q.age<71 then f.Heading=q.sites[1].y>0 and 43 or -43
- else f.Heading=0 end
-end
-local function replay(q,f)
+local function replay(q,f,clock)
  if q.active==0 then return end
- local text=A.encode(q,q.age+32)
+ local text=A.encode(q,clock+32)
  local peer=A.new(q.dest,q.seed,q.day)
  local a=assert(A.decode(peer,text),text)
  A.sync(peer,a,0)
@@ -79,7 +59,7 @@ local function replay(q,f)
  assert(peer.taken==not not q.taken and peer.finished==not not q.finished)
  assert(math.abs(peer.x-q.x)<1 and math.abs(peer.y-q.y)<1 and math.abs(peer.z-q.z)<1)
  if q.event then
-  assert(peer.mode==q.mode and not not peer.event.patrol==not not q.event.patrol)
+  assert(peer.wave==q.wave and not not peer.event.patrol==not not q.event.patrol)
   assert(peer.event.op==q.event.op and peer.event.result==q.event.result)
   local p=A.ecoRig(peer)
   local g=A.ecoRig(q)
@@ -94,33 +74,39 @@ local function replay(q,f)
   assert(q.wind==0 and q.taken)
  end
 end
-for _,dt in ipairs({.036,.31})do
- local w,b,h=fly(82373,dt)
- assert(b['feed/miss'] and h=='swallow')
- local q,t,r=fly(82373,dt,steer)
- assert(t['feed/eaten'] and not r and q.finished,'could not lure or evade')
- for _,seed in ipairs({82373,82374})do
-  q,t,r=fly(seed,dt,lure,replay)
-  assert(t['feed/watch'] and t['feed/locked'] and t['feed/eaten'],'cannot lure using a real bank')
+assert(A.encounter and A.ecoRig,'no predators on the flight path')
+for seed=82370,82389 do
+ local q=A.new(45000,seed,1)
+ for _,site in ipairs(q.sites)do
+  assert(site.kind~=A.reserveKind(q) and A.forms[A.reserveKind(q)])
  end
- q,t,r=fly(82381,dt,nil,replay)
- assert(t['feed/eaten'] and t['snare/grip'] and r=='snare')
- q,t,r=fly(82381,dt,steer,replay)
- assert(t['snare/miss'] and q.finished and not r)
- for _,seed in ipairs({82381,82382})do
-  q,t,r=fly(seed,dt,pilotTurn)
-  assert(t['snare/miss'] and not r,'AP could not clear hand '..seed..' '..tostring(r))
- end
- q,t,r=fly(82376,dt,releaseTurn,replay)
- assert(t['pluck/stored'] and t['place/released'] and t['feed/eaten'] and q.finished and not r)
- assert(q.sites[1].kind==A.new(q.dest,q.seed).sites[1].kind,'stored star changed')
- q,t,r=fly(82386,dt,releaseTurn,replay)
- assert(t['feed/eaten'] and t['place/released'] and not r)
- assert(q.sites[1].kind~=A.new(q.dest,q.seed).sites[1].kind,'eaten star reused')
- q,t,r=fly(82386,dt)
- assert(t['place/released'] and r=='swallow','delivery has no teeth')
 end
-print('Flight: bait, miss, storage, release, replacement, real chase, grip, escape and snapshot checks OK')
+-- Same contract, replayable host draws. Only the host knows the salt.
+for _,dt in ipairs({.036,.31})do
+ local w,h,q,y=route(15,dt,0,nil,4000,false,replay)
+ assert(w:match('feed%-miss') and h=='swallow')
+ w,h,q,y=route(15,dt,0,avoid(-1),4000,false,replay)
+ assert(w:match('feed%-watch') and w:match('feed%-locked') and w:match('feed%-eaten') and h=='clear' and q.finished)
+ w,h=route(129,dt,0,nil,4000,false,replay)
+ assert(w:match('snare%-grip') and h=='snare')
+ w,h,q,y=route(129,dt,0,avoid(1),4000,false,replay)
+ assert(w:match('snare%-miss') and h=='clear' and q.finished and y<1100)
+ w,h,q,y=route(5,dt,0,nil,4000,true,replay)
+ assert(w:match('pluck%-stored') and w:match('place%-released') and q.sites[q.active].kind==q.baseKind)
+ w,h,q=route(7,dt,0,nil,4000,true,replay)
+ assert(w:match('feed%-eaten') and w:match('place%-released') and h=='swallow')
+ assert(q.sites[q.active].kind~=q.baseKind)
+ w,h,q,y=route(7,dt,0,avoid(-1),4000,true,replay)
+ assert(w:match('pluck%-stored') and w:match('snare%-miss') and h=='clear' and y<2300)
+ assert(q.wave==3 and q.finished and not q.nextX)
+ for _,offset in ipairs({-4500,-3000,0,3000,4500})do
+  w,h,q=route(23,dt,offset)
+  assert(h=='swallow' and q.lift>4000,'intercept missed at '..offset)
+ end
+ w,h,q,y=route(23,dt,0,avoid(1))
+ assert(h=='clear' and y<1100)
+end
+print('Flight: high and offset interceptions, variable visits, bait, storage, return, replacement, lateral escape and AX3 rejoin OK')
 
 -- Test rendered index buffers, not a second hand-authored collision sketch.
 local env=setmetatable({Awake=A,V=function(x,y,z)return {X=x,Y=y,Z=z}end},{__index=_G})
@@ -172,10 +158,10 @@ end
 local q=A.new(45000,82381)
 local f=plane(14600,0,2200)
 q.age=55.6;q.active=1;q.x=15500;q.y=0;q.z=3400;q.yaw=0;q.pitch=0
-q.size=0;q.taken=true;q.first=true;q.second=true;q.apron=8200
+q.size=0;q.taken=true;q.apron=8200
 q.event={op='snare',result='grip',at=36,x=14600,y=0,z=2200,heading=36,touch=55.4}
 f.X=q.dest-q.apron
 A.advance(q,f,2)
 assert(q.finished and q.event==nil and not q.captured and f.VS==0 and q.wind==0)
-assert(not A.decode(q,'AX2 0 nan 5') and not A.decode(q,'AX2 '..string.rep('1',400)))
+assert(not A.decode(q,'AX3 0 nan 5') and not A.decode(q,'AX3 '..string.rep('1',400)))
 print('Meshes: both visitors, arm contacts, open centre, aperture, frame reuse and approach clear OK')

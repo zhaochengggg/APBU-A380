@@ -1,4 +1,4 @@
--- Only included by --awake. Host simulates one encounter per accepted leg.
+-- Only included by --awake. Only the host schedules encounters.
 -- The visual is parented to TJOutsideWorld, never the cabin or a player's
 -- camera. Slot 2 is the existing F8 diagnostic pad. Only its label is used.
 do
@@ -52,7 +52,10 @@ do
  end
  local function cue(m,q,old)
   local a=q.age
-  if old<0 and a>=0 then
+  if q.wave and q.wave>1 then
+   -- A roaming hand announces itself through observe, not the ground tremor.
+   if old>a then q.creak=nil end
+  elseif old<0 and a>=0 then
    m.s:MultiSound2D(FName('thunder'),.82,.62)
   elseif old<3 and a>=3 then
    m.awakeAPI.Lift()
@@ -151,14 +154,18 @@ do
    if not w or not valid(w.WorldRoot)then return end
    if m.host and not m.awakeAPI then bind(m)end
    if not m.awakeView or not valid(m.awakeView.root)then m.awakeView=A.initView(w)end
-   q=A.new(dest,seed,s.Day);q.apron=s.Active.Biome==6 and 8200 or 5400;m.awake=q
+   local salt=m.host and (os.time()+math.floor(t*1000))%2147483646 or 0
+   if m.host then out('AW_SERIES',seed,s.Day,salt)end
+   q=A.new(dest,seed,s.Day,salt);q.apron=s.Active.Biome==6 and 8200 or 5400;m.awake=q
    out('AW_ROUTE',m.host,seed,dest,q.sites[1].x,q.sites[1].y,q.gate.x)
   end
   local v=m.awakeView
   local old=q.age
   if m.host then
    if s.Phase>=2 and f.bAirborne and not q.hit then
+    local previous=q.wave
     local h=A.advance(q,f,t)
+    if q.wave~=previous then out('AW_WAVE',q.wave,q.active,f.X,f.Y,f.Alt)end
     cue(m,q,old)
     if h and h~='inside' then
      q.hit=h

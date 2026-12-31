@@ -74,7 +74,7 @@ do
   end
   return gate
  end
- function A.new(dest,seed,day)
+ function A.new(dest,seed,day,salt)
   local x=clamp(math.floor(dest*.36+.5),10200,25000)
   local side=seed%2==1 and -1 or 1
   local q={seed=seed,dest=dest,age=-1,active=0,gate=A.arch(seed,dest),wind=0}
@@ -82,8 +82,13 @@ do
   -- Three different sleepers per flight. Peers already replicate Day and
   -- Seed. Do not consume game RNG or depend on how often a client draws.
   q.day=day or 1
+  -- Gameplay draws use a private host stream. Never advance the game's RNG.
+  -- Supplying a salt from the log reproduces this flight for a given pilot path.
+  q.dice=A.random(1+(seed*65537+q.day*1009+(salt or 0)*104729)%2147483646)
+  q.look=q.dice()
   for i,s in ipairs(q.sites)do
    s.kind=1+(seed+q.day+({0,2,5})[i])%#A.forms
+   s.initial=s.kind
   end
   return q
  end
@@ -102,27 +107,72 @@ do
   local life=q.life or q.age
   return q.x,q.y,q.z,q.pitch+A.forms[a.kind].tilt*ramp(5.4,16.6,life),q.yaw,life,q.size or 1
  end
- local function trigger(q,f)
-  local nearest,dist=nil,A.warn^2
-  for i,s in ipairs(q.sites)do
-   local d=(s.x-f.X)^2+(s.y-f.Y)^2
-   if d<dist then nearest,dist=i,d end
+ -- Pick a crossing once, before the pilot takes evasive action. The
+ -- shell has to clear its crater first. At a wide offset, heading towards
+ -- the aircraft's current position would always leave the shell behind.
+ function A.intercept(q,f,launch)
+  local h=rad(f.Heading)
+  local v=clamp(f.Speed or 115,40,200)
+  local vx,vy=v*cos(h),v*sin(h)
+  local x,y=f.X-q.x,f.Y-q.y
+  -- A glancing approach is readable and leaves a shorter escape on one
+  -- side. Other draws take the direct line. Commit once per launch.
+  local bias=(q.dice()*2-1)*1130
+  x,y=x-bias*sin(h),y+bias*cos(h)
+  local best,aim=math.huge,0
+  local reach=0
+  for i=1,112 do
+   local t=i*.5
+   local age=t+(launch and 0 or 17)
+   reach=reach+.5*ramp(13,20,age)*(67+20*ramp(20,39,age))
+   local dx,dy=x+vx*t,y+vy*t
+   local miss=sqrt(dx*dx+dy*dy)-reach
+   if miss<best then best=miss;aim=deg(atan(dy,dx))end
+   if miss<=0 then break end
   end
-  if not nearest then return end
+  q.course=aim
+ end
+ local function trigger(q,f)
+  local nearest,dist,ready=nil,math.huge,false
+  -- Distance along track buys time for a lateral intercept. Altitude
+  -- affects rise, never eligibility. The three physical sockets stay put.
+  local advance=A.encounter and clamp((f.Speed or 115)*(54+q.look*16),6300,10600) or A.warn
+  if A.encounter and f.X<math.min(5000,q.sites[1].x-5600)then return end
+  for i,s in ipairs(q.sites)do
+   local dx,dy=s.x-f.X,s.y-f.Y
+   local d=dx*dx+dy*dy
+   local ok=d<A.warn^2
+   if A.encounter then
+    ok=dx>=-800 and abs(dy)<8000
+    d=abs(dy)+math.max(0,dx)*.18
+   end
+   if ok and d<dist then
+    nearest,dist=i,d
+    ready=not A.encounter or dx<=advance+math.min(1500,abs(dy)*.6)
+   end
+  end
+  if not nearest or not ready then return end
   local s=q.sites[nearest]
   q.active,q.age=nearest,0
   q.x,q.y,q.z=s.x,s.y,A.rest
   q.yaw=deg(atan(f.Y-s.y,f.X-s.x))
   q.course=q.yaw
+  if A.encounter then
+   q.wave=1;q.size=1;q.baseKind=s.kind
+   A.intercept(q,f,true)
+  end
   q.pitch=-90
   q.vz=0
-  q.lift=clamp(f.Alt+120,1980,4050)
+  q.lift=clamp(f.Alt+120+clamp(f.VS or 0,-32,32)*14,1980,5100)
  end
  -- Course and gaze are different. The eye can follow a breaking aircraft;
  -- the mass cannot turn on the spot. A miss is survivable even at low speed.
  function A.step(q,f,dt)
   if q.active==0 then trigger(q,f);return end
-  if q.finished then return end
+  if q.finished then
+   if q.nextX and f.X>=q.nextX then A.resume(q,f)end
+   return
+  end
   q.age=q.age+dt
   if A.encounter then return A.encounter(q,f,dt)end
   A.chase(q,f,dt,q.age)
@@ -148,7 +198,7 @@ do
    q.pitch=steer(q.pitch,62,6*dt)
    q.z=q.z+dt*(20+418*ramp(64,75,a))
   end
-  if a>17 and a<64 then
+  if a>17 and a<64 and not q.wave then
    -- Momentum keeps the launch bearing until the shell clears its rim.
    q.course=steer(q.course,goal,(d>2800 and .82 or .25)*dt)
   end

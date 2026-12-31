@@ -173,6 +173,50 @@ inline void impacts(const Scene& s,Land& a,float x,float y,int until,unsigned se
     }
     field(s,a,x,y,until,Fines,1670,0,seed+79);
 }
+// Regional bedrock, cut by the same later impacts as the rest of the
+// surface. Stagger the banks. The shoulders remain open for a turn near Y=0.
+inline void province(Land& a,float x,float y,float dest,float chips,float plates,unsigned seed) {
+    const float v=std::fabs(y);
+    if(v<=2100 || v>=9200 || x<=8400 || x>=dest-11900)return;
+    const float u=x+(y<0 ? 4270.f : 0.f)+820*(plates-.5f)+.23f*v;
+    const unsigned key=seed+1433;
+    const int n=int(std::floor(u/12400));
+    const float along=u-n*12400.f;
+    const float weight=smooth(2100,3450,v)*(1-smooth(6950,9200,v))*
+        smooth(0,1900,std::min(along,12400-along))*smooth(8400,11300,x)*
+        smooth(11900,14500,dest-x);
+    if(weight<=0)return;
+    const int type=(n+int(seed%3)+(y<0?1:0))%3;
+    if(type==0)return; // exposed, faulted plateau
+    if(type==1) {
+        // An eroded field of polygonal basalt plugs. Only a fraction of
+        // each plug survives above the surrounding broken bench.
+        const float px=(x+.29f*v+220*plates)/1080,py=(v-.16f*x)/890;
+        const int i=int(std::floor(px)),j=int(std::floor(py));
+        const float dx=std::fabs(px-i-.5f+.14f*(hash(i,j,key)-.5f));
+        const float dy=std::fabs(py-j-.5f+.14f*(hash(i,j,key+23)-.5f));
+        const float r=std::max({dx,dy,.705f*(dx+dy)})+.044f*(chips-.5f);
+        const float width=.11f+.17f*hash(i,j,key+14);
+        const float face=1-smooth(width*.76f,width+.093f,r);
+        const float skirt=1-smooth(width,.40f,r);
+        const float foot=490+.31f*a.z+205*plates;
+        const float high=std::min(3580.f,foot+950+1490*hash(i,j,key+81));
+        const float z=lerp(foot+132*skirt,high,.88f*face+.12f*skirt);
+        a.z=lerp(a.z,z,weight);
+        a.chalk=weight*(.19f*face+.33f*crest(r-width,.026f));
+    } else {
+        // A pale, drained basin. Old shorelines enclose a dark, cracked
+        // centre. Secondary scarps break the rings into uneven arcs.
+        const float dx=(along-5900)/4950,dy=(v-3850)/2350;
+        const float d=std::sqrt(dx*dx+dy*dy)+.24f*(plates-.5f)+.042f*(chips-.5f);
+        const float shore=weight*(1-smooth(.83f,1.17f,d));
+        const float z=165+45*chips+98*plates+93*line(.35f,.39f,d)
+            +150*line(.55f,.60f,d)+385*line(.73f,.82f,d);
+        a.z=lerp(a.z,z,shore);
+        a.chalk=shore*(.54f*line(.30f,.48f,d)+.38f*crest(d-.38f,.05f)+.26f*crest(d-.59f,.036f));
+        a.floor=lerp(a.floor,1-smooth(.22f,.44f,d),shore);
+    }
+}
 inline Land detail(const Scene& s,float x,float y,int until) {
     const unsigned seed=unsigned(s.seed)*2654435761u+unsigned(s.dayCode);
     const float chips=noise(x/210,y/195,seed+78);
@@ -191,7 +235,9 @@ inline Land detail(const Scene& s,float x,float y,int until) {
     const float scarp=toe-f.step;
     const float bluff=scarp-210-rubble*320;
     // The inner fissure has a distinct flat bottom and two narrow benches.
-    const float inner=std::fabs(f.offset-380*(knots(x/1800,seed+5)-.5f));
+    // The fault walls still wander, but the continuous low trench follows
+    // the runway axis. Navigation never asks the pilot to trace the walls.
+    const float inner=std::fabs(y);
     const float trench=line(243,403,inner+96*chips);
     const float base=42+.54f*rough+trench*(163+rough*.51f);
     // Talus, lower fault, exposed horizontal bench, main cliff, top scarp.
@@ -219,6 +265,7 @@ inline Land detail(const Scene& s,float x,float y,int until) {
     z+=smooth(235,1280,bluff)*(1-tributary)*
        ((plates-.5f)*715+364*line(.33f,.45f,joint)-553*crest(joint,.107f));
     Land a={z,0,(1-trench)*.82f,0};
+    province(a,x,y,s.dest,chips,plates,seed);
     // Erode the exposed highlands. Two oblique joint systems split the
     // face into layered spurs. A small incised fan breaks up the toes.
     // Weather the old scarps before the younger impacts. New craters

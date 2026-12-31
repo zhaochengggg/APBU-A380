@@ -378,15 +378,14 @@ do
    pose(v.arch,g.x,g.y,g.z,g.tilt)
    v.side=q.seed%2==1 and 1 or -1
    for i,site in ipairs(q.sites)do
-    skull(v,v.slots[i],site.kind)
+    skull(v,v.slots[i],site.initial)
     scale(v.slots[i].root,1,1,1)
     pose(v.slots[i].root,site.x,site.y,A.rest,-90,180)
-    -- At most one of the three potential first nests has a fresh delivery.
-    -- Keep its texture on an actual section so UE can collect neither it
-    -- nor its dynamic material before the second encounter.
-    if A.variant(q,i)==2 then
+    -- Preload one distinct visitor. Repeated deliveries can swap the
+    -- active slot and this reserve without decoding a texture in flight.
+    if i==1 then
      v.reserve=v.reserve or newShell(v)
-     local kind=A.deliveryKind(site.kind)
+     local kind=A.reserveKind(q)
      skull(v,v.reserve,kind)
      v.reserve.root:SetVisibility(false,true)
      out('AW_RESERVE',i,A.forms[kind].name)
@@ -463,7 +462,7 @@ do
    end
   end
   for i,o in ipairs(v.dust)do
-   local rise=(q.age-i*.6)/13
+   local rise=(q.life or q.age)>=17 and 2 or (q.age-i*.6)/13
    o:SetVisibility(rise>0 and rise<1.6,false)
    if rise>0 and rise<1.6 then
     local u=A.ramp(0,.93,rise)
