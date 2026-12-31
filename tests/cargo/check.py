@@ -397,6 +397,7 @@ def verify_flight(logs, copilot):
         require('[A38] DECK_ERROR' not in log, f'{side}: flight deck error')
         if copilot:
             require(f'[A38] DECK_ACK {side} 2 2700' in log,f'{side}: copilot edit not replicated')
+            require(f'[A38] WHEEL_ACK {side} 4 2700 215' in log,f'{side}: addressed SPD detent lost or edited ALT')
         panels=[line.split('[A38] PANEL_CHECK ',1)[1].split() for line in log.splitlines()
                 if '[A38] PANEL_CHECK ' in line]
         require(len(panels)>5 and '[A38] INSTRUMENTS_ERROR' not in log,f'{side}: no working panel')

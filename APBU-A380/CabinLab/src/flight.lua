@@ -12,7 +12,7 @@ do
  local function bit(v)return v and 1 or 0 end
  function Flight.new(book)
   return setmetatable({ops=FlightOps.new(book),voice=false,keys={},pending={},limits={},
-   selection=1,modeName=modes[1],targets={0,2600,0,110},atcDone=0,atcMiss=0,
+   edits=0,previous={},expires={},selection=1,modeName=modes[1],targets={0,2600,0,214},atcDone=0,atcMiss=0,
    passed={},peak=0,notice='',untilTime=0,call='',prevTime=-1,radioText='',guide='',stage=''},Flight)
  end
  function Flight:note(t,text,seconds)
@@ -122,19 +122,112 @@ do
   end
  end
 
- -- Commit only from a current pilot's Delete press. Edits and page
- -- changes are local to this plane's selector and never arm native AP.
- local steps={1,100,1,5}
- local lows={0,100,-20,65}
- local highs={359,4000,20,175}
- local function ready(f)
-  return f.bAP and f.bPower and f.bAirborne and f.bEng0 and f.bEng1
+ -- The panel stores integral degrees, metres, m/s and knots. The game
+ -- still owns the airframe, attitude, AP switch and native pitch loop.
+ local steps={1,100,1,1}
+ local lows={0,100,-20,126}
+ local highs={359,4000,20,340}
+ local function available(f)
+  return f.bPower and f.bAirborne and f.bEng0 and f.bEng1
    and not (f.bStall or f.bCrashed or f.bDitched or f.bLanded)
  end
- function Flight:release()
-  self.vs=nil;self.spd=nil;self.app=nil;self.bias=nil
+ local function current(f,i)
+  if i==1 then return round(f.Heading)%360 end
+  if i==2 then return round(f.Alt)end
+  if i==3 then return clamp(round(f.VS),-20,20)end
+  return clamp(FlightOps.knots(f.Speed),126,340)
  end
- function Flight:control(f,t,pilot,key)
+ function Flight:finishEdit(i)
+  self.edits=self.edits & ~(1 << (i-1))
+  self.previous[i]=nil;self.expires[i]=nil
+ end
+ function Flight:adjust(f,t,i,direction,mouse,source)
+  if i>4 then return end
+  local base=self.targets[i]
+  if not self.previous[i]then
+   self.previous[i]=base
+   -- HDG and V/S start at the aircraft value on the first selection.
+   if i==1 and not self.heading and self.edits & 1==0 then base=current(f,1)
+   elseif i==3 and not self.vs then base=current(f,3)
+   elseif i==2 and f.bAP and not self.alt and not self.vs and not self.app and self.edits & 2==0 then
+    base=round(f.APAltitude/100)*100
+   end
+  end
+  if i==1 or i==3 then self.expires[i]=t+45 end
+  self.edits=self.edits | (1 << (i-1))
+  local n=1
+  if mouse then
+   local last=self.wheel
+   local count=last and last.source==source and last.i==i and last.dir==direction
+    and t-last.t<.095 and last.count+1 or 1
+   self.wheel={i=i,dir=direction,t=t,count=count,source=source}
+   if count>=4 then n=({5,5,2,5})[i]end
+  end
+  local x=base+direction*steps[i]*n
+  self.targets[i]=i==1 and x%360 or clamp(x,lows[i],highs[i])
+ end
+ function Flight:stopSpeed()
+  self.spd=nil;self.bias=nil
+ end
+ function Flight:stopRate()
+  self.vs=nil;self.trim=nil
+ end
+ function Flight:releaseAxes()
+  -- On reconnect the native switch holds the aircraft where it is.
+  -- Keep the old clearance visible as a preset until explicitly recalled.
+  if self.heading then self.edits=self.edits | 1 end
+  if self.alt then self.edits=self.edits | 2 end
+  self:stopRate()
+  self.alt=nil;self.heading=nil;self.app=nil
+ end
+ function Flight:release()
+  self:releaseAxes();self:stopSpeed()
+ end
+ -- Leave approach guidance with native holds on both axes. Do not leave
+ -- its last intercept command behind when only one channel is selected.
+ function Flight:cancelApproach(f)
+  if not self.app then return end
+  self.app=nil
+  if f.bAP then f.APHeading=signed(f.Heading);f.APAltitude=f.Alt end
+ end
+ function Flight:level(f)
+  self:cancelApproach(f);self:stopRate()
+  self.alt=nil;f.APAltitude=f.Alt
+  self.targets[2]=round(f.Alt);self.targets[3]=0
+  self:finishEdit(2);self:finishEdit(3)
+ end
+ function Flight:cancel(f,i)
+  if i==5 then self:cancelApproach(f);return end
+  if i>4 then return end
+  self:finishEdit(i)
+  self.targets[i]=current(f,i)
+  if i==4 then self:stopSpeed();return end
+  self:cancelApproach(f)
+  if i==1 then
+   self.heading=nil
+   if f.bAP then f.APHeading=signed(f.Heading)end
+  elseif i==2 then
+   if f.bAP then self:level(f)else self:releaseAxes()end
+  else
+   self:stopRate();self.targets[3]=0
+   if f.bAP then f.APAltitude=self.alt or f.Alt end
+  end
+ end
+
+ -- A mouse command always addresses a specific control, regardless of
+ -- keyboard selection or what the other pilot happens to be looking at.
+ Flight.commands={'Insert','PageUp','PageDown','Delete','End'}
+ local clicks={}
+ local delays={Insert=.12,PageUp=.06,PageDown=.06,Delete=.16,End=.16}
+ local function bind(action,i,delay)
+  local k=action..i
+  clicks[k]={action=action,index=i}
+  delays[k]=delay;Flight.commands[#Flight.commands+1]=k
+ end
+ for i=1,4 do bind('Up',i,0);bind('Down',i,0)end
+ for i=1,7 do bind('Set',i,.15)end
+ for i=1,5 do bind('Clear',i,.15)end
+ function Flight:control(f,t,pilot,key,source)
   if key=='ScrollLock' then self.voice=not self.voice;return end
   if not pilot or self.failed or self.score then return end
   if key=='End' then
@@ -144,38 +237,63 @@ do
    return
   end
   local i=self.selection
-  if key=='Insert' then self.selection=i%#modes+1;return end
-  if key=='PageUp' or key=='PageDown' then
-   if i>4 then return end
-   local x=self.targets[i]+(key=='PageUp' and 1 or -1)*steps[i]
-   self.targets[i]=i==1 and x%360 or clamp(x,lows[i],highs[i])
-   return
-  end
-  if key~='Delete' then return end
+  local click=clicks[key]
+  if click then
+   if not f.bPower then return end
+   i=click.index
+   if i<=6 then self.selection=i end
+   if click.action=='Clear' then self:cancel(f,i);return end
+   if click.action~='Set' then self:adjust(f,t,i,click.action=='Up' and 1 or -1,true,source);return end
+  elseif key=='Insert' then self.selection=i%#modes+1;return
+  elseif key=='PageUp' or key=='PageDown' then self:adjust(f,t,i,key=='PageUp' and 1 or -1,false);return
+  elseif key~='Delete' then return end
+  self.wheel=nil
   if not f.bAirborne or self.phase<2 or self.phase>4 then self:note(t,'仅空中可执行');return end
   if i==6 then
    self:release();f.bAP=false;self:note(t,'手动接管');return
   end
-  if not ready(f) then self:note(t,'检查飞机并接通原生 AP');return end
+  if not available(f)then self:note(t,'当前不可接通');return end
   local x=self.targets[i]
-  if i==1 then f.APHeading=signed(x);self.app=nil
-  elseif i==2 then f.APAltitude=x;self.vs=nil;self.app=nil
-  elseif i==3 then self.vs=x;self.app=nil
-  elseif i==4 then
-   if self.spd==x then self.spd=nil;self.bias=nil;self:note(t,'自动油门已解除');return end
+  if i==4 then
+   self:finishEdit(4)
+   if self.spd==x then
+    if not click then self:stopSpeed();self:note(t,'自动油门已解除')end
+    return
+   end
    self.spd=x;self.bias=f.Throttle
+  elseif not f.bAP then self:note(t,'请先接通 AP');return
+  elseif i==7 then self:level(f);self:note(t,'平飞 · 保持当前高度');return
+  elseif i==1 then
+   if self.edits & 1==0 then x=round(f.APHeading)%360;self.targets[1]=x end
+   self:cancelApproach(f)
+   self.heading=x;f.APHeading=signed(x)
+  elseif i==2 then
+   if self.edits & 2==0 and not self.vs and not self.alt then
+    x=round(f.APAltitude);self.targets[2]=x
+   end
+   self:cancelApproach(f)
+   if self.vs and (x-f.Alt)*self.vs<=0 then self:stopRate()end
+   self.alt=x;f.APAltitude=x
+  elseif i==3 then
+   if x==0 then self:level(f);self:note(t,'平飞 · 保持当前高度');return end
+   if self.alt and (self.alt-f.Alt)*x<=0 then self:note(t,'检查 ALT 和垂速方向');return end
+   self:cancelApproach(f)
+   self.vs=x;self.trim=0
   elseif i==5 then
    if not self.descent or f.Alt<120 or self.distance<=1000 then
     self:note(t,'APP 仅限下降段，高度 ≥120 m，距离 >1 km');return
    end
    if self.ops.ridgeWarning or f.bGpws then self:note(t,'地形预警 · APP 未接通');return end
-   self.app=true;self.vs=nil
+   self:releaseAxes();self.app=true
   end
+  if i<=4 then self:finishEdit(i)end
   self:note(t,modes[i]..' 已执行')
  end
  function Flight:drive(f,t,dt,phase)
-  if not ready(f) or phase<2 or phase>4 then self:release();return end
-  if self.app then
+  if not available(f) or phase<2 or phase>4 then self:release();return end
+  if not f.bAP then
+   self:releaseAxes()
+  elseif self.app then
    if self.ops.ridgeWarning or f.bGpws or not self.descent or f.Alt<=100 or self.distance<=1000 then
     local terrain=self.ops.ridgeWarning or f.bGpws
     self:release();f.bAP=false
@@ -185,10 +303,22 @@ do
    f.APHeading=clamp(-math.deg(math.atan(f.Y/math.max(800,self.distance*.38))),-22,22)
    f.APAltitude=clamp(Flight.path(self.distance-f.Speed*4),70,4000)
   elseif self.vs then
-   f.APAltitude=clamp(f.Alt+self.vs*7+(self.vs-f.VS)*2,100,4000)
+   -- Only the confirmed ALT is a stop. Never pass the runway-relative
+   -- clearance through the temporary altitude used to request pitch.
+   local dir=self.vs>0 and 1 or -1
+   local goal=self.alt or (dir>0 and 4000 or 100)
+   local err=self.vs-f.VS
+   local lead=clamp(318/math.max(60,f.Speed),1.7,5)
+   self.trim=clamp(self.trim+.8*err*dt,-10,10)
+   local request=f.Alt+self.vs*lead+err*.85+self.trim
+   if (goal-f.Alt)*dir<=math.max(2,math.abs(self.vs)*lead) then
+    f.APAltitude=goal;self:stopRate()
+   else
+    f.APAltitude=dir>0 and math.min(request,goal) or math.max(request,goal)
+   end
   end
   if self.spd then
-   local err=self.spd-f.Speed
+   local err=self.spd*1852/3600-f.Speed
    self.bias=clamp(self.bias+err*dt*.012,0,1)
    f.Throttle=clamp(self.bias+.045*err,0,1)
   end
@@ -240,9 +370,16 @@ do
   self:route(f,t,phase)
   if not self.score and not self.failed then self.ops:weather(f,dt)end
   self:atc(f,t,phase)
+  for i,due in pairs(self.expires)do
+   if t>=due then self.targets[i]=self.previous[i];self:finishEdit(i)end
+  end
   local pending=self.pending;self.pending={}
+  -- Rendering the cockpit can stall one frame for over 250 ms. Keep
+  -- that frame's detents and confirm together, with their arrival times.
   for _,request in ipairs(pending)do
-   if t-request.t<=.25 and Flight.pilot(request.c) then self:control(f,t,true,request.key)end
+   if t-request.t<=1 and Flight.pilot(request.c) and request.c.Seat.Kind==request.seat then
+    self:control(f,request.t,true,request.key,request.source)
+   end
   end
   for _,key in ipairs(pressed or {})do self:control(f,t,pilot,key)end
   self:drive(f,t,dt,phase)
@@ -251,7 +388,31 @@ do
  end
 
  local flightKeys={'Insert','PageUp','PageDown','Delete','End','ScrollLock'}
- local delays={Insert=.12,PageUp=.06,PageDown=.06,Delete=.16,End=.16}
+ -- Read the wheel once per game frame, not once per Lua callback.
+ -- A scroll key can be pressed and released in the very same frame.
+ local function mouse(c,pc,state,t,enabled,pressed)
+  local held=tapped(pc,'MiddleMouseButton')
+  local right=tapped(pc,'RightMouseButton')
+  local click,clear=held and not state.middle,right and not state.right
+  state.middle,state.right=held,right
+  state.focus=nil
+  if not enabled or valid(c.Held) or not valid(c.Cam)then return end
+  local i=Instruments.hit(lookRay(c))
+  state.focus=i
+  if not i then return end
+  if i<=4 and state.wheelFrame~=t then
+   state.wheelFrame=t
+   local axis=pc:GetInputAnalogKeyState({KeyName=FName('MouseWheelAxis')})
+   local up,down=tapped(pc,'MouseScrollUp'),tapped(pc,'MouseScrollDown')
+   local dir=axis~=0 and axis or (up and 1 or down and -1 or 0)
+   if dir~=0 then
+    local n=clamp(round(math.abs(dir)),1,4)
+    for k=1,n do pressed[#pressed+1]=(dir>0 and 'Up' or 'Down')..i end
+   end
+  end
+  if clear and i<=5 then pressed[#pressed+1]='Clear'..i
+  elseif click then pressed[#pressed+1]='Set'..i end
+ end
  function Flight.pilot(c)
   if not valid(c) or c.bLost then return false end
   local seat=c.Seat
@@ -271,6 +432,7 @@ do
     state[k]=repeatable and (t+(state[k] and .09 or .4)) or math.huge
    end
   end
+  mouse(c,pc,state,t,enabled and pilot,pressed)
   return pressed,pilot
  end
  -- The transport supplies an actor and a button, never an editable
@@ -285,9 +447,16 @@ do
   local id=name(c)
   local nextAt=fd.limits[id] or {}
   if t<(nextAt[key] or -1)then return false end
+  if delay==0 then
+   -- A burst may represent several detents. Bound sustained requests
+   -- independently of frame rate, using one budget across all axes.
+   local left=math.min(8,(nextAt.wheel or 8)+math.max(0,t-(nextAt.at or t))*32)
+   if left<1 then return false end
+   nextAt.wheel=left-1;nextAt.at=t
+  end
   nextAt[key]=t+delay
   fd.limits[id]=nextAt
-  fd.pending[#fd.pending+1]={c=c,key=key,t=t}
+  fd.pending[#fd.pending+1]={c=c,key=key,t=t,source=id,seat=c.Seat.Kind}
   return true
  end
  function A380:flightTick(t)
@@ -299,6 +468,7 @@ do
   end
   local fd=self.fd
   local pressed,pilot=Flight.keys(self.c,self.pc,fd.keys,t)
+  self.panelFocus=fd.keys.focus
   local phase=self.s.Phase
   if #pressed==0 and #fd.pending==0 and phase==fd.phase and t-fd.prevTime<.04 then return fd end
   if (phase==1 or phase==2) and not self.p.F.bAirborne then

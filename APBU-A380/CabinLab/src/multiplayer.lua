@@ -7,6 +7,7 @@ local protocol='A380/N3/'..plan.signature..'/'..mpBuild
 local HELLO,REPORT,ESCAPE=1,2,3
 local BINS=ESCAPE
 local count=BINS+#plan.seats
+assert(#Deck.commands<=#plan.seats,'Not enough co-op input channels')
 -- The game builds the day's queue during level startup, before the room
 -- polling loop sees a local pawn. Prime only a listen host, after the
 -- lobby's privacy flag is known. Clients still wait for a matching host.

@@ -1,3 +1,60 @@
+-- Exercise control transitions on a scratch table, before touching the
+-- real plane. These checks are separate from host/guest replication.
+local function checkControls()
+ local f={bPower=true,bAirborne=true,bEng0=true,bEng1=true,bAP=true,
+  Alt=2600,APAltitude=2600,Heading=359,APHeading=-1,VS=0,Speed=110,Throttle=.5}
+ local panel=Flight.new({})
+ panel.phase=3
+ local t=0
+ local function key(k)
+  t=t+.2
+  panel:control(f,t,true,k)
+ end
+ key('Up1');key('Set1')
+ assert(f.APHeading==0)
+ key('Up2');key('Down3')
+ assert(f.APAltitude==2600 and panel.edits==6)
+ key('Set2');key('Set3')
+ assert(not panel.vs and panel.alt==2700)
+ key('Up3');key('Up3');key('Set3')
+ panel:drive(f,t,.04,3)
+ assert(panel.vs==1 and f.APAltitude>2600 and f.APAltitude<2700)
+ key('Down2')
+ f.Alt=2699
+ panel:drive(f,t,.04,3)
+ assert(not panel.vs and f.APAltitude==2700 and panel.targets[2]==2600)
+ key('Set4');key('Set4')
+ f.bAP=false;panel:drive(f,t,.04,3)
+ assert(panel.spd==214 and not panel.heading and not panel.alt)
+ f.bAP=true;f.APAltitude=f.Alt;f.APHeading=9
+ panel:drive(f,t,.04,3)
+ assert(f.APHeading==9 and f.APAltitude==2699 and panel.targets[1]==0)
+ key('Set2');key('Down3');key('Down3');key('Set3')
+ assert(panel.vs==-2)
+ key('Clear3')
+ assert(not panel.vs and f.APAltitude==2600)
+ key('Set7')
+ assert(not panel.alt and f.APAltitude==2699 and panel.spd==214)
+ key('Clear4')
+ assert(not panel.spd)
+ key('Up2');key('Set6')
+ assert(not f.bAP and panel.targets[2]==2800)
+ -- Both seated eyes can aim at all seven printed controls. The radio
+ -- line and buttons below the panel must not acquire a wheel target.
+ for _,y in ipairs({-60,60})do
+  local eye={X=plan.pilot.dx+1171,Y=y,Z=plan.baseZ+146}
+  local function aim(x,z)
+   local u,v,w=79.5+(z-114)*.428,x-y,z-146
+   local n=math.sqrt(u*u+v*v+w*w)
+   return Instruments.hit(eye,{X=u/n,Y=v/n,Z=w/n})
+  end
+  for i,x in ipairs({-33,-14,5,22})do assert(aim(x,139)==i)end
+  assert(aim(37,139)==7 and aim(37,136)==5 and aim(37,133)==6)
+  assert(not aim(0,133) and not aim(10,125))
+ end
+end
+checkControls()
+
 -- Only appended by the isolated local test. Start clean, far from the
 -- airfield, then exercise the actual pilot seat, AP and short-field final.
 local function flightTest()
@@ -25,6 +82,8 @@ local function flightTest()
  end
  if side=='guest' then
   local original=MP.inputs
+  local buttons={}
+  for i,k in ipairs(Deck.commands)do buttons[k]=i end
   local step=0
   function MP:inputs(t)
    original(self,t)
@@ -38,9 +97,14 @@ local function flightTest()
      self:sendPilot(1);step=1
     elseif step==1 and v.selection==2 then
      self:sendPilot(2);step=2
-    elseif step==2 and v.targets[2]==2700 then
+    elseif step==2 and v.targets[2]==2700 and v.edits==2 then
      out('DECK_ACK',side,v.selection,v.targets[2])
-     self:sendPilot(3);step=3
+     self:sendPilot(buttons.Up4);step=3
+    elseif step==3 and v.targets[4]==215 and v.edits==10 then
+     out('WHEEL_ACK',side,v.selection,v.targets[2],v.targets[4])
+     self:sendPilot(buttons.Down4);step=4
+    elseif step==4 and v.targets[4]==214 then
+     self:sendPilot(buttons.Down2);step=5
     end
    end
    if t>=sample and self.s.Phase>=3 and phase<3 then
@@ -104,7 +168,7 @@ local function flightTest()
   local throttle=need/7+((leg==2 and 67 or 68)-f.Speed)*.058
   c:ServerPilot({X=limit(x),Y=limit(y)},f.Alt<6 and -1 or limit((throttle-f.Throttle)*5),false)
  end
- local peer,ack
+ local peer,ack,wheelAck
  function A380:pulse(t)
   original(self,t)
   if phase==5 or not next(mpSession.users) then return end
@@ -114,6 +178,7 @@ local function flightTest()
    if not basin then
     if not peer then
      if not self.fd then return end
+     f.bPower=true
      for _,crew in ipairs(FindAllOf('TJCrew')or{})do
       if mpSession.users[name(crew)]then
        peer=crew
@@ -131,7 +196,11 @@ local function flightTest()
      out('DECK_ACK',side,self.fd.selection,self.fd.targets[2])
      ack=true
     end
-    if t-start<6 and (not ack or self.fd.targets[2]~=2600)then return end
+    if self.fd.targets[4]==215 and not wheelAck then
+     out('WHEEL_ACK',side,self.fd.selection,self.fd.targets[2],self.fd.targets[4])
+     wheelAck=true
+    end
+    if t-start<6 and (not wheelAck or self.fd.targets[2]~=2600)then return end
     if Flight.pilot(peer)then peer:ServerInteract(station(2))end
    end
    station(7).State=0;station(8).State=0

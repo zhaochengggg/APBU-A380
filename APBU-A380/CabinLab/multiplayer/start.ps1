@@ -94,7 +94,7 @@ function Test-LocalIP([string]$ip){
  return $addr.ToString() -eq $ip -and $ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|100\.(6[4-9]|[789]\d|1[01]\d|12[0-7])\.)'
 }
 function Start-CrewGame{
- Write-Host 'A380  R15.1 驾驶舱版    36 座 / 60 货位    所有人请使用同一份安装包' -ForegroundColor Cyan
+ Write-Host 'A380  R16 驾驶舱版    36 座 / 60 货位    所有人请使用同一份安装包' -ForegroundColor Cyan
  $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
  Write-Host "联机版本号  $build    请确认每位玩家显示的版本号一致。" -ForegroundColor Cyan
  if(!$Mode){

@@ -1,6 +1,6 @@
 -- World-space instruments adapted from BIT-ZY/APBU-A380-FlightDeck
--- flightdeck-r13 (000d6f4), cockpit.lua. No control input, simulated
--- incidents, independent flight model or auxiliary network messages.
+-- flightdeck-r13 (000d6f4), cockpit.lua. The central panel shares one
+-- coordinate map for drawing and aiming. Input stays in flight.lua.
 local Instruments={}
 do
  local function clamp(v,a,b)return math.max(a,math.min(v,b))end
@@ -19,7 +19,7 @@ do
   local dx=leg and f.DestX-f.X or nil
   local delta,stable=0,false
   if dx and g.approach then delta,stable=g.approach(f,dx,m.ref)end
-  return {power=true,manifest=m,info=g.guidance or {},
+  return {power=true,manifest=m,info=g.guidance or {},focus=g.panelFocus,
    ref=kt(m.ref),delta=delta,stable=stable,airborne=f.bAirborne,landed=f.bLanded,
    ias=kt(f.Speed),alt=round(f.Alt),vs=f.VS,
    pitch=f.Pitch,roll=f.Roll,hdg=round(f.Heading)%360,
@@ -29,6 +29,26 @@ do
  end
 
  local W,H=2048,1024
+ -- Intersect the centre camera ray with the actual sloping fascia. The
+ -- aircraft and both cameras use cabin coordinates, including in flight.
+ -- Keep hit regions in atlas pixels so they also drive the drawn controls.
+ local regions={
+  {818,820,1086,887},{1086,820,1354,887},{1354,820,1622,887},{1622,820,1852,887},
+  {1858,887,2035,949},{1858,953,2035,1012},{1858,820,2035,883},
+ }
+ local function planeX(z)return plan.pilot.dx+1250.5+(z-114)*.428 end
+ function Instruments.hit(eye,ray)
+  local z=eye.Z-plan.baseZ
+  local dot=ray.X-ray.Z*.428
+  if dot<=.01 then return end
+  local t=(planeX(z)-eye.X)/dot
+  if t<=0 or t>190 then return end
+  local u=801+(eye.Y+t*ray.Y+44)*1246/88
+  local v=809+(141.3-z-t*ray.Z)*214/11.2
+  for i,r in ipairs(regions)do
+   if u>=r[1] and u<r[3] and v>=r[2] and v<r[4]then return i end
+  end
+ end
  local function colour(r,g,b)return {R=r,G=g,B=b,A=1}end
  local bg=colour(.009,.018,.028)
  local white,cyan,green=colour(.86,.93,1),colour(.14,.82,1),colour(.26,1,.62)
@@ -43,7 +63,7 @@ do
   local function quad(corners)
    local i=#points
    for _,pt in ipairs(corners)do
-    local x=plan.pilot.dx+1250.5+(pt[2]-114)*.428+(pt[5] or 0)
+    local x=planeX(pt[2])+(pt[5] or 0)
     points[#points+1]=V(x,pt[1],plan.baseZ+pt[2])
     norm[#norm+1]=V(-1,0,0)
     uv[#uv+1]={X=pt[3]/W,Y=pt[4]/H}
@@ -277,20 +297,36 @@ do
   frame(800,808,1248,216,4)
   local sel,u=v.selection,v.targets
   if u then
-   local targets={string.format('HDG %03d',u[1]),'ALT '..u[2],'V/S '..u[3],'SPD '..kt(u[4])}
-   local live={string.format('HDG %03d',d.apHdg),'ALT '..d.apAlt,
-    v.vs and 'V/S '..v.vs,v.spd and 'SPD '..kt(v.spd)}
+   local targets={string.format('HDG %03d',u[1]),'ALT '..u[2],'V/S '..u[3],'SPD '..u[4]}
+   local live={d.ap and string.format('HDG %03d',d.apHdg),
+    d.ap and ('ALT '..(v.alt or d.apAlt)),d.ap and v.vs and 'V/S '..v.vs,v.spd and 'SPD '..v.spd}
    for i,s in ipairs(targets)do
-    local x=952+268*(i-1)
-    local engaged=d.ap and sel~=i and live[i]
-    label(x,855,255,engaged or s,3.4,sel==i and amber or (engaged and green or cyan))
+    local r=regions[i]
+    local editing=((v.edits or 0) & (1 << (i-1)))~=0
+    local engaged=not editing and live[i]
+    local col=editing and amber or (engaged and green or cyan)
+    if i==2 and v.vs and not v.alt and not editing then
+     -- A moving native pitch reference is never an altitude clearance.
+     engaged=false;col=cyan
+    end
+    label((r[1]+r[3])/2,855,r[3]-r[1]-14,engaged or s,3.4,col)
    end
-   if sel>=5 then label(1933,855,177,sel==5 and 'APP' or 'OFF',3.25,amber)end
+   line(1855,824,1855,1008,3,rule)
+   for i=5,7 do
+    local r=regions[i]
+    local col=(i==5 and v.app) and green or cyan
+    label((r[1]+r[3])/2,(r[2]+r[4])/2,155,i==5 and 'APP' or i==6 and 'OFF' or '平飞',3.2,col)
+    if i<7 then line(r[1],r[2]-2,r[3]-5,r[2]-2,3,rule)end
+   end
+   local r=regions[d.focus or sel]
+   if r then
+    line(r[1]+10,r[4]-7,r[3]-10,r[4]-7,d.focus and 6 or 3,amber)
+   end
   end
-  line(828,885,2020,885,3,rule)
+  line(828,885,1855,885,3,rule)
   label(904,918,155,v.stage or '',3,cyan)
-  label(1501,918,998,v.guide or '',3,white)
-  label(1424,977,1190,v.radio or '',3,v.severe and amber or green)
+  label(1415,918,842,v.guide or '',3,white)
+  label(1336,977,1004,v.radio or '',3,v.severe and amber or green)
  end
 
  local function render(g,t)

@@ -1,6 +1,5 @@
--- Host owns AP helpers, ATC, mission and career. Each machine draws
--- the native flight state and the localized system line by itself.
-local Deck={commands={'Insert','PageUp','PageDown','Delete','End'}}
+-- Host owns AP helpers, ATC, mission and career. Aim is local to each seat.
+local Deck={commands=Flight.commands}
 do
  local fields={'stage','guide','radio','cabin','wx','action','speech'}
  local function clean(v)
@@ -10,8 +9,8 @@ do
  -- station. No position, aircraft state, per-item data or weather arrays.
  function Deck.encode(v)
   local a=v.targets
-  local row={'D1',v.selection,a[1],a[2],a[3],a[4],v.vs or '',v.spd or '',
-   v.app and 1 or 0,v.descent and 1 or 0,v.severe and 1 or 0,v.serial}
+  local row={'D2',v.selection,a[1],a[2],a[3],a[4],v.vs or '',v.spd or '',
+   v.app and 1 or 0,v.descent and 1 or 0,v.severe and 1 or 0,v.serial,v.alt or '',v.edits}
   for _,k in ipairs(fields)do row[#row+1]=clean(v[k])end
   return table.concat(row,'|')
  end
@@ -19,22 +18,22 @@ do
   if type(text)~='string' or #text>2048 or text:find('%c')then return end
   local a={}
   for s in (text..'|'):gmatch('(.-)|')do
-   if #a>=12+#fields or #s>320 then return end
+   if #a>=14+#fields or #s>320 then return end
    a[#a+1]=s
   end
-  if #a~=12+#fields or a[1]~='D1'then return end
-  for i=2,12 do
-   if (i==7 or i==8) and a[i]==''then a[i]=nil
+  if #a~=14+#fields or a[1]~='D2'then return end
+  for i=2,14 do
+   if (i==7 or i==8 or i==13) and a[i]==''then a[i]=nil
    else
     if not a[i]:match('^%-?%d+$')then return end
     a[i]=tonumber(a[i])
     if math.abs(a[i])>1000000 then return end
    end
   end
-  if a[2]<1 or a[2]>6 then return end
+  if a[2]<1 or a[2]>6 or a[14]<0 or a[14]>15 then return end
   local v={selection=a[2],targets={a[3],a[4],a[5],a[6]},vs=a[7],spd=a[8],
-   app=a[9]==1,descent=a[10]==1,severe=a[11]==1,serial=a[12]}
-  for i,k in ipairs(fields)do v[k]=a[12+i]end
+   app=a[9]==1,descent=a[10]==1,severe=a[11]==1,serial=a[12],alt=a[13],edits=a[14]}
+  for i,k in ipairs(fields)do v[k]=a[14+i]end
   return v
  end
  local function localVoice(g,on)
@@ -61,7 +60,7 @@ do
   -- career book, or duplicate a landing breakdown as a second field.
   local hint=t<f.untilTime and f.notice or f.guide
   local radio=f.result or (f.radioText~='' and f.radioText or (o.wxSevere and o.action or o.wx))
-  local v={selection=f.selection,targets=f.targets,vs=f.vs,spd=f.spd,app=f.app,
+  local v={selection=f.selection,targets=f.targets,vs=f.vs,spd=f.spd,app=f.app,alt=f.alt,edits=f.edits,
    descent=f.descent,severe=o.wxSevere,serial=g.voiceSerial or 0,
    stage=f.stage,guide=hint,radio=radio,cabin=o.cabin,wx=o.wx,action=o.action,
    speech=t<(g.speechUntil or 0) and g.speech or ''}
@@ -83,6 +82,7 @@ do
     end
    end
   end
+  g.panelFocus=m.deckKeys.focus
   if t<(m.deckAt or 0)then return end
   m.deckAt=t+.05
   local text=m.pads[0].Detail:ToString()
