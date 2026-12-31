@@ -1,4 +1,4 @@
--- Append only to an isolated 27472029 loopback QA build. Observe both
+-- Append only to an isolated 27809580 loopback QA build. Observe both
 -- ends of one flight. Never write a hazard, spawned bag, score or result.
 local function testEvents()
  -- Both isolated instances use the friends-only map URL with Steam disabled.
@@ -11,10 +11,10 @@ local function testEvents()
  local pulse,inputs=A380.pulse,MP.inputs
  local start,due,done,placed=nil,0,false,nil
  local seen,counts={}, {water=0,bag=0,fire=0}
- local bagKind={[20]=true,[22]=true,[23]=true,[24]=true}
+ local shelves={}
  local function snapshot()
   for _,a in ipairs(FindAllOf('TJItem')or{})do
-   if valid(a) then seen[name(a)]=true end
+   if cabinBag(a) and binOf(a) then shelves[name(a)]=loc(a) end
   end
   for _,h in ipairs(FindAllOf('TJHazard')or{})do
    if valid(h) then seen[name(h)]=true end
@@ -40,11 +40,11 @@ local function testEvents()
    end
   end
   for _,a in ipairs(FindAllOf('TJItem')or{})do
-   if valid(a) and bagKind[a.Kind] then
+   if cabinBag(a) and shelves[name(a)] then
     local id=name(a)
-    if not seen[id] then
+    if not seen[id] and math.abs(loc(a).Y)<110 and loc(a).Z<shelves[id].Z-3 then
      counts.bag=counts.bag+1
-     out('EVENT_BAG',side,a.Kind,vec(loc(a)),point(a.Mesh),id,a.Seed,elapsed)
+     out('EVENT_BAG',side,a.Kind,vec(loc(a)),point(a.Mesh),id,a.Seed,elapsed,vec(shelves[id]))
      seen[id]=t
     elseif type(seen[id])=='number' and t-seen[id]>=2 then
      out('EVENT_LATER',side,a.Kind,vec(loc(a)),point(a.Mesh),id,a.Seed,elapsed)
@@ -75,6 +75,7 @@ local function testEvents()
   if done or t<due or not next(mpSession.users) then return end
   local s,p=self.s,self.p
   if not start then
+   if not self.finished or self.seated~=9 then return end
    if not placed then
     placed=t
     for _,c in ipairs(FindAllOf('TJCrew'))do
@@ -110,13 +111,17 @@ local function testEvents()
  function MP:inputs(t)
   inputs(self,t)
   if done or t<due then return end
+  if not start and self.s.Phase~=3 then
+   if self.s.SeatsTaken==9 then snapshot()end
+   due=t+.15
+   return
+  end
   if not placed then
    self.game.c.CharacterMovement:StopMovementImmediately()
    move(self.game.c,625,-55,322)
    placed=t
   end
   if not start then
-   if self.s.Phase~=3 then snapshot();due=t+.10;return end
    start=t
   end
   observe('guest',self.p,t)

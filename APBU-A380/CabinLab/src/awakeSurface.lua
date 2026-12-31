@@ -130,7 +130,7 @@ do
    return true
   end
  end
- -- Build 27472029 uses three special approach chunks. Starting at route
+ -- The flight terrain uses three special approach chunks. Starting at route
  -- metre 3200 the inner band is contiguous and centred on each component.
  -- Recover individual widths from those centres, including the remainder.
  local function choose(v,q,f,t,apron)

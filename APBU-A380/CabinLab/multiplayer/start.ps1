@@ -5,15 +5,15 @@
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $utf=[Text.UTF8Encoding]::new($false)
-$awake='@EDITION@' -eq 'Impact'
-$baseline=Join-Path $env:LOCALAPPDATA 'A380-Native-Crew\27472029'
-$root=if($awake){Join-Path $env:LOCALAPPDATA 'A380-Impact-Crew\27472029'}else{$baseline}
+$awake='@EDITION@' -eq 'Ecosystem'
+$baseline=Join-Path $env:LOCALAPPDATA 'A380-Native-Crew\27809580'
+$root=if($awake){Join-Path $env:LOCALAPPDATA 'A380-Ecosystem-Crew\27809580'}else{$baseline}
 $game=Join-Path $root 'lab'
 $relative='TrashJet\Binaries\Win64'
 $bin=Join-Path $game $relative
 $exe='TrashJet-Win64-Shipping.exe'
 $ue=Join-Path $bin 'ue4ss'
-$demoHash='02efd8ba20a441a63b78250d552bbc270397a8c71c5a9c895247319e8d5f0406'
+$demoHash='36f6ccd0096d16670a583c209e329642fbbac1774858d26d51eeb43b1fad5c0e'
 $archiveHash='251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e45'
 # @DECK_AUDIO@
 function Get-CrewHash($Path){
@@ -23,20 +23,18 @@ function Get-CrewHash($Path){
 }
 function Assert-FileHash($Path,$Expected){
  if(!(Test-Path -LiteralPath $Path -PathType Leaf) -or (Get-CrewHash $Path) -ne $Expected){
-  throw "文件版本不支持或校验失败。请确认试玩版为 27472029，UE4SS 为 4.0.0。$Path"
+  throw "文件版本不支持或校验失败。请确认试玩版为 27809580，UE4SS 为 4.0.0。$Path"
  }
 }
 function Find-InstalledDemo{
  # Steam may have advanced to a newer build. An existing R17 lab has the
  # original base files. Reuse those as a read-only source after validation.
  if($awake){
-  foreach($copy in $baseline,(Join-Path $env:LOCALAPPDATA 'A380-Relief-Crew\27472029'),(Join-Path $env:LOCALAPPDATA 'A380-Awake-Crew\27472029')){
-   $previous=Join-Path $copy 'lab'
-   $candidate=Join-Path $previous "$relative\$exe"
-   if((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Get-CrewHash $candidate) -eq $demoHash){
-    Write-Host '已找到 27472029 版 A380 副本，将另建撞击地貌版副本。'
-    return $previous
-   }
+  $previous=Join-Path $baseline 'lab'
+  $candidate=Join-Path $previous "$relative\$exe"
+  if((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Get-CrewHash $candidate) -eq $demoHash){
+   Write-Host '已找到 27809580 版 A380 副本，将另建异星生态版副本。'
+   return $previous
   }
  }
  $steam=(Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
@@ -57,7 +55,7 @@ function Install-CrewCopy{
  if(!$Demo){$Demo=Find-InstalledDemo}
  $Demo=(Resolve-Path -LiteralPath $Demo).Path
  if($awake -and (Test-Path -LiteralPath "$Demo\$relative\$exe" -PathType Leaf) -and (Get-CrewHash "$Demo\$relative\$exe") -ne $demoHash){
-  throw '裂壳需要试玩版 27472029。当前副本版本不匹配，请使用已保留的 27472029 副本。未启动或修改此游戏。'
+  throw '裂壳需要试玩版 27809580。当前副本版本不匹配，请使用已保留的 27809580 副本。未启动或修改此游戏。'
  }
  Assert-FileHash "$Demo\$relative\$exe" $demoHash
  if($root.StartsWith($Demo+'\',[StringComparison]::OrdinalIgnoreCase)){throw '游戏源目录与目标目录不能重叠。'}
@@ -114,7 +112,7 @@ function Test-LocalIP([string]$ip){
  return $addr.ToString() -eq $ip -and $ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|100\.(6[4-9]|[789]\d|1[01]\d|12[0-7])\.)'
 }
 function Start-CrewGame{
- $title=if($awake){'裂壳 / @LAYOUT@ 撞击地貌版'}else{'R17 / @LAYOUT@ 自动放行版'}
+ $title=if($awake){'裂壳 / @LAYOUT@ 异星生态版'}else{'R17 / @LAYOUT@ 自动放行版'}
  Write-Host "A380  $title    36 座 / 60 货位    所有人请使用同一份安装包" -ForegroundColor Cyan
  $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
  Write-Host "联机版本号  $build    请确认每位玩家显示的版本号一致。" -ForegroundColor Cyan
@@ -175,7 +173,7 @@ function Start-CrewGame{
   if($text -match '\[A38\] MP_TIMEOUT'){Write-Warning '未找到兼容房主。请检查房间、网络和 Mod 版本。'}
  }
 }
-$lock=[Threading.Mutex]::new($false,'Local\A380NativeCrew_27472029')
+$lock=[Threading.Mutex]::new($false,'Local\A380NativeCrew_27809580')
 try{
  try{$owned=$lock.WaitOne(0)}catch [Threading.AbandonedMutexException]{$owned=$true}
  # A first-time, prepare-only copy writes exclusively to a new directory.

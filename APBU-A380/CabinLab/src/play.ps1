@@ -37,7 +37,7 @@ if($Tag -notmatch '^[-a-zA-Z_0-9]+$' -or $ScriptName -notmatch '^[-a-zA-Z_0-9]+$
 if(-not (Test-Path -LiteralPath $exe -PathType Leaf)){
  throw "Missing offline game copy at $exe. See README.md and run prepare.py from the repository root before launching."
 }
-if((Get-CabinLabFileDigest $exe) -ne '02EFD8BA20A441A63B78250D552BBC270397A8C71C5A9C895247319E8D5F0406'){throw 'Wrong lab build'}
+if((Get-CabinLabFileDigest $exe) -ne '36F6CCD0096D16670A583C209E329642FBBAC1774858D26D51EEB43B1FAD5C0E'){throw 'Wrong lab build'}
 if(Get-Process -Name 'TrashJet-Win64-Shipping' -ErrorAction SilentlyContinue){throw 'Close the other game before starting the offline lab.'}
 $other=$false
 if(-not (Test-Path -LiteralPath $userDir)){New-Item -ItemType Directory -Path $userDir | Out-Null}

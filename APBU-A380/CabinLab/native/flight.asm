@@ -12,8 +12,8 @@ EXTERN CabinAPRadius2:REAL4
 ; conditional jump. Keep xmm10 intact for the separate leveling check.
 PUBLIC CabinAPRange
 CabinAPRange PROC
-    addss xmm0, xmm1
-    comiss xmm0, DWORD PTR [CabinAPRadius2]
+    addss xmm1, xmm0
+    comiss xmm1, DWORD PTR [CabinAPRadius2]
     ret
 CabinAPRange ENDP
 
@@ -26,12 +26,12 @@ CabinRollTarget PROC
 CabinRollTarget ENDP
 
 ; The original shared gust factor feeds roll in xmm7 and pitch on the
-; caller's stack at +54h. The helper return address adds eight bytes.
+; caller's stack at +50h. The helper return address adds eight bytes.
 PUBLIC CabinGustAxes
 CabinGustAxes PROC
     movaps xmm1, xmm7
     mulss xmm1, DWORD PTR [CabinGustPitch]
-    movss DWORD PTR [rsp+05Ch], xmm1
+    movss DWORD PTR [rsp+058h], xmm1
     mulss xmm7, DWORD PTR [CabinGustRoll]
     ret
 CabinGustAxes ENDP
@@ -45,17 +45,17 @@ CabinWeatherShake PROC
     movaps xmm1, xmm6
     mov rax, QWORD PTR [rsp+150h]  ; three pushes, 130h frame, helper return
     sub rax, QWORD PTR [rsp]
-    cmp rax, 04AA73C5h-04A973ACh  ; light / heavy gust
+    cmp rax, 04A9C565h-04A8C0BCh  ; light / heavy gust
     je weather
-    cmp rax, 04A8D74Bh-04A973ACh  ; air pocket entry
+    cmp rax, 04A822DBh-04A8C0BCh  ; air pocket entry
     je weather
-    cmp rax, 04AA1E65h-04A973ACh  ; air pocket recovery
+    cmp rax, 04A97098h-04A8C0BCh  ; air pocket recovery
     je weather
     ; A drop can also trip the native acceleration threshold. Its
     ; independent shake caps at 0.5 even after the load is reduced.
-    cmp rax, 04AA191Ah-04A973ACh
+    cmp rax, 04A96A78h-04A8C0BCh
     jne finished
-    cmp DWORD PTR [r15+07ECh], 0 ; only while a pocket drop is active
+    cmp DWORD PTR [r15+0800h], 0 ; only while a pocket drop is active
     jle finished
 weather:
     mulss xmm1, DWORD PTR [CabinGustCamera]

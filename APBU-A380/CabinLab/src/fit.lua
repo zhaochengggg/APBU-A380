@@ -21,7 +21,9 @@ local function rampAt(v,pad)
  end
 end
 local function station(k,i)
- for _,a in ipairs(FindAllOf('TJStation')or{})do if a.Kind==k and a.Index==(i or 0)then return a end end
+ for _,a in ipairs(FindAllOf('TJStation')or{})do
+  if valid(a) and valid(a.RootComponent) and a.Kind==k and a.Index==(i or 0)then return a end
+ end
 end
 local function put(o,x,y,z)
  if valid(o)then o:K2_SetWorldLocation(V(x,y,z),false,{},true)end
@@ -33,6 +35,30 @@ local function relocate(o,x,y,z,yaw)
 end
 local function hide(o)
  if valid(o)then o:SetVisibility(false,false);o:SetHiddenInGame(true,false);o:SetCollisionEnabled(0)end
+end
+-- The WC mesh can be absent when a rendered room first opens. Finish
+-- the airframe now and retry only missing components on this station.
+local function fitWashroom(A,a,w)
+ local scaled,bound=false,false
+ local function mount(left)
+  if planeState~=A or not valid(a) or not valid(a.RootComponent) then return end
+  local part,trigger=a.Part,a.Trigger
+  if not scaled and valid(part) then
+   part:SetRelativeScale3D(V(w.l/109,1,w.sz))
+   scaled=true
+  end
+  if not bound and valid(trigger) then
+   put(trigger,w.keyX,w.y,w.q+103)
+   trigger:SetBoxExtent(V(10.5,12,14),true)
+   trigger:SetCollisionEnabled(1)
+   A.wc=a
+   bound=true
+  end
+  if scaled and bound then return end
+  if left>0 then later(250,function()mount(left-1)end)
+  else out('WC_COMPONENTS',name(a),scaled,bound) end
+ end
+ mount(12)
 end
 local function placeDoor(d,st)
  local left=d.s
@@ -242,6 +268,7 @@ local function fit(p,session)
  local gal=plan.galley
  -- Keep interactions on native actors and remove obsolete shell-mounted visuals.
  for _,a in ipairs(FindAllOf('TJStation'))do
+  if valid(a) and valid(a.RootComponent) then
   local k,i=a.Kind,a.Index
   local q=loc(a)
   local pose=session and session.poses[k..':'..i]
@@ -250,9 +277,7 @@ local function fit(p,session)
   elseif k==22 then
    if WC then
     relocate(a,WC.x,WC.y-11.5*WC.s,WC.q,WC.s==1 and 0 or 180)
-    a.Part:SetRelativeScale3D(V(WC.l/109,1,WC.sz))
-    put(a.Trigger,WC.keyX,WC.y,WC.q+103)
-    a.Trigger:SetBoxExtent(V(10.5,12,14),true);a.Trigger:SetCollisionEnabled(1);A.wc=a
+    fitWashroom(A,a,WC)
    else hide(a.Part);hide(a.Trigger)end
   elseif k==31 then move(a,table.unpack(plan.radio));A.radio=a
   elseif k==34 then hide(a.Body);hide(a.Trigger);A.nativeLadder=a
@@ -266,7 +291,10 @@ local function fit(p,session)
   elseif k==19 then move(a,table.unpack(plan.fuse))
   elseif k==28 then move(a,table.unpack(plan.grill))
   elseif k==20 or k==21 then move(a,table.unpack(plan.service.engine[k-19]))
-  elseif k==9 or k==10 then hide(a.Part);a.Trigger:SetCollisionEnabled(0)
+  elseif k==9 or k==10 then
+   hide(a.Part)
+   if valid(a.Trigger) then a.Trigger:SetCollisionEnabled(0) end
+  end
   end
  end
  for _,d in ipairs(plan.doors)do
@@ -343,7 +371,7 @@ end
 local function seatlayout(p,session)
  local seat={}
  for _,o in ipairs(FindAllOf('TJStation'))do
-  if o.Kind==18 then seat[o.Index]=o end
+  if valid(o) and valid(o.RootComponent) and o.Kind==18 then seat[o.Index]=o end
  end
  for n,s in ipairs(plan.seats)do
   local i=n-1

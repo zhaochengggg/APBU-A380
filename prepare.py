@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parent
 LAB = ROOT / "APBU-A380/lab"
 BIN = Path("TrashJet/Binaries/Win64")
 EXE = "TrashJet-Win64-Shipping.exe"
-GAME = "02efd8ba20a441a63b78250d552bbc270397a8c71c5a9c895247319e8d5f0406"
+GAME = "36f6ccd0096d16670a583c209e329642fbbac1774858d26d51eeb43b1fad5c0e"
 ARCHIVE = "251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e45"
 
 

@@ -1,4 +1,4 @@
-// Fixed addressing for the 27472029 cargo components. The unmodified Fit
+// Fixed addressing for the 27809580 cargo components. The unmodified Fit
 // routine still selects a footprint, tries rotation, and does clearance.
 // All transformations are local to one call. No crew/actor is retained.
 #pragma once
@@ -117,34 +117,34 @@ inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
 enum Entry { Aim,Bounds,Shape,Fit,Project,Candidate,Hit,Occupied,Remove,Find,Entries };
 struct Call { int at,stock; Entry entry; };
 constexpr Call calls[]={
-    {0x49411fe,0x4917f20,Aim},{0x49417a4,0x4917f20,Aim},
-    {0x491e99f,0x49205b0,Bounds},{0x4940ea9,0x49205b0,Bounds},
-    {0x494125a,0x49205b0,Bounds},{0x49417e5,0x49205b0,Bounds},
-    {0x4b55dad,0x49205b0,Bounds},
+    {0x493bf0e,0x4919180,Aim},{0x493c4b4,0x4919180,Aim},
+    {0x491fc4f,0x491ff30,Bounds},{0x493bca9,0x491ff30,Bounds},
+    {0x493bf6a,0x491ff30,Bounds},{0x493c4f5,0x491ff30,Bounds},
+    {0x4b5dd2d,0x491ff30,Bounds},
     // The solver's first single-box read uses only the original height.
-    {0x4925e3d,0x491da20,Candidate},
-    {0x49260b7,0x491da20,Shape},{0x492c438,0x491da20,Shape},
-    {0x49e7425,0x491da20,Shape},{0x49e74cb,0x491da20,Shape},
-    {0x493de47,0x49259e0,Fit},{0x494139e,0x49259e0,Fit},
-    {0x49414a6,0x49259e0,Fit},{0x49e740f,0x49259e0,Fit},
-    {0x4ae7bcd,0x49259e0,Fit},{0x4b55bf5,0x49259e0,Fit}
+    {0x492436d,0x491ec80,Candidate},
+    {0x49245e7,0x491ec80,Shape},{0x49286e8,0x491ec80,Shape},
+    {0x49c1bc5,0x491ec80,Shape},{0x49c1c6b,0x491ec80,Shape},
+    {0x493a057,0x4923f10,Fit},{0x493c0ae,0x4923f10,Fit},
+    {0x493c1b6,0x4923f10,Fit},{0x49c1baf,0x4923f10,Fit},
+    {0x4adfdbd,0x4923f10,Fit},{0x4b5db75,0x4923f10,Fit}
 };
 struct Limit { int at; byte oldValue,value; };
 constexpr Limit limits[]={
-    {0x49180e5,2,cargoCols-1},{0x49181b7,2,cargoCols-1},
-    {0x49180ee,11,8+cargoCols}, // far floor row
-    {0x491e8d8,13,cargoCount-1},{0x491ea19,8,cargoRacks},
-    {0x49296e3,13,cargoCount-1},{0x4940ee7,14,cargoCount},
-    {0x49412e9,14,cargoCount},{0x494130e,13,cargoCount-1},
-    {0x49419ff,8,cargoRacks},{0x4b55c02,14,cargoCount}
+    {0x4919345,2,cargoCols-1},{0x4919417,2,cargoCols-1},
+    {0x491934e,11,8+cargoCols}, // far floor row
+    {0x491fb88,13,cargoCount-1},{0x491fcc9,8,cargoRacks},
+    {0x4926aa3,13,cargoCount-1},{0x493bce7,14,cargoCount},
+    {0x493bff9,14,cargoCount},{0x493c01e,13,cargoCount-1},
+    {0x493c70f,8,cargoRacks},{0x4b5db82,14,cargoCount}
 };
 struct Read { int at,size; Entry entry; const char* stock; };
 constexpr Read readers[]={
-    {0x4925b84,8,Project,"\x66\x44\x0b\xb0\xfc\x02\x00\x00"},
-    {0x4941240,10,Hit,"\x41\x0f\xb7\x85\xfc\x02\x00\x00\x85\xc7"},
-    {0x4941345,11,Occupied,"\x0f\xb7\x80\xfc\x02\x00\x00\x44\x0f\xa3\xf8"},
-    {0x493e108,11,Remove,"\x0f\xb7\x8b\xfc\x02\x00\x00\x44\x0f\xa3\xf1"},
-    {0x4929714,10,Find,"\x0f\xb7\x88\xfc\x02\x00\x00\x0f\xa3\xf1"}
+    {0x49240b4,8,Project,"\x66\x44\x0b\xb0\xfc\x02\x00\x00"},
+    {0x493bf50,10,Hit,"\x41\x0f\xb7\x85\xfc\x02\x00\x00\x85\xc7"},
+    {0x493c055,11,Occupied,"\x0f\xb7\x80\xfc\x02\x00\x00\x44\x0f\xa3\xf8"},
+    {0x493a318,11,Remove,"\x0f\xb7\x8b\xfc\x02\x00\x00\x44\x0f\xa3\xf1"},
+    {0x4926ad4,10,Find,"\x0f\xb7\x88\xfc\x02\x00\x00\x0f\xa3\xf1"}
 };
 inline bool matches(const byte* base) {
     for(const auto& v:calls) {
@@ -154,15 +154,15 @@ inline bool matches(const byte* base) {
     }
     for(const auto& v:limits) if(base[v.at]!=v.oldValue) return false;
     for(const auto& v:readers) if(memcmp(base+v.at,v.stock,v.size)) return false;
-    return !memcmp(base+0x4925a22,"\x4c\x89\x44\x24\x68",5) &&
-           !memcmp(base+0x4925b7f,"\xe8\x9c\xc6\xd3\xfc",5) &&
-           !memcmp(base+0x494124a,"\x0f\x84\x91\x00\x00\x00",6);
+    return !memcmp(base+0x4923f52,"\x4c\x89\x44\x24\x68",5) &&
+           !memcmp(base+0x49240af,"\xe8\x7c\xe6\xd3\xfc",5) &&
+           !memcmp(base+0x493bf5a,"\x0f\x84\x91\x00\x00\x00",6);
 }
 // Use a separate, immutable, process-local page for the fixed set of
 // near calls to this DLL. It is never writable while executable.
 inline bool prepare(byte* base,byte* page) {
-    stockFit=reinterpret_cast<FitFn>(base+0x49259e0);
-    stockRay=reinterpret_cast<RayFn>(base+0x4917f20);
+    stockFit=reinterpret_cast<FitFn>(base+0x4923f10);
+    stockRay=reinterpret_cast<RayFn>(base+0x4919180);
     const uintptr_t destinations[]={
         uintptr_t(aim),uintptr_t(bounds),uintptr_t(footprint),uintptr_t(fitItem),
         uintptr_t(FitOccupancy),uintptr_t(FitBounds),uintptr_t(UnderCursor),
@@ -189,7 +189,7 @@ inline void install(byte* base,const byte* page) {
         memset(base+v.at,0x90,v.size);
         bind(v.at,v.entry);
     }
-    memcpy(base+0x4925b89,"\x44\x0b\xf0",3); // OR r14d, eax
-    base[0x494124b]=0x83; // consume membership's CF instead of the old ZF
+    memcpy(base+0x49240b9,"\x44\x0b\xf0",3); // OR r14d, eax
+    base[0x493bf5b]=0x83; // consume membership's CF instead of the old ZF
 }
 }

@@ -1,12 +1,12 @@
-// Optional 27472029 flight, compiled only into the separate Awake kit.
+// Optional 27809580 flight, compiled only into the separate Awake kit.
 // No Lua-supplied pointers, byte offsets, solver outputs or network commands.
 #pragma once
 #include "alien_ground.hpp"
 #include "relief_worker.hpp"
 namespace awake {
 using byte=unsigned char;
-constexpr int terrain=0x49a4cf0, traffic=0x4aa3f40, crash=0x4a95090, shake=0x4a97300;
-constexpr int pigment=0x49a3af0;
+constexpr int terrain=0x4b3c130, traffic=0x4a99170, crash=0x4a89da0, shake=0x4a8c010;
+constexpr int pigment=0x4b3b530;
 using Sample=alien::Surface* (*)(alien::Surface*,const alien::Scene*,float,float,void*);
 using Colour=alien::Pigment* (*)(alien::Pigment*,void*,const void*,float,float,float,const void*,float);
 using Tick=void (*)(byte*);
@@ -60,13 +60,15 @@ inline void tick(byte* p) {
 
 // All nine uses of the final terrain sample, including worker grids,
 // local collision/GPWS, biome scatter and the runway height query.
-constexpr int sites[]={0x498a6b7,0x498ce83,0x498cec6,0x498cf0a,0x498cf43,
-                       0x498d278,0x498d2e2,0x498ed35,0x498eeb8};
-constexpr int airborne=0x4a9cd09;
-constexpr int colours[]={0x498ab08,0x497fcbc};
+constexpr int sites[]={0x4b35c37,0x4b37e83,0x4b37ec6,0x4b37f0a,0x4b37f43,
+                       0x4b38228,0x4b38292,0x4b385c5,0x4b38728};
+constexpr int airborne=0x4a91b99;
+constexpr int colours[]={0x4b36088,0x4b33a4c};
 inline bool matches(const byte* base) {
     if(memcmp(base+terrain,"\x48\x8b\xc4\x53\x57\x48\x81\xec\x08\x01\x00\x00",12) ||
-       memcmp(base+airborne-3,"\x48\x8b\xcf\xe8\x32\x72\x00\x00\x41\x0f\x28\xca",12) ||
+       memcmp(base+airborne-3,"\x48\x8b\xcf\xe8\xd2\x75\x00\x00\x41\x0f\x28\xca",12) ||
+       memcmp(base+shake,"\x48\x8b\xc4\x55\x41\x55\x41\x57\x48\x8d\x68\xb8",12) ||
+       memcmp(base+pigment,"\x48\x8b\xc4\x48\x89\x68\x08\x48\x89\x70\x10",11) ||
        memcmp(base+crash,"\x4c\x8b\xdc\x53\x55\x48\x81\xec\xe8\x00\x00\x00\x80\xb9\x68\x01\x00\x00\x03",19))return false;
     for(const auto at:sites) {
         int delta;

@@ -1,4 +1,4 @@
--- 27472029 only, checked by the offline launcher. The stock passenger owns
+-- 27809580 only, checked by the offline launcher. The stock passenger owns
 -- a TArray<FVector> for boarding and leaving. UE4SS 4 can expose the leading
 -- words of this private array but has no double property. Read/write three
 -- 64-bit words per vector. Never allocate, grow or replace the UE buffer.
