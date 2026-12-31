@@ -334,7 +334,7 @@ def run():
             code = player.read_text("utf-8")
             assert out.with_suffix(".lua").read_text("utf-8") in code
             modules = ("fit", "attach", "interaction", "hold", "systems", "overhead",
-                       "routing", "manifest", "cabinOps", "live")
+                       "routing", "manifest", "instruments", "cabinOps", "live")
             sequence = "\n".join((CABIN / "src" / (name + ".lua")).read_text("utf-8-sig")
                                  for name in modules)
             assert code.endswith(sequence)
@@ -350,7 +350,22 @@ def run():
                                for mask,tag in tags.items()}
             assert not re.search(r"spawn\([^,]+,\s*['\"]TJHazard", code)
             assert all(tag not in code for tag in ("EventQA", "SpillQA", "EVENT_DONE"))
-            assert "makePrompt" not in code and "K2_DrawText" not in code
+            # The two seat pairs share one world-space render target.
+            # Continue rejecting any draw call outside that component.
+            instruments = (CABIN / "src/instruments.lua").read_text("utf-8")
+            assert code.count(instruments) == 1
+            assert "makePrompt" not in code and "K2_DrawText" not in code.replace(instruments, "")
+            assert instruments.count(":K2_DrawText(") == 1
+            for text in ("BeginDrawCanvasToRenderTarget", "EndDrawCanvasToRenderTarget",
+                         "pcall(paint,cv.Canvas", "mesh:SetCollisionEnabled(0)",
+                         "screen.Text:ToString()", "g.p.F", "g.s.Active.Cells", "g.hold:total()"):
+                assert text in instruments
+            for text in ("Server", "InputKey", "RegisterHook", "io.open", "SetVisibility",
+                         "SetHiddenInGame", "SetWorld", "SetRelative", "AddToViewport",
+                         "FlightOps", "MultiToast", "ForceNetUpdate", "spawn("):
+                assert text not in instruments
+            assert not re.search(r"\.(?:[A-Z]\w*|b[A-Z]\w*)\s*=(?!=)", instruments)
+            assert "K2_DrawText" not in (CABIN / "src/multiplayer.lua").read_text("utf-8")
             # Reject fake tickets and success states even if a scripted flight ends.
             assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)
             assert not re.search(r"spawn\(\w+,\s*['\"]TJPassenger", code)

@@ -29,7 +29,7 @@ function Hold:new(p,s,c,pc,game)
  h:listenBins()
  return h
 end
--- Only F8 uses this inventory. Cargo remains a game-owned replicated
+-- F8 and both cockpit displays read this game-owned replicated
 -- field, even if every Lua callback stops after assembly.
 function Hold:total()
  local count,shelves,items=0,0,0

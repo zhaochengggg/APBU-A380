@@ -9,11 +9,6 @@ function A380:message(text)
  toast(self.s,text,text)
  out('NOTICE',text)
 end
--- Include cockpit status only in a player-requested report.
-local function flightIssue(f)
- if not f.bPower then return '供电中断' end
- if not f.bEng0 or not f.bEng1 then return '发动机故障' end
-end
 -- Count all active cargo lots, even kinds for which we have no slot rule.
 -- This is a gate-time physical count, independent of fare or delivery logic.
 local freightNames={[20]='箱A',[21]='箱B',[22]='箱C',[23]='旅行袋',[24]='背包',
@@ -67,7 +62,11 @@ function A380:summary(detail)
  elseif self.s.Phase==1 and self.begun and not self.finished then more='  在途 '..math.max(0,self.s.SeatsTaken-on)end
  if self.s.Phase==3 then
   local f=self.p.F
-  local caution=flightIssue(f) or (not f.bAP and '自动驾驶关')
+  local caution=not f.bAP and '自动驾驶关'
+  if not f.bEng0 or not f.bEng1 or not f.bPower then
+   local status=Instruments.status(self.p)
+   caution=status~='' and status or nil
+  end
   if caution then more='  '..caution..more end
  end
  if self.s.Phase==1 then

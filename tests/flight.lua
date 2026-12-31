@@ -6,6 +6,19 @@ local function flightTest()
  local phase,start,sample=0,0,0
  local function log(t,p,stage)
   local f=p.F
+  -- The shipping renderer is disabled in this fixture. Inspect the
+  -- actual values feeding each seat without adding any replication.
+  local d=Instruments.sample(mpSession.game,t)
+  if d.power then
+   local factor=d.aviation and 3600/1852 or 3.6
+   assert(math.abs(d.speed-f.Speed*factor)<=.501 and math.abs(d.alt-f.Alt*(d.aviation and 1/.3048 or 1))<=.501)
+   assert(d.roll==f.Roll and d.pitch==f.Pitch and d.ap==f.bAP)
+   assert(d.gear==f.bGear and d.flaps==f.bFlaps and math.abs(d.fuel-100*f.Fuel)<=.501)
+   if d.dx then
+    assert(d.dx==f.DestX-f.X and d.y==f.Y)
+    out('PANEL_CHECK',side,d.ap,d.gear,d.flaps,d.dx,d.speed,d.alt,d.fuel)
+   end
+  end
   reportAttitude(p)
   out('FLT',stage,t,f.X-f.DestX,f.Y,f.Alt,f.Speed,f.Roll,f.Pitch,
       f.Heading,f.VS,f.YokeX,f.YokeY,f.bAP,f.bAirborne,f.bCrashed,f.Hull)
@@ -91,7 +104,7 @@ local function flightTest()
    s.Active.DistanceKm=81.84;s.Active.Seed=82373;s.Active.bTame=0
    s.Phase=3;s.PhaseStart=t
    f.Alt=2600;f.X=5500;f.Speed=116;f.Throttle=.55;f.DestX=81840
-   f.bPower=true;f.bEng0=true;f.bEng1=true;f.Fuel=100;f.Hull=100
+   f.bPower=true;f.bEng0=true;f.bEng1=true;f.Fuel=1;f.Hull=100
    f.bGear=false;f.bFlaps=false;f.bDoorOpen=false;f.bAirborne=true;f.bBelt=true
    f.bAP=false
    out('FLT_SETUP',s.Active.Biome,f.DestX,name(c.Seat))

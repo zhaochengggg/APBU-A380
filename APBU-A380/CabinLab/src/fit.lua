@@ -194,6 +194,9 @@ local function fit(p,session)
  local attached=0
  for _,o in ipairs(FindAllOf('WidgetComponent')or{})do
   if name(o:GetOwner())==name(p)then
+   if not A.displayMaterial and name(o:GetMaterial(0))=='Widget3DPassThrough_Opaque_OneSided' then
+    A.displayMaterial=o:GetMaterial(0)
+   end
    local q=o:K2_GetComponentLocation()
    local x,y,h=q.X,q.Y,q.Z
    if x>1100 then staged[#staged+1]={o,x+plan.pilot.dx,y,h+Z}

@@ -282,6 +282,7 @@ local function update()
   m:inputs(t)
   g.systems(t,c,pc)
  end
+ Instruments.update(g,t)
  if t>=(m.reportAt or 0)then
   m.reportAt=t+6
   out('MP_READY',m.host and 'host' or 'client',#(FindAllOf('TJCrew')or{}),m.s.Phase,vec(loc(station(1))),vec(loc(c)),pc:IsMoveInputIgnored(),pc:IsLookInputIgnored())

@@ -394,6 +394,12 @@ def verify_gust(logs):
 
 def verify_flight(logs):
     for side,log in logs.items():
+        panels=[line.split('[A38] PANEL_CHECK ',1)[1].split() for line in log.splitlines()
+                if '[A38] PANEL_CHECK ' in line]
+        require(len(panels)>5 and '[A38] INSTRUMENTS_ERROR' not in log,f'{side}: no working panel')
+        require(any(r[1]=='true' and float(r[4])>1000 for r in panels),f'{side}: no native AP indication')
+        require(any(r[1:4]==['false','true','true'] and 0<float(r[4])<770 for r in panels),
+                f'{side}: missing final configuration')
         checks = [line.split('[A38] ATTITUDE_CHECK ',1)[1].split() for line in log.splitlines()
                   if '[A38] ATTITUDE_CHECK ' in line]
         require(len(checks)>5, f'{side}: no in-flight attitude samples')
