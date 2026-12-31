@@ -45,6 +45,25 @@ function Hold:total()
  end
  return count,shelves,items
 end
+-- Adapted from BIT-ZY FlightDeck. Multi-cell ties are one article,
+-- located at the centre of their occupied cells. No mass is assumed.
+function Hold:flightLoads()
+ local loads={}
+ for _,a in ipairs(FindAllOf('TJItem')or{})do
+  if shown(a) and not valid(a.Holder)then
+   local cells=tiedCells[a.CargoTie.Cells]
+   if cells and #cells>0 then
+    local x,y=0,0
+    for _,i in ipairs(cells)do
+     local slot=self.slots[i]
+     x=x+slot.x;y=y+slot.y
+    end
+    loads[#loads+1]={x=x/#cells,y=y/#cells,kind=a.Kind,cells=#cells,rail=self.slots[cells[1]].rail}
+   end
+  end
+ end
+ return loads
+end
 function Hold:reset()
  self.binRequest=nil
 end

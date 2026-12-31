@@ -102,6 +102,13 @@ function MP:command(c,id)
  if not u or c.bLost or g.p.F.bCrashed or g.s.Phase>=6 then return end
  local t=now(g.s)
  if id>BINS then
+  -- The overhead-bin input is disabled while seated. Pilot controls
+  -- use that mutually exclusive context without adding RPC stations.
+  if valid(c.Seat)then
+   local key=Deck.commands[id-BINS]
+   if key and (c.Seat.Kind==1 or c.Seat.Kind==2)then g:flightKey(c,key)end
+   return
+  end
   u.bin=id-BINS;u.binTime=t
  elseif t-(u.last[id]or -1)>.25 then
   u.last[id]=t
@@ -182,6 +189,11 @@ function MP:join(c,pc)
  initializeExistingCargo()
  model(self.p)
  out('MP_CLIENT',protocol,seats)
+end
+function MP:sendPilot(i)
+ if Flight.pilot(self.game.c) and valid(self.pads[BINS+i]) then
+  self.game.c:ServerInteract(self.pads[BINS+i])
+ end
 end
 function MP:inputs(t)
  local g=self.game
@@ -282,7 +294,7 @@ local function update()
   m:inputs(t)
   g.systems(t,c,pc)
  end
- Instruments.update(g,t)
+ Deck.update(g,t,m)
  if t>=(m.reportAt or 0)then
   m.reportAt=t+6
   out('MP_READY',m.host and 'host' or 'client',#(FindAllOf('TJCrew')or{}),m.s.Phase,vec(loc(station(1))),vec(loc(c)),pc:IsMoveInputIgnored(),pc:IsLookInputIgnored())

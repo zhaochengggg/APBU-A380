@@ -23,7 +23,7 @@ play(function()
   end
   local t=now(s)
   game:keys(t);game:pulse(t)
-  Instruments.update(game,t)
+  Deck.update(game,t)
   local elapsed=t-started
   if not shown and elapsed>=.55 then shown=true;state('LIVE_READY')end
   if not checked and elapsed>=6.5 then checked=true;state('LIVE_CHECK')end

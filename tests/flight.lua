@@ -25,14 +25,30 @@ local function flightTest()
  end
  if side=='guest' then
   local original=MP.inputs
+  local step=0
   function MP:inputs(t)
    original(self,t)
    local f=self.p.F
+   -- Make an uncommitted edit from the real right seat. Wait for the
+   -- host's confirmation before restoring the initial target.
+   local g=self.game
+   local v=g.guidance
+   if Flight.pilot(g.c) and v and g.c.Seat.Kind==2 and not basin then
+    if step==0 and v.selection==1 then
+     self:sendPilot(1);step=1
+    elseif step==1 and v.selection==2 then
+     self:sendPilot(2);step=2
+    elseif step==2 and v.targets[2]==2700 then
+     out('DECK_ACK',side,v.selection,v.targets[2])
+     self:sendPilot(3);step=3
+    end
+   end
    if t>=sample and self.s.Phase>=3 and phase<3 then
     log(t,self.p,'peer')
     sample=t+.15
     if f.bAirborne and f.Alt<100 then phase=2 end
-    if phase==2 and not f.bAirborne then
+    if phase==2 and not f.bAirborne and v and (v.radio or ''):find('着陆 ',1,true)==1 then
+     out('DECK_TOUCH',side,v.radio)
      phase=3;out('FLT_END',side)
     end
    end
@@ -88,12 +104,36 @@ local function flightTest()
   local throttle=need/7+((leg==2 and 67 or 68)-f.Speed)*.058
   c:ServerPilot({X=limit(x),Y=limit(y)},f.Alt<6 and -1 or limit((throttle-f.Throttle)*5),false)
  end
+ local peer,ack
  function A380:pulse(t)
   original(self,t)
   if phase==5 or not next(mpSession.users) then return end
   local s,c,p=self.s,self.c,self.p
   local f=p.F
   if phase==0 then
+   if not basin then
+    if not peer then
+     if not self.fd then return end
+     for _,crew in ipairs(FindAllOf('TJCrew')or{})do
+      if mpSession.users[name(crew)]then
+       peer=crew
+       local st=station(2);local pos=loc(st)
+       move(peer,pos.X-42,pos.Y-21,plan.baseZ+72)
+       peer:ServerInteract(st)
+       out('RIGHT_SEAT',Flight.pilot(peer))
+       start=t
+       break
+      end
+     end
+     return
+    end
+    if self.fd.targets[2]==2700 and not ack then
+     out('DECK_ACK',side,self.fd.selection,self.fd.targets[2])
+     ack=true
+    end
+    if t-start<6 and (not ack or self.fd.targets[2]~=2600)then return end
+    if Flight.pilot(peer)then peer:ServerInteract(station(2))end
+   end
    station(7).State=0;station(8).State=0
    local pilot=station(1);local v=loc(pilot)
    move(c,v.X-42,v.Y+21,plan.baseZ+72)

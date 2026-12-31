@@ -26,50 +26,35 @@ do
   end
   return gs:GetGameInstance(s).CabinUnits==1
  end
- -- Hold:total counts native tied footprints including multi-cell items.
- -- Never sum invented weights or freeze the manifest at departure.
- local function snapshot(g)
-  local cells,shelf,items=g.hold:total()
-  local taken,count={},0
-  if g.s.Phase~=0 then
-   for _,a in ipairs(FindAllOf('TJPassenger')or{})do
-    if passengerPresent(a) and a.PState>=3 and not taken[a.SeatIndex]then
-     count=count+1;taken[a.SeatIndex]=true
-    end
-   end
-  end
-  local weather={}
-  if g.s.Phase>=1 and g.s.Phase<=4 then
-   g.s.Active.Cells:ForEach(function(_,item)
-    local q=item:get()
-    if q.R>0 then weather[#weather+1]={x=q.X,y=q.Y,r=q.R}end
-   end)
-  end
-  return {pax=count,floor=cells-shelf,shelf=shelf,items=items,weather=weather,
-          aviation=try(function()return aviation(g.s)end,false)}
- end
+ -- Both seats share the same rendering pass. Reuse the existing flight
+ -- sample on the host, and read the client's replicated cargo and route.
  function Instruments.sample(g,t)
   local f=g.p.F
   if not f.bPower then return {power=false}end
-  if not g.readout or g.readout.phase~=g.s.Phase or t>=g.readout.untilTime then
-   local data=snapshot(g)
-   data.untilTime=t+1;data.phase=g.s.Phase
-   g.readout=data
+  if not g.fd and not g.localOps then g.localOps=FlightOps.new()end
+  local m=g.fd and g.fd.ops or g.localOps
+  m:sample(g,t)
+  if t>=(g.unitAt or 0)then
+   g.unitAt=t+1;g.aviation=try(function()return aviation(g.s)end,false)
   end
-  local m=g.readout
-  local h=m.aviation and 1/.3048 or 1
+  local av=g.aviation
+  local h=av and 1/.3048 or 1
+  local speed=av and 3600/1852 or 3.6
   local leg=g.s.Phase>=1 and g.s.Phase<=4 and f.DestX>0
-  return {power=true,manifest=m,aviation=m.aviation,
-   speed=round(f.Speed*(m.aviation and 3600/1852 or 3.6)),alt=round(f.Alt*h),
-   vs=m.aviation and round(f.VS*60/.3048) or f.VS,
+  local dx=leg and f.DestX-f.X or nil
+  local delta,stable=0,false
+  if dx and g.approach then delta,stable=g.approach(f,dx,m.ref)end
+  return {power=true,manifest=m,aviation=av,info=g.guidance or {},voice=g.voice,
+   ref=round(m.ref*speed),delta=delta,stable=stable,airborne=f.bAirborne,landed=f.bLanded,
+   speed=round(f.Speed*speed),alt=round(f.Alt*h),vs=av and round(f.VS*60/.3048) or f.VS,
    pitch=f.Pitch,roll=f.Roll,hdg=round(f.Heading)%360,
    ap=f.bAP,apHdg=round(f.APHeading)%360,apAlt=round(f.APAltitude*h),
    thr=round(f.Throttle*100),fuel=round(f.Fuel*100),
    gear=f.bGear,flaps=f.bFlaps,status=Instruments.status(g.p),
-   x=f.X,y=f.Y,dx=leg and f.DestX-f.X or nil}
+   x=f.X,y=f.Y,dx=dx}
  end
 
- local W,H=1536,896
+ local W,H=2048,1024
  local function colour(r,g,b)return {R=r,G=g,B=b,A=1}end
  local bg=colour(.009,.018,.028)
  local white,cyan,green=colour(.86,.93,1),colour(.14,.82,1),colour(.26,1,.62)
@@ -81,54 +66,51 @@ do
   local rt=rl:CreateRenderTarget2D(p,W,H,2,bg,false,false)
   if not valid(rt)or not valid(font)then return end
   local points,tri,norm,uv={},{},{},{}
-  local function quad(a,b,c,d)
+  local function quad(corners)
    local i=#points
-   for _,pt in ipairs({a,b,c,d})do
-    points[#points+1]=V(plan.pilot.dx+pt[1],pt[2],plan.baseZ+pt[3])
+   for _,pt in ipairs(corners)do
+    local x=plan.pilot.dx+1250.5+(pt[2]-114)*.428+(pt[5] or 0)
+    points[#points+1]=V(x,pt[1],plan.baseZ+pt[2])
     norm[#norm+1]=V(-1,0,0)
-    uv[#uv+1]={X=pt[4]/W,Y=pt[5]/H}
+    uv[#uv+1]={X=pt[3]/W,Y=pt[4]/H}
    end
    for _,k in ipairs({0,1,2,0,2,3,0,2,1,0,3,2})do tri[#tri+1]=i+k end
   end
-  -- Keep the centre clear through the whole lamp strip, both gauges
-  -- flanking the sticks and the attitude ball at y=-76.5. The second
-  -- face turns in towards the seat and returns into the side coaming.
-  local function face(side,a,b,lo,hi,u,w,h,angle)
-   local panel,rim,back={},{},{}
-   for i=1,4 do
-    local left,top=i==1 or i==4,i<=2
-    local y=side*((left==(side<0))and b or a)
-    local z=top and hi or lo
-    local x=1251.6+(z-114)*.428-(math.abs(y)-a)*angle
-    panel[i]={x,y,z,left and u+1 or u+w-1,top and 1 or h-1}
-    local y1,z1=y+(left and -.4 or .4),z+(top and .4 or -.4)
-    rim[i]={x+.3,y1,z1,3,3}
-    back[i]={angle>0 and 1270 or x+5,y1,top and z1 or lo-1,10,10}
+  -- Fold a non-interactive fascia back to the existing curved dashboard.
+  -- Sample the gray bezel for the edge, and the dark rim for the housing.
+  local function face(l,r,b,t,u,v,w,h,baseL,baseR)
+   local panel={{l,t,u,v},{r,t,u+w,v},{r,b,u+w,v+h},{l,b,u,v+h}}
+   quad(panel)
+   local back={}
+   for i,a in ipairs(panel)do
+    local left=i==1 or i==4
+    local lower=i>2
+    local outer=a[1]+(left and -.32 or .32)
+    local z=a[2]+(lower and -.3 or .3)
+    back[i]={outer,lower and (left and baseL or baseR) or z,8,8,3.8}
    end
-   -- Share the attitude tape. Give the right seat a separate footer
-   -- so each hand on the yoke clears the vertical speed readout.
-   if angle==0 and side>0 then
-    local function seam(i,v)
-     local a,b=panel[i],panel[5-i]
-     local f=(508-1)/(h-2)
-     return {a[1]+f*(b[1]-a[1]),a[2],a[3]+f*(b[3]-a[3]),a[4],v}
-    end
-    quad(panel[1],panel[2],seam(2,508),seam(1,508))
-    panel[3][5]=719;panel[4][5]=719
-    quad(seam(1,628),seam(2,628),panel[3],panel[4])
-   else quad(table.unpack(panel))end
    for i=1,4 do
     local j=i%4+1
-    local a1,b1=panel[i],panel[j]
-    quad({a1[1],a1[2],a1[3],3,3},{b1[1],b1[2],b1[3],3,3},rim[j],rim[i])
-    quad(rim[i],rim[j],back[j],back[i])
+    local a,d=panel[i],panel[j]
+    local function rim(k)
+     return {back[k][1],panel[k][2]+(k>2 and -.3 or .3),7,7,.35}
+    end
+    quad({{a[1],a[2],2,2},{d[1],d[2],2,2},rim(j),rim(i)})
+    quad({rim(i),rim(j),back[j],back[i]})
    end
-   quad(table.unpack(back))
+   quad(back)
   end
   for _,side in ipairs({-1,1})do
-   face(side,88,127,105.5,127.2,0,800,600,0)
-   face(side,128.2,156,82,120,816,720,880,.61)
+   local function pair(a,b,low,high,u,v,w,h)
+    local left=side<0 and -b or a
+    face(left,left+b-a,low,high,u+1,v+1,w-2,h-2,low-.4,low-.4)
+   end
+   pair(64.6,104.8,106.8,138.8,0,0,800,700)      -- PFD
+   pair(105.3,138,108.4,136.6,800,0,640,588)     -- load & balance
+   pair(19.4,55.3,106.8,121.1,0,700,800,324)     -- approach
+   pair(44.5,64.1,125,138.2,1440,0,400,286)      -- WX
   end
+  face(-44,44,130.1,141.3,801,809,1246,214,129,129)
   local mesh=p:AddComponentByClass(StaticFindObject('/Script/ProceduralMeshComponent.ProceduralMeshComponent'),
    false,km:MakeTransform(V(0,0,0),R(),V(1,1,1)),false)
   mesh:SetCollisionEnabled(0)
@@ -170,11 +152,11 @@ do
   end
   -- PFD. The horizon is a circular banked disk. Pitch moves the horizon
   -- and ladder together underneath a fixed aircraft reference.
-  frame(0,0,800,600,6)
+  frame(0,0,800,700,6)
   label(400,58,733,d.status,4.35,white)
   line(27,97,773,97,4,rule)
   label(111,131,177,d.aviation and 'SPD KT' or 'KM/H',3.55,cyan)
-  local ap=d.ap and 'AP ON' or 'AP OFF'
+  local ap=d.ap and (d.info.app and 'APP' or 'AP ON') or 'AP OFF'
   label(295,131,182,ap,3.55,d.ap and green or white)
   label(488,131,200,string.format('HDG %03d°',d.hdg),3.55,white)
   label(678,131,180,d.aviation and 'ALT FT' or 'ALT M',3.55,cyan)
@@ -228,37 +210,88 @@ do
    line(cx+side*27,cy+14,cx,cy-6,8,amber)
   end
   local vs=d.aviation and string.format('VS %+d FPM',d.vs) or string.format('VS %+.1f M/S',d.vs)
-  label(245,542,400,vs,4.15,white)
-  frame(0,608,800,112,6)
-  label(555,662,400,vs,4.15,white)
+  line(26,507,774,507,3,rule)
+  label(142,549,225,'THR '..d.thr..'%',3.65,white)
+  label(400,549,274,vs,3.8,white)
+  label(655,549,226,'FUEL '..d.fuel..'%',3.65,white)
+  label(283,626,216,d.gear and 'GEAR DN' or 'GEAR UP',3.5,d.gear and green or white)
+  label(516,626,210,d.flaps and 'FLAPS 1' or 'FLAPS 0',3.5,d.flaps and green or white)
 
-  -- Outboard display. The diamonds represent the aircraft's measured
-  -- lateral offset, never a commanded path or guessed descent target.
-  local m=d.manifest
-  frame(816,0,720,880,6)
-  local height=d.aviation and ' FT' or ' M'
-  label(1176,58,644,d.ap and string.format('AP   %03d°   %d%s',d.apHdg,d.apAlt,height)
-   or 'AP OFF',4,d.ap and green or white)
-  line(844,100,1508,100,4,rule)
-  local range='RWY  --'
-  if d.dx then range=math.abs(d.dx)<1000 and string.format('RWY %d M',round(d.dx))
-    or string.format('RWY %.1f KM',d.dx/1000)end
-  label(1015,150,326,range,3.7,cyan)
-  local side=d.y<0 and 'L' or 'R'
-  local dev=round(math.abs(d.y))
-  label(1350,150,295,d.dx and (dev==0 and 'CL  0 M' or side..'  '..dev..' M') or 'CL  --',3.7,white)
-  line(908,213,1444,213,4,rule)
-  for j=-2,2 do line(1176+j*117,203,1176+j*117,223,4,j==0 and white or cyan)end
-  if d.dx then diamond(1176+clamp(d.y/50,-2.2,2.2)*117,213,15,green) end
-  line(844,262,1508,262,4,rule)
-  -- WX is aligned to the runway (+X). Clip the true cell circumferences
-  -- to the forward semicircle. Do not invent storm locations from seeds.
-  local ox,oy,r=1176,556,224
+  -- Two shared side displays. Four quadrants have actual passenger
+  -- and item counts, independent of aircraft weight or handling.
+  local m,v=d.manifest,d.info
+  frame(800,0,640,588,5)
+  local function value(x,y,w,s,k,col)label(800+x,y,w,s or '',k,col or white)end
+  value(320,50,566,string.format('配载    %d 人    %d 件',m.pax,m.boxes),3.55,cyan)
+  line(824,85,1416,85,3,rule)
+  local ax=961
+  arc(ax,158,55,math.pi,math.pi*2,cyan,5)
+  for _,side in ipairs({-1,1})do
+   line(ax+side*50,201,ax+side*126,252,17,rule)
+   line(ax+side*45,316,ax+side*86,344,11,rule)
+   line(ax+side*55,158,ax+side*55,306,5,cyan)
+   line(ax+side*55,306,ax+side*28,351,5,cyan)
+   line(ax+side*28,351,ax,351,5,cyan)
+  end
+  local peak=1
+  for _,z in ipairs(m.zones)do peak=math.max(peak,z.pax+z.boxes)end
+  for i,z in ipairs(m.zones)do
+   local x=ax+(i%2==1 and -45 or 6)
+   local y=i<=2 and 147 or 238
+   box(x,y,39,80,tape)
+   local people,items=z.pax*80/peak,z.boxes*80/peak
+   if people>0 then box(x,y+80-people,39,people,green)end
+   if items>0 then box(x,y+80-people-items,39,items,amber)end
+   local cy=124+(i-1)*64
+   value(351,cy,113,({'左前','右前','左后','右后'})[i],3.15)
+   value(468,cy,108,z.pax..'人',3.1,green)
+   value(565,cy,98,z.boxes..'件',3.1,amber)
+  end
+  line(ax-68,232,ax+68,232,4,white)
+  value(320,386,573,string.format('地绑 %d 格    货架 %d 格',m.floor,m.shelf),3.25)
+  line(824,414,1416,414,3,rule)
+  value(320,445,565,v.cabin,3.2,cyan)
+  value(320,496,568,v.action,3.25,green)
+  value(320,547,570,v.wx,3.2,v.severe and amber or white)
+
+  -- Approach: actual aircraft displacement from centreline and the
+  -- optional reference slope. Markers point towards the aircraft.
+  frame(0,700,800,324,5)
+  local active=d.dx and v.descent and d.airborne
+  local status=active and (d.stable and '稳定' or '不稳定') or (d.landed and '接地' or '待进近')
+  local tint=active and (d.stable and green or amber) or cyan
+  label(152,748,235,status,3.6,tint)
+  line(43,874,260,874,4,rule);line(152,787,152,961,4,rule)
+  for j=-2,2 do
+   line(152+j*44,866,152+j*44,882,3,white)
+   line(144,874+j*34,160,874+j*34,3,white)
+  end
+  if active then
+   local y=874-clamp(d.delta/math.max(5,d.dx*.007),-2.25,2.25)*34
+   local magenta=colour(1,.35,.82)
+   line(138,y,152,y-14,5,magenta);line(152,y-14,166,y,5,magenta)
+   line(166,y,152,y+14,5,magenta);line(152,y+14,138,y,5,magenta)
+   diamond(152+clamp(d.y/math.max(6,d.dx*.006),-2.25,2.25)*44,874,11,green)
+  end
+  line(282,726,282,998,3,rule)
+  local range='距跑道  --'
+  if d.dx then range=math.abs(d.dx)<1000 and string.format('距入口 %d M',round(d.dx))
+    or string.format('距入口 %.1f KM',d.dx/1000)end
+  label(533,755,451,range,3.6,cyan)
+  label(533,820,456,string.format('当前 %d   参考 %d %s',d.speed,d.ref,d.aviation and 'KT' or 'KM/H'),3.45,white)
+  label(533,884,453,(d.gear and '轮 放下' or '轮 收起')..(d.flaps and '   襟翼 展开' or '   襟翼 收起'),3.45,
+    active and (not d.gear or not d.flaps) and amber or green)
+  local offset=active and string.format('中线 %+.0f M    高差 %+.0f M',d.y,d.delta) or '等待下滑道'
+  label(533,950,453,d.landed and '滑跑' or offset,3.4,tint)
+
+  -- Contract weather boundaries in a runway-up semicircle.
+  frame(1440,0,400,286,5)
+  local ox,oy,r=1640,232,147
   local scale=r/16000
-  label(1176,308,620,'WX   16 KM',3.2,cyan)
+  label(ox,48,348,'WX   16 KM',3.25,cyan)
   for j=1,2 do arc(ox,oy,r*j/2,-math.pi,0,rule,4)end
   line(ox,oy-r,ox,oy,3,rule);line(ox-r,oy,ox+r,oy,3,rule)
-  for _,cell in ipairs(m.weather)do
+  for _,cell in ipairs(m.cells)do
    local u,v=(cell.y-d.y)*scale,(d.x-cell.x)*scale
    local radius=cell.r*scale
    if v<=radius and u*u+v*v<=(r+radius)^2 then
@@ -274,13 +307,31 @@ do
    end
   end
   line(ox-18,oy+7,ox,oy-17,7,green);line(ox,oy-17,ox+18,oy+7,7,green)
-  line(844,591,1508,591,4,rule)
-  label(1176,629,645,string.format('THR %d%%      FUEL %d%%',d.thr,d.fuel),3.9,white)
-  label(1010,687,290,d.gear and 'GEAR DN' or 'GEAR UP',3.9,d.gear and green or white)
-  label(1340,687,290,d.flaps and 'FLAPS 1' or 'FLAPS 0',3.9,d.flaps and green or white)
-  line(844,729,1508,729,4,rule)
-  label(1176,767,645,string.format('PAX %d/%d      CARGO %d',m.pax,#plan.seats,m.items),3.9,white)
-  label(1176,830,645,string.format('FLOOR %d      RACK %d',m.floor,m.shelf),3.6,cyan)
+  -- The original annunciator row and moving map sit below this strip.
+  frame(800,808,1248,216,4)
+  if v.targets then
+   local u=v.targets
+   local function height(x)return round(x*(d.aviation and 1/.3048 or 1))end
+   local function rate(x)return d.aviation and round(x*60/.3048)or x end
+   local function speed(x)return round(x*(d.aviation and 3600/1852 or 3.6))end
+   local preset={u[1],height(u[2]),rate(u[3]),speed(u[4])}
+   local live={d.apHdg,d.apAlt,v.vs and rate(v.vs),v.spd and speed(v.spd)}
+   for i,key in ipairs({'HDG','ALT','VS','SPD'})do
+    local selected=v.selection==i
+    local engaged=d.ap and not selected and live[i]
+    local number=engaged or preset[i]
+    local suffix=i==1 and '°' or ''
+    label(955+252*(i-1),849,236,key..' '..(i==1 and string.format('%03d',number)or tostring(number))..suffix,
+     3.6,selected and amber or (engaged and green or cyan))
+   end
+   local select=v.selection==5 and 'APP' or v.selection==6 and 'OFF'
+   label(1930,849,195,select or (v.app and 'APP ON' or (d.voice and 'VOX ON' or 'VOX OFF')),
+    3.3,select and amber or (v.app and green or cyan))
+  end
+  line(823,882,2025,882,3,rule)
+  label(909,917,148,v.stage or '',3.3,cyan)
+  label(1500,917,982,v.guide or '',3.4,white)
+  label(1424,977,1180,v.radio or '',3.5,green)
  end
 
  local function render(g,t)

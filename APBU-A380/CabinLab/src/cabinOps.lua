@@ -15,7 +15,7 @@ local freightNames={[20]='箱A',[21]='箱B',[22]='箱C',[23]='旅行袋',[24]='�
  [25]='易碎箱',[26]='破损箱',[27]='保险箱',[28]='鸡笼',[30]='烟花箱',[32]='气球箱',
  [33]='气球',[34]='桶',[36]='钢琴',[37]='设备',[38]='面粉包',[39]='自行车',[40]='沙滩球',
  [41]='足球',[42]='救生圈',[47]='工业磁铁',[48]='蜂箱'}
-function A380:freightCount()
+function A380:freightCount(quiet)
  local signed,held,bags,stowed=0,0,0,0
  local miss,byType={},{}
  for _,a in ipairs(FindAllOf('TJItem')or{})do
@@ -37,7 +37,7 @@ function A380:freightCount()
  for _,k in ipairs(keys)do miss[#miss+1]=(freightNames[k]or('编号'..k))..'×'..byType[k] end
  if stowed<bags then miss[#miss+1]='托运×'..(bags-stowed)end
  local list=table.concat(miss,' ')
- out('FREIGHT_AUDIT',self.s.Day,held,signed,stowed,bags,list)
+ if not quiet then out('FREIGHT_AUDIT',self.s.Day,held,signed,stowed,bags,list)end
  return held,signed,stowed,bags,list
 end
 function A380:summary(detail)

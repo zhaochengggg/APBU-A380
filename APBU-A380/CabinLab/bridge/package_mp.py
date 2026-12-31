@@ -15,7 +15,7 @@ def package():
     layout = next(v for v in snapshots.saved() if v["id"] == "02")
     if snapshots.sig(layout) != "cd0b935328ca":
         raise ValueError("The portable kit targets the stock CabinLab 02 layout")
-    dest = repo / "out/A380-Native-Coop-02-R14.zip"
+    dest = repo / "out/A380-Native-Coop-02-R15.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)
@@ -23,6 +23,10 @@ def package():
         launch.build(layout, lua, 3, crew_dir=root)
         dll = root / "CabinLabCrew.dll"
         script = (folder / "start.ps1").read_text("utf-8-sig")
+        audio = (launch.root / "src/deckAudio.ps1").read_text("utf-8-sig")
+        if script.count("# @DECK_AUDIO@") != 1:
+            raise ValueError("Expected a single launcher audio include")
+        script = script.replace("# @DECK_AUDIO@", audio.rstrip())
         script = script.replace("@LUA_HASH@", sha256(lua.read_bytes()).hexdigest())
         script = script.replace("@DLL_HASH@", sha256(dll.read_bytes()).hexdigest())
         if str(repo).replace("\\", "/").encode() in lua.read_bytes():

@@ -1,5 +1,5 @@
 ﻿param(
- [ValidateSet('steam','host','join')][string]$Mode,
+ [ValidateSet('steam','host','join','solo')][string]$Mode,
  [string]$Address, [string]$Demo, [string]$Loader, [switch]$PrepareOnly
 )
 $ErrorActionPreference='Stop'
@@ -13,6 +13,7 @@ $exe='TrashJet-Win64-Shipping.exe'
 $ue=Join-Path $bin 'ue4ss'
 $demoHash='02efd8ba20a441a63b78250d552bbc270397a8c71c5a9c895247319e8d5f0406'
 $archiveHash='251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e45'
+# @DECK_AUDIO@
 function Get-CrewHash($Path){
  $stream=[IO.File]::OpenRead($Path)
  $hash=[Security.Cryptography.SHA256]::Create()
@@ -93,12 +94,15 @@ function Test-LocalIP([string]$ip){
  return $addr.ToString() -eq $ip -and $ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|100\.(6[4-9]|[789]\d|1[01]\d|12[0-7])\.)'
 }
 function Start-CrewGame{
- Write-Host 'A380  原生联机版    36 座 / 60 货位    所有人请使用同一份安装包' -ForegroundColor Cyan
+ Write-Host 'A380  R15 驾驶舱版    36 座 / 60 货位    所有人请使用同一份安装包' -ForegroundColor Cyan
+ $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
+ Write-Host "联机版本号  $build    请确认每位玩家显示的版本号一致。" -ForegroundColor Cyan
  if(!$Mode){
-  Write-Host '[1] Steam 好友房（实验）   [2] 局域网建房   [3] 局域网加入'
-  $choice=Read-Host '选择玩法 1 / 2 / 3'
-  $Mode=switch($choice){'1'{'steam'} '2'{'host'} '3'{'join'} default{throw '请选择 1、2 或 3'}}
+  Write-Host '[1] Steam 好友房（实验）   [2] 局域网建房   [3] 局域网加入   [4] 单人飞行'
+  $choice=Read-Host '选择玩法 1 / 2 / 3 / 4'
+  $Mode=switch($choice){'1'{'steam'} '2'{'host'} '3'{'join'} '4'{'solo'} default{throw '请选择 1、2、3 或 4'}}
  }
+ if($Mode -eq 'solo'){$Mode='host';$Address='127.0.0.1'}
  $opts=@('-NoSplash','-windowed','-ResX=1280','-ResY=800','-ForceRes','-dx11',('-UserDir="'+$root+'\profile"'))
  if($Mode -eq 'steam'){
   if(!(Get-Process -Name steam -ErrorAction SilentlyContinue)){throw '请先登录 Steam。'}
@@ -114,13 +118,14 @@ function Start-CrewGame{
    if(!$Address){Write-Host ('本机可用地址  '+($ips -join '  '));$Address=Read-Host '请输入与朋友同一网络的本机 IPv4 地址'}
    if($Address -notin $ips -and $Address -ne '127.0.0.1'){throw '请选择本机的局域网地址。'}
    $opts+="-multihome=$Address"
-   Write-Host "进入机舱后请将此地址告诉朋友  $Address  （UDP 18784）" -ForegroundColor Green
+   if($Address -eq '127.0.0.1'){Write-Host '单人飞行，仅本机可连接。'}
+   else{Write-Host "进入机舱后请将此地址告诉朋友  $Address  （UDP 18784）" -ForegroundColor Green}
   }elseif(!$Address){$Address=Read-Host '请输入房主的局域网 IPv4 地址'}
   if(!(Test-LocalIP $Address)){throw '请输入局域网 IPv4 地址，无需填写端口。'}
  }
  $payload=Join-Path $PSScriptRoot 'crew.lua'
- $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
  $code="local mpMode,mpAddress,mpBuild='$Mode','$Address','$build'"+[Environment]::NewLine
+ $code+="local cabinCareerPath='../../../../profile/A380-career.log'"+[Environment]::NewLine
 
  [IO.File]::WriteAllText("$ue\Mods\A380Crew\Scripts\main.lua",$code+[IO.File]::ReadAllText($payload,$utf),$utf)
  $log=Join-Path $ue 'UE4SS.log'
@@ -133,19 +138,12 @@ function Start-CrewGame{
  }
  if($i -eq 180){throw "Mod 未成功加载，请检查 $log"}
  Write-Host "Mod 已启动  $build    请保留此窗口，游戏结束后会自动关闭。"
- $cursor=0
- while(!$proc.HasExited){
-  Start-Sleep -Milliseconds 1200
-  if(!(Test-Path -LiteralPath $log)){continue}
-  $fs=[IO.File]::Open($log,'Open','Read','ReadWrite,Delete')
-  try{
-   $fs.Position=$cursor
-   $reader=[IO.StreamReader]::new($fs,$utf)
-   $text=$reader.ReadToEnd();$cursor=$fs.Position
-  }finally{$fs.Dispose()}
+ Write-Host '本机语音默认关闭，可在游戏中按 Scroll Lock 切换。'
+ Watch-CabinLog $proc $log {
+  param($text)
   if($text -match '\[A38\] MP_GATE_LATE '){Write-Warning '载客倍率启用过晚，本轮旅客可能仍是原版人数。请从一开始创建仅限好友的房间。'}
   if($text -match '\[A38\] MP_QUEUE (\d+) (\d+)'){Write-Host ("第 {0} 天，待检旅客 {1} 人。" -f $Matches[1],$Matches[2])}
-  if($text -match '\[A38\] MP_HOST '){Write-Host '房间已就绪，可以邀请朋友。' -ForegroundColor Green}
+  if($text -match '\[A38\] MP_HOST ' -and $Address -ne '127.0.0.1'){Write-Host '房间已就绪，可以邀请朋友。' -ForegroundColor Green}
   if($text -match '\[A38\] MP_LEFT'){Write-Warning '已离开本局，请关闭游戏并重新启动联机包后再进入其他房间。'}
   if($text -match '\[A38\] MP_JOIN '){Write-Host '一位机组成员已完成同步。' -ForegroundColor Green}
   if($text -match '\[A38\] MP_CLIENT '){Write-Host 'A380 机舱已同步。' -ForegroundColor Green}
@@ -166,7 +164,7 @@ try{
  Assert-FileHash "$PSScriptRoot\crew.lua" $luaHash
  Assert-FileHash "$PSScriptRoot\CabinLabCrew.dll" $dllHash
  Install-CrewCopy
- foreach($path in $root,$game,"$game\TrashJet","$game\TrashJet\Binaries",$bin,$ue,"$ue\Mods","$ue\Mods\A380Crew","$ue\Mods\A380Crew\Scripts","$ue\Mods\A380Crew\Scripts\main.lua","$root\profile","$bin\CabinLabCrew.dll","$ue\Mods\mods.txt","$ue\UE4SS.log","$root\research\previous.log","$root\research"){
+ foreach($path in $root,$game,"$game\TrashJet","$game\TrashJet\Binaries",$bin,$ue,"$ue\Mods","$ue\Mods\A380Crew","$ue\Mods\A380Crew\Scripts","$ue\Mods\A380Crew\Scripts\main.lua","$root\profile","$root\profile\A380-career.log","$bin\CabinLabCrew.dll","$ue\Mods\mods.txt","$ue\UE4SS.log","$root\research\previous.log","$root\research"){
   if((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "不支持符号链接。$path"}
  }
  Assert-FileHash "$bin\$exe" $demoHash

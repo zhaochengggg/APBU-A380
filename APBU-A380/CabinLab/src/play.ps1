@@ -55,6 +55,12 @@ try{
  if($LASTEXITCODE -eq 7){exit 0}
  if($LASTEXITCODE -ne 0){throw 'CabinLab could not compile the selected snapshot.'}
  $source=[IO.File]::ReadAllText($temp,[Text.Encoding]::UTF8)
+ if($OffscreenCheck){
+  $source="local cabinCareerPath=nil"+[Environment]::NewLine+$source
+ }else{
+  . "$PSScriptRoot\deckAudio.ps1"
+  $source="local cabinCareerPath='../../../../snapshot-Profile/A380-career.log'"+[Environment]::NewLine+$source
+ }
 }finally{
  if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Force}
 }
@@ -70,7 +76,7 @@ if($Walk -and -not $OffscreenCheck){
 $mods=Join-Path $ue 'Mods\mods.txt'
 if((Get-CabinLabFileDigest (Join-Path $ue 'UE4SS.dll')) -ne '3843D81A8280096B0DE3C750EEBF15507E374C250DC551CBF07E7BE7ACC1E2BA'){throw 'Loader mismatch'}
 if((Get-CabinLabFileDigest (Join-Path $bin 'dwmapi.dll')) -ne '21FAFB3E49958E2B16721D57D5C1AF3EFCAAAE6D91A430BB6124A67E80F5FB42'){throw 'Proxy mismatch'}
-foreach($f in @($mods,$targetScript,$log)){
+foreach($f in @($mods,$targetScript,$log,"$userDir\A380-career.log")){
  if((Test-Path -LiteralPath $f) -and ((Get-Item -LiteralPath $f).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unexpected link in lab'}
 }
 if((Get-Content -LiteralPath $mods -Raw).Trim() -ne 'DeckProbe : 0'){throw 'Unexpected mod list or preview already starting'}
@@ -144,6 +150,10 @@ try{
  }
 }
 if($Walk -and -not $OffscreenCheck -and -not $interactive){throw "The A380 lab could not start. See research/$Tag.log."}
+if($interactive){
+ Write-Host '本机语音默认关闭，可在游戏中按 Scroll Lock 切换。保持此窗口开启可接收语音，游戏退出后自动关闭。'
+ Watch-CabinLog $proc $log
+}
 if($Walk -and $OffscreenCheck){
  if(-not $checked){throw 'The A380 startup check failed'}
  'Passed: fully loaded, inputs available, loader flag reset.'

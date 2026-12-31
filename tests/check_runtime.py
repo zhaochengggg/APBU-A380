@@ -23,25 +23,50 @@ def check_nose(lua, plan):
     """Use the rounded vertices actually sent to UE, including both glass halves."""
     edges = Counter()
     parts = set()
+    # Slice at the two native seated eyes (adapted from FlightDeck R13).
+    eye_x, eye_z = plan['pilot']['x'] + 17, plan['baseZ'] + 146
+    sight = {-60: [], 60: []}
     for line in lua.splitlines():
         if not line.startswith('draw('):
             continue
         part = line.split('"',2)[1]
         if part in ('Coaming','FrontWalls'):
             assert line.endswith('},true)')
-            parts.add(part)
-        if '},true,{' not in line:
+        elif '},true,{' not in line:
             continue
         parts.add(part)
-        raw, normals = line.split('{',1)[1].split('},true,{')
+        raw, normals = line.split('{',1)[1].split('},true')
         data = list(map(float, raw.split(',')))
-        smooth = list(map(float, normals[:-2].split(',')))
-        assert len(smooth)*4 == len(data)*3
-        assert all(abs(math.hypot(*smooth[i:i+3])-1)<.001 for i in range(0,len(smooth),3))
+        shell = normals.startswith(',{')
+        if shell:
+            smooth = list(map(float, normals[2:-2].split(',')))
+            assert len(smooth)*4 == len(data)*3
+            assert all(abs(math.hypot(*smooth[i:i+3])-1)<.001 for i in range(0,len(smooth),3))
         for i in range(0,len(data),12):
             a,b,c = (tuple(data[j:j+3]) for j in (i,i+3,i+6))
-            for edge in ((a,b),(b,c),(c,a)):
-                edges[tuple(sorted(edge))] += 1
+            sides = ((a,b),(b,c),(c,a))
+            if shell:
+                for edge in sides:
+                    edges[tuple(sorted(edge))] += 1
+            if max(a[0], b[0], c[0]) <= eye_x:
+                continue
+            for y, spans in sight.items():
+                angles = []
+                for u, v in sides:
+                    if (u[1] <= y) == (v[1] <= y):
+                        continue
+                    t = (y-u[1]) / (v[1]-u[1])
+                    dx = u[0]+t*(v[0]-u[0])-eye_x
+                    dz = u[2]+t*(v[2]-u[2])-eye_z
+                    angles.append(math.degrees(math.atan2(dz, dx)))
+                if angles:
+                    spans.append((min(angles), max(angles), part))
+    for y, spans in sight.items():
+        assert any(lo <= 0 <= hi and part == 'Glass' for lo, hi, part in spans), y
+        # First opaque obstruction above the horizon on our retained R13
+        # nose, including the coaming and headliner, not just the glass tip.
+        upper = min(lo for lo, hi, part in spans if part != 'Glass' and hi >= 0)
+        assert math.isclose(upper, 4.765, abs_tol=.05), (y, upper)
     assert parts == {'SkinL','SkinR','Glass','Coaming','FrontWalls'}
     start = min(a[0] for a,b in edges)
     assert start < plan['pilot']['x']
@@ -49,6 +74,38 @@ def check_nose(lua, plan):
     # Only the ring that joins the straight cabin may have a free edge.
     for (a,b),count in edges.items():
         assert count == (1 if b[0]==start else 2), (a,b,count)
+
+
+def check_panels(lua, plan):
+    """Compare the physical faces to the dash and their UVs to the painted frames."""
+    def calls(name):
+        for values in re.findall(r'(?m)^\s*' + name + r'\(([-\d., ]+)\)', lua):
+            yield tuple(map(float, values.split(',')))
+
+    size = re.search(r'local\s+W,\s*H\s*=\s*(\d+),\s*(\d+)', lua)
+    assert size, "Missing instrument render target dimensions"
+    width, height = map(int, size.groups())
+    frames = [(u,v,w,h) for u,v,w,h,_ in calls('frame')]
+    assert all(0 <= u < u+w <= width and 0 <= v < v+h <= height for u,v,w,h in frames)
+    faces, samples = [], []
+    for a,b,low,high,u,v,w,h in calls('pair'):
+        assert a > 0
+        faces.extend([(-b,-a,low,high), (a,b,low,high)])
+        samples.append((u,v,w,h))
+    for a,b,low,high,u,v,w,h,_,_ in calls('face'):
+        assert a < 0 < b
+        faces.append((a,b,low,high))
+        # The shared centre face specifies its one-pixel inset directly.
+        samples.append((u-1,v-1,w+2,h+2))
+    assert len(faces) == 9 and len(set(frames)) == 5 and sorted(samples) == sorted(frames)
+    _,_,y,z,_,span,h,*_ = next(box for box in plan['boxes'] if box[0] == 'dash')
+    dash_top = z + h/2 - plan['baseZ']
+    for i, (a,b,low,high) in enumerate(faces):
+        assert y-span/2 <= a < b <= y+span/2, faces[i]
+        assert dash_top < low < high < 146, faces[i]
+        for left,right,bottom,top in faces[:i]:
+            assert b <= left or a >= right or high <= bottom or low >= top, (
+                faces[i], (left,right,bottom,top))
 
 
 def check_fixed_grid(plan):
@@ -334,7 +391,7 @@ def run():
             code = player.read_text("utf-8")
             assert out.with_suffix(".lua").read_text("utf-8") in code
             modules = ("fit", "attach", "interaction", "hold", "systems", "overhead",
-                       "routing", "manifest", "instruments", "cabinOps", "live")
+                       "routing", "manifest", "operations", "instruments", "cabinOps", "flight", "deck", "live")
             sequence = "\n".join((CABIN / "src" / (name + ".lua")).read_text("utf-8-sig")
                                  for name in modules)
             assert code.endswith(sequence)
@@ -350,22 +407,26 @@ def run():
                                for mask,tag in tags.items()}
             assert not re.search(r"spawn\([^,]+,\s*['\"]TJHazard", code)
             assert all(tag not in code for tag in ("EventQA", "SpillQA", "EVENT_DONE"))
-            # The two seat pairs share one world-space render target.
+            # All nine instruments share one world-space render target.
             # Continue rejecting any draw call outside that component.
             instruments = (CABIN / "src/instruments.lua").read_text("utf-8")
             assert code.count(instruments) == 1
+            check_panels(instruments, data["plan"])
             assert "makePrompt" not in code and "K2_DrawText" not in code.replace(instruments, "")
             assert instruments.count(":K2_DrawText(") == 1
             for text in ("BeginDrawCanvasToRenderTarget", "EndDrawCanvasToRenderTarget",
                          "pcall(paint,cv.Canvas", "mesh:SetCollisionEnabled(0)",
-                         "screen.Text:ToString()", "g.p.F", "g.s.Active.Cells", "g.hold:total()"):
+                         "screen.Text:ToString()", "g.p.F", "m.zones", "m.cells", "v.targets"):
                 assert text in instruments
             for text in ("Server", "InputKey", "RegisterHook", "io.open", "SetVisibility",
                          "SetHiddenInGame", "SetWorld", "SetRelative", "AddToViewport",
-                         "FlightOps", "MultiToast", "ForceNetUpdate", "spawn("):
+                         "MultiToast", "ForceNetUpdate", "spawn("):
                 assert text not in instruments
             assert not re.search(r"\.(?:[A-Z]\w*|b[A-Z]\w*)\s*=(?!=)", instruments)
             assert "K2_DrawText" not in (CABIN / "src/multiplayer.lua").read_text("utf-8")
+            for key in ("油路渗漏","自动驾驶跳闸","备用电源过热","cgX","cgY","cargoKg","F1 选择难度"):
+                assert key not in code
+            assert not re.search(r"\.(Fuel|Roll|Pitch|Hull|bPower|bEng0|bEng1)\s*=(?!=)", code)
             # Reject fake tickets and success states even if a scripted flight ends.
             assert not re.search(r"\.(SeatsTaken|SeatIndex|GatePax|bSelected|PState|Need|NeedStart|NeedDeadline)\s*=(?!=)", code)
             assert not re.search(r"spawn\(\w+,\s*['\"]TJPassenger", code)

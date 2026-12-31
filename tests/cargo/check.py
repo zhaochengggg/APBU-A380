@@ -392,8 +392,11 @@ def verify_gust(logs):
     print(f'PASS gust: {samples} wave samples, drop {pocket[11]/power:.2f} per unit, load and both cameras')
 
 
-def verify_flight(logs):
+def verify_flight(logs, copilot):
     for side,log in logs.items():
+        require('[A38] DECK_ERROR' not in log, f'{side}: flight deck error')
+        if copilot:
+            require(f'[A38] DECK_ACK {side} 2 2700' in log,f'{side}: copilot edit not replicated')
         panels=[line.split('[A38] PANEL_CHECK ',1)[1].split() for line in log.splitlines()
                 if '[A38] PANEL_CHECK ' in line]
         require(len(panels)>5 and '[A38] INSTRUMENTS_ERROR' not in log,f'{side}: no working panel')
@@ -410,6 +413,10 @@ def verify_flight(logs):
             delta = tuple(a-b for a,b in zip(ball,panel))
             require(math.dist(panel,(355.76,0,250))<.1 and math.dist(delta,(1256.05,-76.5,114.26))<5,
                     f'{side}: attitude display off panel {row}')
+    contact = re.search(r'\[A38\] LANDING (着陆 [^\r\n]*?) 落点 ', logs['host'])
+    require(contact and '[A38] DECK_TOUCH guest ' + contact[1] in logs['guest'],
+            'landing report missing or different on copilot display')
+
     def rows(side, stage):
         return [v for line in logs[side].splitlines() if '[A38] FLT ' in line
                 if (v:=line.split('[A38] FLT ',1)[1].split())[0]==stage]
@@ -510,7 +517,7 @@ def main():
             rollout=host.text.split('[A38] FLT_OUT ',1)[1].splitlines()[0].split()
             require(715<float(rollout[4])<725 and float(rollout[1])>600,
                     f'unexpected two-turn rollout {rollout}')
-        verify_flight(logs)
+        verify_flight(logs, case == 'flight')
     elif case=='layers':
         verify_layers(logs)
     elif case=='events':

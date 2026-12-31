@@ -1,0 +1,74 @@
+# Adapted from BIT-ZY/APBU-A380-FlightDeck 000d6f4.
+name: CabinLab Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      upload_kit:
+        description: 'Upload the tested co-op ZIP as a public workflow artifact for seven days'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'zhaochengggg/APBU-A380'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      KIT: out/A380-Native-Coop-02-R15.zip
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+        working-directory: A380-Studio
+      - run: npm test
+        working-directory: A380-Studio
+      - run: python -B tests/check_runtime.py --native
+      - run: python -B APBU-A380/CabinLab/bridge/package_mp.py
+      - name: Verify portable kit, embedded audio and component hashes
+        shell: python
+        run: |
+          from hashlib import sha256
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+          kit = Path(os.environ["KIT"])
+          with ZipFile(kit) as z:
+              assert z.testzip() is None
+              assert sorted(z.namelist()) == sorted([
+                  "A380-Multiplayer.cmd", "start.ps1", "crew.lua", "CabinLabCrew.dll",
+                  "README.md", "CREDITS.md", "LICENSE"])
+              launcher = z.read("start.ps1").decode("utf-8-sig")
+              assert "function Watch-CabinLog" in launcher and "@DECK_AUDIO@" not in launcher
+              for key, file in [("lua", "crew.lua"), ("dll", "CabinLabCrew.dll")]:
+                  digest = sha256(z.read(file)).hexdigest()
+                  assert f"${key}Hash='{digest}'" in launcher
+                  print(file, digest)
+          print(kit, sha256(kit.read_bytes()).hexdigest())
+      - name: Parse Windows launchers without executing them
+        shell: powershell
+        run: |
+          Expand-Archive -LiteralPath $env:KIT -DestinationPath out/validate
+          foreach($file in 'out/validate/start.ps1','APBU-A380/CabinLab/src/play.ps1','APBU-A380/CabinLab/src/deckAudio.ps1'){
+            $errors=$null
+            $null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$null,[ref]$errors)
+            if($errors){throw $errors[0]}
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_kit
+        with:
+          name: A380-Native-Coop-02-R15
+          path: ${{ env.KIT }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

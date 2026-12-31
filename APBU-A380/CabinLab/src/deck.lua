@@ -1,0 +1,117 @@
+-- Host owns AP helpers, ATC, mission and career. Each machine draws
+-- the native flight state and the localized system line by itself.
+local Deck={commands={'Insert','PageUp','PageDown','Delete','End'}}
+do
+ local fields={'stage','guide','radio','cabin','wx','action','speech'}
+ local function clean(v)
+  return (tostring(v or ''):gsub('[%c|]',' '))
+ end
+ -- Only values not present in native replication, on the existing room
+ -- station. No position, aircraft state, per-item data or weather arrays.
+ function Deck.encode(v)
+  local a=v.targets
+  local row={'D1',v.selection,a[1],a[2],a[3],a[4],v.vs or '',v.spd or '',
+   v.app and 1 or 0,v.descent and 1 or 0,v.severe and 1 or 0,v.serial}
+  for _,k in ipairs(fields)do row[#row+1]=clean(v[k])end
+  return table.concat(row,'|')
+ end
+ function Deck.decode(text)
+  if type(text)~='string' or #text>2048 or text:find('%c')then return end
+  local a={}
+  for s in (text..'|'):gmatch('(.-)|')do
+   if #a>=12+#fields or #s>320 then return end
+   a[#a+1]=s
+  end
+  if #a~=12+#fields or a[1]~='D1'then return end
+  for i=2,12 do
+   if (i==7 or i==8) and a[i]==''then a[i]=nil
+   else
+    if not a[i]:match('^%-?%d+$')then return end
+    a[i]=tonumber(a[i])
+    if math.abs(a[i])>1000000 then return end
+   end
+  end
+  if a[2]<1 or a[2]>6 then return end
+  local v={selection=a[2],targets={a[3],a[4],a[5],a[6]},vs=a[7],spd=a[8],
+   app=a[9]==1,descent=a[10]==1,severe=a[11]==1,serial=a[12]}
+  for i,k in ipairs(fields)do v[k]=a[12+i]end
+  return v
+ end
+ local function localVoice(g,on)
+  if g.voice==on then return end
+  g.voice=on
+  out('DECK_VOICE',on and 1 or 0)
+ end
+ local function host(g,t,m)
+  g:flightTick(t)
+  local f=g.fd
+  if not f then return end
+  localVoice(g,f.voice==true)
+  if f.call and f.call~=''then
+   g.voiceSerial=((g.voiceSerial or 0)+1)%1000000
+   g.speech=clean(f.call);g.speechUntil=t+1.5
+   if g.voice then out('DECK_SAY',g.speech)end
+   f.call=''
+   g.infoAt=nil
+  end
+  if t<(g.infoAt or 0) and g.infoTurn==g.turn then return end
+  g.infoAt=t+.1;g.infoTurn=g.turn
+  local o=f.ops:display(f,g.p.F,g.s.Phase)
+  -- Share only the lines currently displayed. Do not broadcast the
+  -- career book, or duplicate a landing breakdown as a second field.
+  local hint=t<f.untilTime and f.notice or f.guide
+  local radio=f.result or (f.radioText~='' and f.radioText or o.progress)
+  local v={selection=f.selection,targets=f.targets,vs=f.vs,spd=f.spd,app=f.app,
+   descent=f.descent,severe=o.wxSevere,serial=g.voiceSerial or 0,
+   stage=f.stage,guide=hint,radio=radio,cabin=o.cabin,wx=o.wx,action=o.action,
+   speech=t<(g.speechUntil or 0) and g.speech or ''}
+  g.guidance=v
+  if m and next(m.users)then
+   local text=Deck.encode(v)
+   if text~=m.deckSent and #text<=2048 then
+    m.deckSent=text;m.pads[0].Detail=text;m.pads[0]:ForceNetUpdate()
+   end
+  end
+ end
+ local function peer(g,t,m)
+  m.deckKeys=m.deckKeys or {}
+  for _,key in ipairs(Flight.keys(g.c,g.pc,m.deckKeys,t))do
+   if key=='ScrollLock'then localVoice(g,not g.voice)
+   else
+    for i,k in ipairs(Deck.commands)do
+     if key==k then m:sendPilot(i);break end
+    end
+   end
+  end
+  if t<(m.deckAt or 0)then return end
+  m.deckAt=t+.05
+  local text=m.pads[0].Detail:ToString()
+  if m.deckText==text then return end
+  m.deckText=text
+  local v=Deck.decode(text)
+  g.guidance=v
+  if not v then return end
+  if m.voiceSerial and m.voiceSerial~=v.serial and g.voice and v.speech~=''then
+   out('DECK_SAY',v.speech)
+  end
+  m.voiceSerial=v.serial
+ end
+ local function step(g,t,m)
+  if m and not m.host then peer(g,t,m)else host(g,t,m)end
+ end
+ local function approach(f,dx,ref)
+  local delta=f.Alt-Flight.path(dx)
+  return delta,Flight.stable(f,delta,dx,ref)
+ end
+ function Deck.update(g,t,m)
+  g.approach=approach
+  if t>=(g.deckRetry or 0)then
+   local ok,err=pcall(step,g,t,m)
+   if not ok then
+    g.deckRetry=t+2;g.guidance=nil
+    out('DECK_ERROR',err)
+   end
+  end
+  Instruments.update(g,t)
+ end
+end
