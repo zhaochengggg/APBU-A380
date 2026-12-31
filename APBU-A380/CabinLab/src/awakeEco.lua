@@ -240,8 +240,7 @@ do
   elseif roll<.72 and not (f.X>q.gate.x-6400 and f.X<q.gate.x+1200) then visit(q,'snare',f,side)end
   if not q.event then finish(q,f)end
  end
- -- Pose around a local X axis pointing back into the aperture. All five
- -- digits and all six arms are continuous load-bearing curved solids.
+ -- Pose around a local X axis pointing back into the aperture.
  function A.ecoRig(q)
   local e=q.event
   if not e then return end
@@ -277,6 +276,7 @@ do
     cp=cp,cy=cy,sy=sy,palm=palm,close=close,fold=fold,portal=appear*(1-gone),
     pitch=deg(math.asin(nz)),heading=e.heading,
     meal=fed and e.result=='locked' and sizeAt(e,t) or 0,
+    pursuing=fed and e.result=='seek', missed=fed and e.result=='miss',
     squeeze=snare and ramp(10.8,14,t)*(1-ramp(14.5,16,t)) or
      (drop or e.op=='pluck') and .56*(1-sizeAt(e,t)) or 0}
  end
@@ -330,51 +330,82 @@ do
   nodes[#nodes+1]=finger[7]
   return nodes
  end
+ A.armCount,A.armSides=8,12
+ -- Stations along a muscular arm: open axial/radial position, curled
+ -- axial/radial position, thickness. The first station is under the mantle.
+ local arm={
+  {1.94,1.22, 1.94,1.22,.156},{1.55,1.46, 1.55,1.44,.312},
+  {1.26,1.74, 1.22,1.48,.268},{1.05,2.06, .88,1.39,.228},
+  {.87,2.40, .51,1.26,.191},{.65,2.68, .12,1.16,.158},
+  {.38,2.86,-.26,1.10,.128},{.12,3.145,-.57,.96,.102},
+  {-.12,3.25,-.81,.77,.076},{-.31,3.12,-.99,.53,.046},
+  {-.34,2.78,-1.06,.29,0}
+ }
  local function tendril(g,i)
-  local nodes={}
-  local base=(i-1)*pi/3+.32
+  local base=(i-.5)*2*pi/A.armCount
   local t=g.motion
-  local length=1+.11*sin(i*13.8)
-  local d=ramp(6.4+.25*i,13.5+.12*i,t)
-  local eat=ramp(14,23,t)
-  local slip=ramp(21,27,t)
-  for j=0,26 do
-   local u=j/26
-   local wave=4.7*u-.72*g.t+2*i
-   local twist=base+.22*sin(wave)*u+(.36+1.31*d)*u*u
-   local x=2.29-u*length*(3.1+.47*d)+.41*sin(pi*u)
-   local spread=1.04+u*(1.46+.35*sin(wave))+.45*sin(u*pi*1.47)
-   local wrapped=1.04+.44*sin(u*pi)-.64*ramp(.64,1,u)
-   local r=blend(spread,wrapped,d)+.065*u*sin(wave)
-   x=x+eat*u*(2.78+.5*u)+slip*(.85*u*sin(wave)-1.6*u)
-   r=r*(1-.52*eat*u)+slip*u*(1.2+.31*cos(wave))
-   local radius=(.009+.202*(1-u)^.82)*(1+.048*sin(u*55))
-   -- The tentacle bends around the captured surface rather than cutting
-   -- through it as the prey moves up the throat.
-   if g.meal>0 then
-    local hull=g.meal*.998+radius*.85
-    local dx=x-2.13*eat
-    r=max(r,sqrt(max(0,hull*hull-dx*dx)))
-   end
-   -- Sweep the lowest arms sideways on approach, clear of the valley
-   -- floor. Keep the wrapped loops over the surface after contact.
-   local y,z=r*sin(twist),r*cos(twist)
-   local lo=(min(1480,g.z*.59)-g.z)/g.r
-   local floorZ=(lo-(g.palm+x)*g.nz)/g.cp+radius
-   if z<floorZ then
-    -- Pick a side at the root. A tip crossing the symmetry plane must
-    -- not jump from one side of the mouth to the other.
-    y=y+(floorZ-z)*(sin(base+.75)<0 and -.47 or .47)
-    z=floorZ
-   end
-   nodes[j+1]={g.palm+x,y,z,radius}
+  -- Phase and reach are functions of the arm index, not local randomness.
+  -- Stagger the catch, then peel back as the prey disappears.
+  local phase=i*2.39996
+  local lag=.61*sin(phase*2+.34)
+  local reach=sin(phase+1.8)
+  local turn=(sin(phase+.65)>0 and 1 or -1)*(.249+.041*sin(.84*g.t+phase))
+  local grip=g.missed and 0 or ramp(6.9+lag,12.94+lag,t)*(1-ramp(16.4+lag,21.8+lag,t))
+  local pull=ramp(14,20,t)
+  local meal=g.pursuing and 1 or g.meal
+  local centre=2.13*ramp(14,23,t)
+  if base>pi then base=base-2*pi end
+  -- Clearance in the same folded, pitched frame as the rendered mesh.
+  local floor=((min(1480,g.z*.59)-g.z)/g.r-g.palm*g.nz)/max(.001,g.fold)
+  local p={}
+  for j,s in ipairs(arm)do
+   local u=(j-1)/(#arm-1)
+   local wave=6.45*u-.85*g.t+phase
+   -- One smooth return at the tip. Continuing the travelling wave here
+   -- can cancel the turn and double a fingertip back through itself.
+   local curl=ramp(.6,1,u)
+   local arc=min(.6,u)
+   local bend=.145*sin(6.45*arc-.85*g.t+phase)*arc+.096*sin(3.7*arc+phase)*sin(pi*arc)
+   local open=base+bend*(1-.64*curl)+curl*turn
+   local twist=blend(open,base+.91*u*u+.06*sin(wave)*u,grip)
+   local x=blend(s[1]+u*(.39*sin(wave)-.41*reach),s[3]+pull*1.57*u,grip)
+   local r=blend(s[2]+u*(.21*reach+.11*cos(wave)),s[4]*(1-.26*pull*u),grip)
+   local radius=s[5]*(1+.045*sin(phase)+.029*sin(wave*1.5))
+   p[j]={x,r,twist,radius}
   end
+  local nodes={}
+  local function append(x,r,a,radius)
+   -- Preserve angular order while fitting around both the floor and
+   -- the moving meal. The tube skin has up to 4.05% surface relief.
+   local cap=floor+1.042*radius
+   x=max(x,cap/g.nz)
+   if meal>0 then
+    local dx=g.palm+x-centre
+    r=max(r,sqrt(max(0,(meal+radius)^2-dx*dx)))
+   end
+   -- For 0..1 radii of headroom, c + c^3/6 underestimates asin(c).
+   -- Reserve a little of that arc for writhing past the outermost root.
+   local c=max(0,(x*g.nz-cap)/(r*g.cp))
+   local half=pi*(1-1/A.armCount)
+   local k=min(1,(pi*.5+c+c*c*c/6)/(half+.16))
+   a=base*k+(a-base)*blend(.24-.155*grip,1,ramp(1,1.7,c))
+   nodes[#nodes+1]={g.palm+x,r*sin(a),r*cos(a),radius}
+  end
+  for j=1,#p-1 do
+   local a,b,c,d=p[max(1,j-1)],p[j],p[j+1],p[min(#p,j+2)]
+   for k=0,2 do
+    local u=k/3
+    append(cubic(a[1],b[1],c[1],d[1],u),cubic(a[2],b[2],c[2],d[2],u),
+     cubic(a[3],b[3],c[3],d[3],u),cubic(a[4],b[4],c[4],d[4],u))
+   end
+  end
+  append(table.unpack(p[#p]))
   return nodes
  end
  function A.limbs(g)
   if not g.lines then
    g.lines={}
-   for i=1,g.feed and 6 or 5 do g.lines[i]=g.feed and tendril(g,i) or digit(g,i)end
+   for i=1,g.feed and A.armCount or 5 do g.lines[i]=g.feed and tendril(g,i) or digit(g,i)end
   end
   return g.lines
  end
@@ -396,8 +427,9 @@ do
   local x,y,z=A.localPoint(g,f.X,f.Y,f.Alt)
   local extent=g.feed and 4.85 or 3.65
   if (x-g.palm-1)^2+y*y+z*z>extent^2 then return end
-  if (not g.feed and x>3.43) or abs(y)>3.45 or abs(z)>3.45
-   or x-g.palm< -1.95 or x-g.palm>(g.feed and 5.6 or 3.60)then return end
+  local span=g.feed and 3.85 or 3.45
+  if (not g.feed and x>3.43) or abs(y)>span or abs(z)>span
+   or x-g.palm< -1.95 or x-g.palm>(g.feed and 4.25 or 3.60)then return end
   return g
  end
  -- Axial profile shared with the plated body. Front rows of the predator
@@ -405,11 +437,36 @@ do
  A.palmShape={{.91,0,0},{.966,.39,.33},{1.08,.765,.61},{1.28,.978,.766},
   {1.51,1.01,.745},{1.7,.917,.65},{1.91,.70,.567},{2.08,.636,.524},
   {2.28,.702,.571},{2.59,.748,.603},{2.83,.70,.574},{3.1,.746,.61},{3.43,.84,.72}}
- A.bellShape={{1.87,1.05,1.05},{1.96,1.25,1.25},{2.14,1.34,1.34},
-  {2.39,1.30,1.30},{2.64,1.20,1.20},{2.95,1.09,1.09},{3.12,.94,.94},
-  {3.43,.879,.879},{3.69,.67,.67},{4.03,.59,.59},{4.38,.413,.413},
-  {4.75,.36,.36},{5.04,.175,.175},{5.35,.009,.009}}
- A.mawShape={{1.87,1.05,1.05},{1.935,.81,.81},{2.20,.63,.63},{2.51,.42,.42},{2.78,.015,.015}}
+ -- Each scallop continues from one arm root over a single annular lip.
+ -- The same profile and angular modulation are used for rendering and hits.
+ function A.mantleScale(a)
+  return 1-.029*cos(A.armCount*a)+.011*sin(3*a+.42)+.006*cos(19*a+.7)
+ end
+ A.bellShape={{1.20,1.14,1.14},{1.214,1.20,1.20},{1.28,1.298,1.298},
+  {1.40,1.375,1.375},{1.58,1.438,1.438},{1.87,1.469,1.469},
+  {2.12,1.425,1.425},{2.38,1.366,1.366},{2.62,1.341,1.341},
+  {2.84,1.315,1.315},{3.07,1.243,1.243},{3.29,1.118,1.118},
+  {3.49,.945,.945},{3.66,.725,.725},{3.79,.459,.459},{3.858,.231,.231},{3.88,0,0}}
+ A.mawShape={A.bellShape[1],{1.224,1.084,1.084},{1.27,1.032,1.032},
+  {1.34,1.007,1.007},{1.425,.985,.985},{1.54,.97,.97},{1.73,.944,.944},
+  {1.95,.922,.922},{2.23,.876,.876},{2.51,.808,.808},{2.81,.699,.699},
+  {3.06,.563,.563},{3.25,.375,.375},{3.34,.193,.193},{3.38,0,0}}
+ -- Test the continuous wall in an axial slice. Padding each row interval
+ -- independently used to close the entire cavity at every ring joint.
+ local function wall(rows,x,r,scale,pad)
+  local inside=false
+  for i=2,#rows do
+   local a,b=rows[i-1],rows[i]
+   if x<b[1]+pad and x>=a[1]-pad then
+    local dx,dr=b[1]-a[1],(b[2]-a[2])*scale
+    local u,v=x-a[1],r-a[2]*scale
+    if u>=0 and u<=dx and v*dx<=dr*u then inside=true end
+    local t=A.clamp((u*dx+v*dr)/(dx*dx+dr*dr),0,1)
+    if (u-t*dx)^2+(v-t*dr)^2<=pad*pad then return inside,true end
+   end
+  end
+  return inside,false
+ end
  local function profile(rows,x,y,z,pad)
   for i=2,#rows do
    local a,b=rows[i-1],rows[i]
@@ -428,7 +485,10 @@ do
   local cut=g.feed and 'tendril' or g.gripping and 'snare' or 'claw'
   if g.feed then
    u,v,w,pad=g.palm+(u-g.palm)/g.fold,v/g.fold,w/g.fold,pad/g.fold
-   if profile(A.bellShape,u-g.palm,v,w,pad) and not profile(A.mawShape,u-g.palm,v,w,-pad)then return cut end
+   local x,r,s=u-g.palm,sqrt(v*v+w*w),A.mantleScale(math.atan(v,w))
+   local body,outer=wall(A.bellShape,x,r,s,pad)
+   local hollow,inner=wall(A.mawShape,x,r,s,pad)
+   if outer or inner or body and not hollow then return cut end
   elseif profile(A.palmShape,u-g.palm,v,w,pad)then return cut end
   for _,line in ipairs(A.limbs(g))do
    for j=2,#line do

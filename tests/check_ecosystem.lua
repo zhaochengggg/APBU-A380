@@ -64,6 +64,15 @@ local function replay(q,f,clock)
   local p=A.ecoRig(peer)
   local g=A.ecoRig(q)
   assert(math.abs(p.palm-g.palm)<.002 and math.abs(p.close-g.close)<.002)
+  if p.feed and g.fold>.8 and math.floor(q.age*10)%10==0 then
+   local left,right=A.limbs(p),A.limbs(g)
+   assert(#left==8 and #right==8,'eight arms on both peers')
+   for i,line in ipairs(left)do
+    for _,j in ipairs({1,#line//2,#line})do
+     for k=1,4 do assert(math.abs(line[j][k]-right[i][j][k])<.006,'arm pose after AX3 rejoin')end
+    end
+   end
+  end
  end
  peer.net=a
  assert(not A.decode(peer,text))
@@ -125,6 +134,78 @@ local function validMesh(mesh)
  for _,x in ipairs(mesh.ix)do assert(x>=0 and x<#mesh.p)end
  for _,uv in ipairs(mesh.uv)do assert(uv.X>0 and uv.X<1 and uv.Y>0 and uv.Y<1)end
 end
+-- Inspect the actual mouth and the full fan from the open side (-X).
+-- A second rank of hooks in front of a deep collision void still blocks
+-- the silhouette. Test the mesh as well as the host's contact function.
+do
+ local q={age=6,event={op='feed',at=0,x=9000,y=0,z=4000,heading=57,result='seek'}}
+ local g=A.ecoRig(q)
+ local arms=A.limbs(g)
+ assert(#arms==8,'expected eight physical arms')
+ local mesh=A.visitorSurface(g,'bell')
+ validMesh(mesh)
+ for _,p in ipairs(mesh.p)do
+  if p.X<1.85 then assert(p.Y^2+p.Z^2>.80^2,'obstruction at the mouth')end
+ end
+ local function contact(x,y,z)
+  local a,b,c=world(g,g.palm+x,y,z)
+  return A.rigContact(g,a,b,c,2)
+ end
+ -- A positive contact pad must not create a solid disc at a profile seam.
+ for _,row in ipairs(A.mawShape)do
+  if row[2]>.05 then
+   assert(not contact(row[1],0,0),'invisible wall inside the throat at '..row[1])
+   assert(contact(row[1],0,row[2]*A.mantleScale(0))=='tendril','missing inner wall')
+  end
+ end
+ assert(not contact(2.25,0,0) and contact(3.55,0,0)=='tendril','open throat with a solid back')
+ local occupied={}
+ for _,line in ipairs(arms)do
+  local a=line[1]
+  assert(contact(a[1]-g.palm,a[2],a[3])=='tendril')
+  local i=math.floor(math.atan(a[2],a[3])*4/math.pi)%8
+  assert(not occupied[i],'stacked arm sockets')
+  occupied[i]=true
+  local reach=0
+  for _,p in ipairs(line)do
+   local r=math.sqrt(p[2]^2+p[3]^2)
+   reach=math.max(reach,r)
+   assert(r-p[4]>.90,'an open arm blocks the mouth')
+  end
+  assert(reach>2.45,'arm failed to unfurl')
+ end
+end
+-- Check both approach pitches and the actual folded arm transform.
+-- A sideways correction after the meal constraint can force tips back
+-- under the local floor or into the next arm when the prey is low.
+for _,height in ipairs({1000,2200,4000})do
+ for _,patrol in ipairs({false,true})do
+  for _,t in ipairs({4,7.7,10.5,13.5,15.7,17,19.2,20.8,22.4})do
+   local q={age=t+(patrol and math.min(6.3,t) or 0),event={op='feed',at=0,
+    x=9000,y=-350,z=height,heading=57,patrol=patrol,
+    result=t<13 and 'seek' or t<22.2 and 'locked' or 'eaten'}}
+   local g=A.ecoRig(q)
+   local lines=A.limbs(g)
+   for i,line in ipairs(lines)do
+    local nextArm=lines[i%8+1]
+    for j,p in ipairs(line)do
+     local x=g.palm+(p[1]-g.palm)*g.fold
+     local y,z,r=p[2]*g.fold,p[3]*g.fold,p[4]*g.fold
+     local a,b,h=world(g,x,y,z)
+     assert(h-g.r*r>=math.min(1480,height*.59),'low arm below clearance')
+     assert(A.nearRig(q,plane(a,b,h)),'arm outside broad phase')
+     if g.meal>0 then
+      local dx=x-2.13*A.ramp(14,23,t)
+      assert(dx*dx+y*y+z*z+1e-6>=(g.meal+r)^2,'arm inside prey')
+     end
+     local n=nextArm[j]
+     assert((p[1]-n[1])^2+(p[2]-n[2])^2+(p[3]-n[3])^2>(p[4]+n[4])^2,'merged arms')
+     if j==16 or j==28 then assert(A.rigContact(g,a,b,h,2)=='tendril')end
+    end
+   end
+  end
+ end
+end
 for _,op in ipairs({'snare','pluck','place','feed'})do
  local q={age=op=='snare' and 21 or 13,event={op=op,at=0,x=9000,y=-350,z=2178,heading=-47,result='locked'}}
  local g=A.ecoRig(q)
@@ -134,7 +215,7 @@ for _,op in ipairs({'snare','pluck','place','feed'})do
  validMesh(A.visitorSurface(g,g.feed and 'bell' or 'portal'))
  for i,line in ipairs(A.limbs(g))do
   local offset=g.feed and 0 or (#A.palmShape+1)*45
-  local count=g.feed and 12 or 14
+  local count=g.feed and A.armSides+1 or 14
   for j=3,#line-1,4 do
    -- A ring's opposing vertices lie on either side of the swept solid.
    local k=offset+((i-1)*#line+j-1)*count

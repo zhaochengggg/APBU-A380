@@ -13,7 +13,7 @@ inline double seam(double t){return std::abs(t-std::round(t));}
 
 inline RGB texel(int tile,double u,double v) {
     const double a=2*pi*u,x=cos(a),y=sin(a);
-    const double stretch=tile==3?5.0:tile==1?3.6:1.55;
+    const double stretch=tile==3?3.3:tile==1?3.6:1.55;
     const double w=v*stretch;
     const double b=noise(3*x,3*y,6*w,133);
     const double c=noise(14*x,14*y,24*w+3*b,721);
@@ -24,7 +24,7 @@ inline RGB texel(int tile,double u,double v) {
     const double light=.105+.102*sun+.79*sq(sun);
     const double rim=.18*stripe(sun-.29,.175);
     const double crack=std::abs(b+.31*c+.154*grit-.733);
-    const RGB night{4,7,17},mint{67,247,221},gold{255,148,51};
+    const RGB night{4,7,17},gold{255,148,51};
     if(tile<=1) {
         // A basalt gauntlet with staggered, nacreous knuckle plates. A
         // hot interior is exposed through branching cracks at the joints.
@@ -39,33 +39,56 @@ inline RGB texel(int tile,double u,double v) {
         const RGB plate=fade(rock,{233,180,115},.64*trim+.33*stripe(crack-.046,.025));
         return night+fade(plate,{243,191,110},horn)*k+gold*(exposed*(.33+light)+.37*horn*sq(sun));
     }
-    if(tile==2) {
-        const double spiral=9*v+u*4+.16*sin(6*a+7*v)+.13*c;
-        const double ridge=seam(spiral);
-        const double split=seam(12*u-2*v+.08*b);
-        const double tone=(.66+.33*b+.17*cos(spiral*2*pi)+mottled)*(1-.73*stripe(split,.066));
-        const RGB blade=fade({23,75,99},{119,193,163},.34+.64*stripe(ridge,.28));
-        const double beacon=stripe(split,.036)*ramp(.27,.76,c)+stripe(ridge,.045)*sq(b);
-        return night+blade*((.22+light+.65*rim)*tone)+mint*beacon+gold*(.72*stripe(v-.12,.026));
-    }
     if(tile==3) {
-        const double line=seam(4*u+.10*sin(27*v)+.038*b);
-        const double bead=seam(23*v+.12*sin(4*a));
-        const double node=std::hypot(line*2.,bead*.84);
-        const double tuft=stripe(node-.176,.058)+.23*stripe(node,.24);
-        const double keel=stripe(line,.037);
-        const double rib=.84+.135*sin(46*pi*v+sin(4*a))+.22*b+mottled;
-        const RGB colour=fade({39,101,114},{124,204,184},.39+.52*stripe(line,.37));
-        return night+colour*((.105+light+rim)*rib)+mint*(.58*keel+.33*stripe(line-.22,.021))
-                    +gold*(tuft*.91+.78*ramp(.88,.99,v));
+        // The inner surface faces the catch. Paired, staggered pads get
+        // progressively closer and shallower along the taper.
+        const double edge=std::abs(u-.5)+.027*(b-.5)+.014*(c-.5);
+        const double ventral=1-ramp(.136,.202,edge);
+        const double streak=stripe(edge-.197,.031)*(.29+.71*b);
+        const double sheen=std::pow(.5+.5*cos(a-1.12+.25*b),10);
+        const double spot=stripe(crack,.056)*ramp(.55,.82,grit);
+        const RGB back=fade({44,28,75},{57,157,170},ramp(.21,.87,b+.31*mottled));
+        const RGB underside=fade({104,36,76},{213,112,111},.20+.54*c+.19*y);
+        RGB arm=night+fade(back,underside,ventral)*
+            ((.31+.54*light+.21*ventral+rim)*(.90+.29*b+.72*mottled));
+        arm=arm+RGB{120,181,216}*(sheen*(.23+.48*c)+spot*.50+streak*.31);
+        const double row=v*11.+v*v*8.+(u<.5?.22:-.22);
+        const double px=(std::abs(u-.5)-.071)/.055;
+        const double py=(row-std::round(row)) / (.38-.20*v);
+        const double d=std::hypot(px,py);
+        const double cup=stripe(d-.73,.39);
+        const double exposed=ramp(.055,.17,v)*(1.-ramp(.81,.99,v));
+        const double relief=(.84-.23*px-.35*py)*cup+.26*stripe(d,.7);
+        arm=arm*(1.-exposed*.63*stripe(d-1.,.50));
+        return arm+RGB{181,139,87}*(relief*exposed);
     }
-    if(tile==4) {
-        const double rings=seam(5*v+.1*sin(7*a+10*v)+.175*b);
-        const double rays=seam(u*29+.82*v+.14*c);
-        const double fire=.31+.51*stripe(rings,.16)+.35*stripe(rays,.215)+mottled;
-        const double k=1.-ramp(.06,.83,v);
-        return RGB{3,2,9}+fade({158,26,37},{255,162,58},1.-ramp(.03,.39,v))*(k*fire)
-            +RGB{255,228,150}*(stripe(v-.095,.051)*(.53+b));
+    if(tile==2||tile==4) {
+        // Both charts start at the same meridian of the rolled edge.
+        // Broad folds follow the eight lobes. Light dies away rapidly
+        // down a single funnel so its centre reads even at a distance.
+        const double fold=.5-.5*cos(8*a+.21*sin(3*a)+.42*v);
+        const double stria=.5+.5*cos(47*a+.84*sin(11*a)+1.7*b+.5*c+3*v);
+        const double glint=.24+.31*fold+.33*stria+.19*b+.42*mottled;
+        const RGB coral=fade({127,46,69},{247,163,98},.53*fold+.37*stria);
+        const RGB lip=coral*glint+RGB{76,34,19}*(.48+.45*sun);
+        if(tile==4) {
+            const double depth=v+.045*(b-.5)+.021*(c-.5);
+            const double roll=1.-ramp(.014,.26,depth);
+            const double throat=1.-ramp(.13,.78,depth);
+            const double flute=.5+.5*cos(23*a+2.9*v+.94*b+.76*stria);
+            const double crease=.49+.32*fold+.27*flute+.56*mottled;
+            const RGB recess=RGB{2,1,6}+RGB{96,21,38}*(sq(throat)*crease);
+            const double ridge=stripe(v-.06-.012*sin(8*a)-.019*(c-.5),.047);
+            return fade(recess,lip,roll)+RGB{238,148,78}*(.47*ridge*glint);
+        }
+        const double lobe=.48+.49*fold+.18*b;
+        const double spec=stripe(crack,.064)*ramp(.41,.82,grit);
+        const double silk=.5+.5*cos(a-.53);
+        const RGB pigment=fade({42,25,70},{73,162,175},ramp(.19,.86,b+.3*mottled));
+        RGB skin=night+pigment*((.32+.84*sq(silk))*(lobe+.74*mottled));
+        skin=skin+RGB{128,202,218}*(spec*.69+sq(stripe(fold-.71,.26))*.12*b);
+        skin=fade(skin,RGB{13,13,31},ramp(.74,1.,v));
+        return fade(lip,skin,ramp(0.,.18+.041*fold,v));
     }
     // Polar accretion sheet. Light follows the tidal filaments, leaving
     // the throat dark enough to silhouette the fingers as they emerge.

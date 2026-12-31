@@ -46,13 +46,16 @@ do
  local function clipArm(x,y,z)return min(x,3.42),y,z end
  local function hose(grid,tile,line,n,clip,wave)
   local ux,uy,uz=0,1,0
+  -- Start on the outside of the arm. The opposite meridian, u=.5,
+  -- carries the two rows of pads as the arm curls around its prey.
+  if not clip then ux,uy,uz=unit(0,line[1][2],line[1][3])end
   local vx,vy,vz
   grid(tile,n,#line-1,function(u,t,i,j)
    local b=line[j+1]
    if i==0 then
     local a,c=line[max(1,j)],line[min(#line,j+2)]
     local dx,dy,dz=unit(c[1]-a[1],c[2]-a[2],c[3]-a[3])
-    if j==0 and abs(dy)>.92 then ux,uy,uz=0,0,1 end
+    if clip and j==0 and abs(dy)>.92 then ux,uy,uz=0,0,1 end
     vx,vy,vz=unit(dy*uz-dz*uy,dz*ux-dx*uz,dx*uy-dy*ux)
     ux,uy,uz=vy*dz-vz*dy,vz*dx-vx*dz,vx*dy-vy*dx
    end
@@ -69,8 +72,7 @@ do
   local function shell(u,t,j)
    local row=rows[j+1]
    local a=tau*u
-   local seam=tile==2 and .048*cos(12*a+3*t) or .022*sin(a*6-t*7)
-   local bend=1+seam+.011*cos(19*a+17*t)
+   local bend=clip and (1+.022*sin(a*6-t*7)+.011*cos(19*a+17*t)) or A.mantleScale(a)
    local x=offset+row[1]
    local y,z=row[2]*sin(a)*bend,row[3]*cos(a)*bend
    if clip then return clipArm(x,y,z)end
@@ -88,48 +90,17 @@ do
    return shell(u,(j+first)/(#rows-1),j+first)
   end)
  end
- -- Narrows to a black, recessed pupil, surrounded by two counter-curved
- -- whorls of amber hooks. Ribs grow out of the mantle towards the spine.
+ -- The two surfaces meet on the very same lip. The inside continues
+ -- into the body, all the way to the back of the throat.
  local function mantle(grid)
-  hull(grid,A.bellShape,0,2,72)
-  hull(grid,A.mawShape,0,4,72)
-  grid(4,32,1,function(u,t)return 2.78,.02*t*sin(u*tau),.02*t*cos(u*tau),u,1 end)
-  for h=1,2 do
-   local n=h==1 and 27 or 19
-   for i=1,n do
-    local a=tau*i/n
-    local off=h==1 and 0 or .28
-    local len=.375+.11*sin(13*i+h)-.112*off
-    grid(1,6,4,function(u,t)
-     local k=a+t*.125*(h*2-3)
-     local thick=(.087+.019*sin(i*.55))*(1-.98*t)
-     local r=.91-off-len*(.55*t+.45*t*t)+thick*cos(u*tau)
-     local x=1.94+off+.11*t-.25*sin(pi*t)+thick*sin(u*tau)
-     return x,r*sin(k),r*cos(k),u,.77+.23*t
-    end)
-   end
-  end
-  for i=0,11 do
-   local path={}
-   for j=0,18 do
-    local t=j/18
-    local a=tau*i/12+t*.99
-    local x=2.13+t*2.84
-    local r
-    for k=2,#A.bellShape do
-     local l,h=A.bellShape[k-1],A.bellShape[k]
-     if x<=h[1]then r=l[2]+(h[2]-l[2])*(x-l[1])/(h[1]-l[1]);break end
-    end
-    r=r*(.99+.048*cos(12*a+3*t))
-    path[j+1]={x,r*sin(a),r*cos(a),.011+.085*(1-t)^.64}
-   end
-   hose(grid,2,path,7,false,.027)
-  end
+  local slices=A.armCount*12
+  hull(grid,A.bellShape,0,2,slices,false)
+  hull(grid,A.mawShape,0,4,slices,false)
  end
  local function fingers(grid,g)
   if not g.feed then hull(grid,A.palmShape,g.palm,0,44,true)end
   for _,line in ipairs(A.limbs(g))do
-   hose(grid,g.feed and 3 or 1,line,g.feed and 11 or 13,not g.feed,g.feed and .055 or .039)
+   hose(grid,g.feed and 3 or 1,line,g.feed and A.armSides or 13,not g.feed,g.feed and .027 or .039)
   end
  end
 
