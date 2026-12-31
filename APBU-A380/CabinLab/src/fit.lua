@@ -177,7 +177,9 @@ local function fit(p,session)
    if hidden[k]then hide(o)
    elseif k=='SM_Plane_Gear' then A.gear=o;o:SetHiddenInGame(true,false);o:SetCollisionEnabled(0)
    elseif deck[k] then
-    staged[#staged+1]={o,q.X+plan.pilot.dx,q.Y,q.Z+Z}
+    -- Leave the tilted CRT visible between the stock overhead and the post.
+    local crt=k=='SM_CabinMonitor'
+    staged[#staged+1]={o,q.X+plan.pilot.dx+(crt and 15 or 0),q.Y,q.Z+Z+(crt and 30 or 0)}
     if k=='SM_Cockpit_Panel' then panel=o end
    elseif k=='SM_Toilet' then
     if WC then put(o,table.unpack(WC.pan)) else hide(o)end

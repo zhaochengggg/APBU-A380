@@ -67,9 +67,9 @@ local function checkControls()
  -- Both seated eyes can aim at all seven printed controls. The radio
  -- line and buttons below the panel must not acquire a wheel target.
  for _,y in ipairs({-60,60})do
-  local eye={X=plan.pilot.dx+1171,Y=y,Z=plan.baseZ+146}
+  local eye={X=plan.pilot.x+17,Y=y,Z=plan.baseZ+146+plan.pilot.eyeLift}
   local function aim(x,z)
-   local u,v,w=79.5+(z-114)*.428,x-y,z-146
+   local u,v,w=plan.pilot.dx+1250.5+(z-114)*.428-eye.X,x-y,plan.baseZ+z-eye.Z
    local n=math.sqrt(u*u+v*v+w*w)
    return Instruments.hit(eye,{X=u/n,Y=v/n,Z=w/n})
   end

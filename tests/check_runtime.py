@@ -19,12 +19,18 @@ from check_layers import check_layers  # noqa: E402
 from check_birds import check_birds  # noqa: E402
 
 
+def seated_eye(plan):
+    """Centred, settled TJ pilot camera in plane space (cm)."""
+    pilot = plan['pilot']
+    return pilot['x'] + 17, plan['baseZ'] + 146 + pilot['eyeLift']
+
+
 def check_nose(lua, plan):
     """Use the rounded vertices actually sent to UE, including both glass halves."""
     edges = Counter()
     parts = set()
-    # Slice at the two native seated eyes (adapted from FlightDeck R13).
-    eye_x, eye_z = plan['pilot']['x'] + 17, plan['baseZ'] + 146
+    eye_x, eye_z = seated_eye(plan)
+    assert 315 < plan['len']/2-eye_x < 330
     sight = {-60: [], 0: [], 60: []}
     for line in lua.splitlines():
         if not line.startswith('draw('):
@@ -32,15 +38,17 @@ def check_nose(lua, plan):
         part = line.split('"',2)[1]
         if part == 'WindshieldFrame':
             assert line.endswith('},false)'), 'front trim must not change nose collision'
-        elif part in ('Coaming','FrontWalls'):
+        elif part == 'Coaming':
+            assert '},true,{' in line, 'the glare shield and ceiling use shared normals'
+        elif part == 'FrontWalls':
             assert line.endswith('},true)')
         elif '},true,{' not in line:
             continue
         parts.add(part)
         raw, normals = line.split('{',1)[1].split('},false' if part == 'WindshieldFrame' else '},true')
         data = list(map(float, raw.split(',')))
-        shell = normals.startswith(',{')
-        if shell:
+        shell = part in ('Glass','SkinL','SkinR')
+        if normals.startswith(',{'):
             smooth = list(map(float, normals[2:-2].split(',')))
             assert len(smooth)*4 == len(data)*3
             assert all(abs(math.hypot(*smooth[i:i+3])-1)<.001 for i in range(0,len(smooth),3))
@@ -66,19 +74,27 @@ def check_nose(lua, plan):
     for y, spans in sight.items():
         glass = [(lo,hi) for lo,hi,part in spans if part == 'Glass']
         trim = [(lo,hi) for lo,hi,part in spans if part == 'WindshieldFrame']
-        assert any(lo <= 0 <= hi for lo,hi in glass), y
         assert trim, ('missing front frame', y)
-        # First opaque obstruction above the horizon on our retained R13
-        # nose, including the coaming and headliner, not just the glass tip.
-        upper = min(lo for lo,hi,part in spans if part not in ('Glass','WindshieldFrame') and hi >= 0)
-        if y:
-            assert math.isclose(upper, 4.765, abs_tol=.05), (y, upper)
-        # Sill, curved divider and header must all be covered, including
-        # where the two halves of the windscreen meet. Keep the sightline.
-        for angle in (min(lo for lo,hi in glass), upper, max(hi for lo,hi in glass)):
+        if y == 0:
+            # A structural centre post, with a liner inside the shell.
+            assert not glass
+            for angle in range(-17, 30):
+                assert any(lo <= angle <= hi and part.startswith('Skin') for lo,hi,part in spans)
+                assert any(lo <= angle <= hi for lo,hi in trim)
+            continue
+        # Both pilots need one uninterrupted pane. A high glass tip above
+        # the original arch would pass a simple max-elevation check.
+        lower, upper = min(x[0] for x in glass), max(x[1] for x in glass)
+        end = lower
+        for lo, hi in sorted(glass):
+            assert lo <= end + .01, (y, end, lo)
+            end = max(end, hi)
+        for angle in (lower, upper):
             assert any(lo <= angle <= hi for lo,hi in trim), (y, angle)
-        visible = min(lo for lo,hi in trim if hi >= 0)
-        assert math.isclose(visible, upper, abs_tol=.05), (y, upper, visible)
+        opaque = [(lo,hi) for lo,hi,part in spans if part != 'Glass']
+        bottom = max(hi for lo,hi in opaque if lo <= 0)
+        top = min(lo for lo,hi in opaque if hi >= 0)
+        assert -20 < bottom < -18 and 30 < top < 32, (y, bottom, top)
     assert parts == {'SkinL','SkinR','Glass','Coaming','FrontWalls','WindshieldFrame'}
     start = min(a[0] for a,b in edges)
     assert start < plan['pilot']['x']
@@ -90,8 +106,8 @@ def check_nose(lua, plan):
 
 def check_cockpit_liners(lua, plan):
     # Intersect the emitted glass and mouldings with rays at each pilot's
-    # seated eye height. View slopes are in the plane of a side window.
-    ex, ez = plan['pilot']['x'] + 17, plan['baseZ'] + 146
+    # seated eye height. The side windows now extend behind these eyes.
+    ex, ez = seated_eye(plan)
     parts = ('Glass','CockpitSides','WindshieldFrame')
     spans = {(side,part):[] for side in (-1,1) for part in parts}
     edges = {'CockpitSides': set(), 'WindshieldFrame': set()}
@@ -106,6 +122,12 @@ def check_cockpit_liners(lua, plan):
         data = list(map(float,line.split('{',1)[1].split('}',1)[0].split(',')))
         for j in range(0,len(data),12):
             a,b,c = (tuple(data[i:i+3]) for i in (j,j+3,j+6))
+            if part == 'Glass' and min(a[0],b[0],c[0]) > plan['len']*.346:
+                for x,_,z in (a,b,c):
+                    # No glazing leaking up the changing slope of the header.
+                    start = plan['len']*.39+6
+                    t = min(1,max(0,(x-start)/(plan['len']*.423-start)))
+                    assert z-plan['baseZ'] <= 197+58*t*t*(3-2*t)+.6, (x,z)
             segment = []
             for u,v in ((a,b),(b,c),(c,a)):
                 if part in edges and u[2] != v[2]:
@@ -114,10 +136,11 @@ def check_cockpit_liners(lua, plan):
                     continue
                 t = (ez-u[2])/(v[2]-u[2])
                 x,y = (u[k]+t*(v[k]-u[k]) for k in (0,1))
-                if abs(y)>75 and x>ex-125:
-                    segment.append((x,abs(y)))
+                if x>plan['len']*.346:
+                    segment.append((x,y))
             if len(segment)==2:
-                spans[(1 if a[1]>0 else -1,part)].append(segment)
+                side = 1 if sum(p[1] for p in segment)>0 else -1
+                spans[side,part].append([(x,side*y) for x,y in segment])
     joints = edges['CockpitSides'] & edges['WindshieldFrame']
     heights = [z for x,y,z in plan['birdHull']['glass']]
     for side in (-1,1):
@@ -135,9 +158,9 @@ def check_cockpit_liners(lua, plan):
                 openings[-1][1]=hi
             else:
                 openings.append([lo,hi])
-        assert len(openings)==5, openings
+        assert len(openings)==4, openings
         def slope(p):
-            return (p[0]-ex)/(p[1]-60)
+            return math.degrees(math.atan2(p[0]-ex,p[1]-60))
         for left,right in openings[:3]:
             # A deep jamb on both edges. A dark line on the glass fails.
             for x,_ in (left,right):
@@ -149,16 +172,16 @@ def check_cockpit_liners(lua, plan):
             for seg in trim:
                 a,b=sorted(map(slope,seg))
                 assert b<=lo+margin or a>=hi-margin, (side,lo,hi,a,b)
-        # A forward quarter-light runs from the last side post to the
-        # arch. Cover its two jambs and the opposite edge of the arch.
+        # A single pane runs from the last jamb to the centre post.
         front = spans[side,'WindshieldFrame']
         rays = [sorted(map(slope,seg)) for seg in front]
         left,right = openings[3]
-        for pt in (left,right,openings[4][0]):
+        for pt in (left,right):
             assert any(a <= slope(pt) <= b for a,b in rays), (side,pt)
         lo,hi = slope(left),slope(right)
         margin = (hi-lo)*.08
         assert all(b<=lo+margin or a>=hi-margin for a,b in rays), (side,rays)
+        assert 46 < lo < 50 and 102 < hi < 105, (side,lo,hi)
 
 
 def check_panels(lua, plan):
@@ -185,9 +208,16 @@ def check_panels(lua, plan):
     assert len(faces) == 9 and len(set(frames)) == 5 and sorted(samples) == sorted(frames)
     _,_,y,z,_,span,h,*_ = next(box for box in plan['boxes'] if box[0] == 'dash')
     dash_top = z + h/2 - plan['baseZ']
+    ex, ez = seated_eye(plan)
     for i, (a,b,low,high) in enumerate(faces):
         assert y-span/2 <= a < b <= y+span/2, faces[i]
         assert dash_top < low < high < 146, faces[i]
+        if a < 60 < b or a < -60 < b:
+            # Include the top edge of the sloping instrument housing.
+            top = high + .3
+            far = plan['pilot']['dx']+1250.5+(top-114)*.428+3.8
+            depression = math.degrees(math.atan2(ez-plan['baseZ']-top,far-ex))
+            assert 18 < depression < 20, (faces[i],depression)
         for left,right,bottom,top in faces[:i]:
             assert b <= left or a >= right or high <= bottom or low >= top, (
                 faces[i], (left,right,bottom,top))

@@ -132,10 +132,10 @@ function meshObject(o,name,offset=[0,0,baseZ]){
    const belly=name.startsWith('Skin') && Math.max(z,w,t)<=baseZ-h.hold && Math.min(x,u,l)>=-h.len*h.tail/2
    const solid=nose||belly||part==='Coaming'||part==='FrontWalls'
    const k=part+':'+key+(nose?':nose':belly?':belly':'')
-   if(!chunks.has(k))chunks.set(k,{part,key,c:[col.r,col.g,col.b].map(n=>round(n,5)),a:[],solid,smooth:nose?[]:null})
+   if(!chunks.has(k))chunks.set(k,{part,key,c:[col.r,col.g,col.b].map(n=>round(n,5)),a:[],solid,smooth:nose||part==='Coaming'?[]:null})
    const chunk=chunks.get(k)
    chunk.a.push(...a,round(nx/size),round(ny/size),round(nz/size))
-   if(nose){
+   if(chunk.smooth){
     // Studio's normal is ordered X, height, span. UE reverses winding.
     for(let i=j;i<j+3;i++){
      vec.fromBufferAttribute(obj.geometry.attributes.normal,i)

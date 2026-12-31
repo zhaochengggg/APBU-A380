@@ -96,6 +96,31 @@ do
   end
   m.voiceSerial=v.serial
  end
+ -- The native seat moves the hands and yoke together, and updates Cam's
+ -- relative pose during flight. Give this local view a fixed eye reference
+ -- on entry. Keep the native pose, bob and FOV, then restore its parent.
+ local function seatedView(g)
+  local c,v=g.c,g.seatView
+  local seated=Flight.pilot(c)
+  if not seated and not (v and v.on) then return end
+  local changed=v and (not valid(v.owner) or v.owner~=c or not valid(v.cam) or not valid(v.mount))
+  if v and v.on and (changed or not seated)then
+   if valid(v.cam) and valid(v.parent)then
+    assert(v.cam:K2_AttachToComponent(v.parent,FName('None'),0,0,0,false),'restore seat camera')
+   end
+   v.on=false
+  end
+  if changed then v=nil;g.seatView=nil end
+  if not seated or (v and v.on)then return end
+  if not v then
+   local cam=c.Cam
+   if not valid(cam) or not valid(cam:GetAttachParent())then return end
+   v={owner=c,cam=cam,parent=cam:GetAttachParent(),mount=component(c,'SceneComponent',0,0,plan.pilot.eyeLift)}
+   g.seatView=v
+  end
+  assert(v.cam:K2_AttachToComponent(v.mount,FName('None'),0,0,0,false),'mount seat camera')
+  v.on=true
+ end
  local function step(g,t,m)
   if m and not m.host then peer(g,t,m)else host(g,t,m)end
  end
@@ -105,6 +130,14 @@ do
  end
  function Deck.update(g,t,m)
   g.approach=approach
+  -- A local camera failure must never suspend the host's flight controls.
+  if t>=(g.viewRetry or 0)then
+   local ok,err=pcall(seatedView,g)
+   if not ok then
+    g.viewRetry=t+.5
+    out('PILOT_VIEW_ERROR',err)
+   end
+  end
   if t>=(g.deckRetry or 0)then
    local ok,err=pcall(step,g,t,m)
    if not ok then

@@ -360,10 +360,20 @@ export function noseStart(m){
 }
 // One set of boundaries for the fuselage, glass and game cockpit trim.
 export function cockpitWindows(h,flightDeck=false){
- const cab1=flightDeck?74:.438*h.height-h.belly,cab2=flightDeck?Math.min(h.gap-h.slab-5,197):.558*h.height-h.belly
+ const scale=flightDeck?1:Math.min(1,(h.gap-h.slab)/212)
+ const cab1=74*scale,cab2=Math.min(h.gap-h.slab-5,197*scale)
  const cockStart=Math.max(cabinLimits(h)[1]+42+20,h.nose*h.len/2)
- const cuts=[.11,.258,.281,.454,.477,.665,.687,.803,.817,1]
- return {cab1,cab2,cockStart,cuts}
+ // The upper slab stops at .39 L. Beyond it the flight-deck liner can
+ // rise to the windscreen header without cutting the passenger floor.
+ const pilot=h.len*.414,rampStart=h.len*.39+6,rampEnd=h.len*.423
+ const cuts=[.11,.235,.258,.382,.405,.631,.656,1]
+ const front=lerp(cockStart,h.len/2,cuts[6])
+ const lift=clamp(section(h,front+14).hi-cab2-5,0,58*scale)
+ function rise(x){
+  const t=clamp((x-rampStart)/(rampEnd-rampStart),0,1)
+  return lift*t*t*(3-2*t)
+ }
+ return {cab1,cab2,cockStart,cuts,pilot,rise,front,post:5.5*scale}
 }
 function skin(m,s,cut,near,flightDeck=false){
  const h=m.hull,B=new Shape(),L=h.len/2,doors=m.parts.filter(o=>o.type==='door'&&o.side===s)
@@ -372,7 +382,7 @@ function skin(m,s,cut,near,flightDeck=false){
  const apertures=[...W,...D]
  const [left,right]=cabinLimits(h)
  const xleft=left-55,xright=right+42,top=h.height-h.belly
- const {cab1,cab2,cockStart,cuts}=cockpitWindows(h,flightDeck)
+ const {cab1,cab2,cockStart,cuts,rise,front,post}=cockpitWindows(h,flightDeck)
  const lids=m.parts.filter(o=>o.type==='hatch')
  const X=order([...lids.flatMap(o=>[o.x-o.l/2,o.x+o.l/2]),...cuts.map(t=>lerp(cockStart,L,t)),...Array.from({length:63},(_,i)=>lerp(cockStart,L,1-(1-i/62)**1.5)),...Array.from({length:123},(_,i)=>L*(2*i/122-1)),...apertures.flatMap(p=>p.slice(0,2)),xleft,xright,
      ...[.97,.98,.99,.995,.999,.9998].flatMap(k=>[k*L,-k*L]),h.nose*L,-h.tail*L]).filter(x=>x>=-L&&x<=L)
@@ -380,6 +390,9 @@ function skin(m,s,cut,near,flightDeck=false){
  const cutBottom=h.hold?-h.hold:0
  let Z=order([cutBottom,cab1,cab2,0,-6,-18,-24,-31,-35,-42,-66,-90,h.gap-12,h.gap,top,
   ...Array.from({length:41},(_,i)=>.5*h.height*(1-Math.cos(i*Math.PI/40))-h.belly),...apertures.flatMap(p=>p.slice(2))])
+ // Reserve a ring vertex for the edge of the centre post. On the rest
+ // of the fuselage this vertex coincides with the top seam.
+ Z.push(top)
  function uv(x,z){
   const t=section(h,x),Z=clamp(z,t.lo,t.hi)
   return [x,s*spanAt(t,Z),Z]
@@ -387,13 +400,19 @@ function skin(m,s,cut,near,flightDeck=false){
  // Store shared edge sections so the exterior follows the actual door outline.
  function ring(x){
   const q=section(h,x)
-  return Z.map((z,j)=>{
+  const pts=Z.map((z,j)=>{
    let v=clamp(z,q.lo,q.hi)
    if(x>start&&reference.r>0)v=q.c+q.r*clamp((z-reference.c)/reference.r,-1,1)
    if(j===0)v=q.lo
    if(j===Z.length-1)v=q.hi
    return [x,s*spanAt(q,v),v]
   })
+  const k=pts.length-2
+  if(x>=front-1e-4 && q.hi>cab1-20){
+   const y=Math.min(post,Math.abs(pts[k-1][1])*.85)
+   pts[k]=[x,s*y,arcHeight(q,y)]
+  }else pts[k]=pts[k+1]
+  return pts
  }
  function normals(p){
   let [x,y,z]=p,q=section(h,x)
@@ -419,30 +438,35 @@ function skin(m,s,cut,near,flightDeck=false){
  }
  // Cut paint and window edges through the curved grid. Interpolate on
  // actual edges so both materials always share the same vertices.
- const bands=[-42,-35,-31,-24,-6,cab1,cab2].sort((a,b)=>a-b)
+ const bands=[-42,-35,-31,-24,-6,cab1,cab2]
+ const edge=(level,x)=>level===cab2?cab2+rise(x):level
  function noseFace(points,glazed){
-  const draw=poly=>{
+  const draw=(poly,windshield=false)=>{
    if(poly.length<3)return
    const z=poly.reduce((sum,p)=>sum+p[2],0)/poly.length
-   const color=glazed&&z>=cab1&&z<=cab2?'#2a495d':
+   const color=glazed&&windshield?'#2a495d':
     z< -42?'#234657':z<-35?'#39747c':z<-31?'#f4bd63':z<-24?white:z<-6?h.color:cream
    const n=poly.map(normals)
    for(let i=2;i<poly.length;i++)B.tri(color,poly[0],poly[i-1],poly[i],n[0],n[i-1],n[i])
   }
   for(const level of bands){
-   if(!points.some(p=>p[2]<level)||!points.some(p=>p[2]>level))continue
+   // Mark the material at the cut. Re-evaluating a curved header on a
+   // linearly interpolated vertex can glaze an entire face above it.
+   if(!points.some(p=>p[2]<edge(level,p[0])))continue
+   if(!points.some(p=>p[2]>edge(level,p[0])))return draw(points,level===cab2)
    const bottom=[],top=[]
    for(let j=0;j<points.length;j++){
     const a=points[j],b=points[(j+1)%points.length]
-    if(a[2]<=level)bottom.push(a)
-    if(a[2]>=level)top.push(a)
-    if((a[2]-level)*(b[2]-level)<0){
-     const t=(level-a[2])/(b[2]-a[2])
-     const pt=[lerp(a[0],b[0],t),lerp(a[1],b[1],t),level]
+    const da=a[2]-edge(level,a[0]),db=b[2]-edge(level,b[0])
+    if(da<=0)bottom.push(a)
+    if(da>=0)top.push(a)
+    if(da*db<0){
+     const t=da/(da-db)
+     const pt=[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)]
      bottom.push(pt);top.push(pt)
     }
    }
-   draw(bottom);points=top
+   draw(bottom,level===cab2);points=top
   }
   draw(points)
  }
@@ -461,7 +485,7 @@ function skin(m,s,cut,near,flightDeck=false){
    if(openings.some(q=>z>q[2]&&z<q[3]))continue
    if(a>=start){
     const t=(x-cockStart)/(L-cockStart)
-    noseFace([u,v,w,p],cuts.some((v,i)=>i%2===0&&t>v&&t<cuts[i+1]))
+    noseFace([u,v,w,p],j!==Z.length-1&&cuts.some((v,i)=>i%2===0&&t>v&&t<cuts[i+1]))
     continue
    }
    const value=(u[2]+v[2]+w[2]+p[2])/4
@@ -558,13 +582,13 @@ export function floors(m,d,{flightDeck=false}={}){
  }
  // A live flight deck supplies the working seats, controls and instruments.
  if(!d&&!flightDeck){
-  let x=h.len*.346
+  const x=h.len*.346,{pilot}=cockpitWindows(h)
   B.box('#789099',x,0,94,12,93,188)
   for(let s of sides){
    B.box('#dee2d8',x,s*121,91,15,139,182,4)
    B.box('#25566b',x-9,s*121,145,4,138,28)
-   B.box('#224556',x+103,s*80,42,52,46,84,4)
-   B.box('#203844',x+182,s*80,75,62,105,92,8)
+   B.box('#224556',pilot,s*60,42,52,46,84,4)
+   B.box('#203844',pilot+102,s*60,75,62,105,92,8)
   }
  }
  return B.make(d===2?'Cargo floor':d?'Upper floor':'Main floor')

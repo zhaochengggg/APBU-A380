@@ -103,8 +103,10 @@ export function interior(c){
   B.box(edge,x-4,y+s*w/2,q+89,126,4,179)
   B.box(brass,x-4,y+s*w/2,q+175,126,7,4)
  }
- const pilot=h.len*.381,station=pilot-1153
- P.pilot={x:pilot,dx:station}
+ const windows=cockpitWindows(h,true),{pilot}=windows
+ // Keep the chair, yoke and panel in their native relative positions.
+ // Only the two seated views use the higher eye reference.
+ P.pilot={x:pilot,dx:pilot-1153,eyeLift:24}
  for(const s of [-1,1]){
   const xx=h.len*.346
   const hh=h.gap-h.slab,w=M.half(h,xx,0)
@@ -112,8 +114,8 @@ export function interior(c){
   B.box(mint,xx-5,s*(w+56)/2,Z+147,3,w-56,27)
   B.box(navy,xx,s*56,Z+hh/2,12,5,hh)
  }
- flightDeck(c,pilot)
- cockpitFrames(c,h.len*.346+4)
+ flightDeck(c,windows)
+ cockpitFrames(c,h.len*.346+4,windows)
  const desk=h.len*.346
  B.box('#274352',desk,0,Z+h.gap-h.slab-8,11,115,16)
  for(let i=0;i<3;i++)B.box('#f1bd58',desk-7,0,Z+h.gap-h.slab-5-i*4,42-8*i,2,1.7)
@@ -159,9 +161,12 @@ export function interior(c){
    let high=min(t,M.ceilZ(h,d,x,0)-M.floorZ(h,d))
    P.lights.push([x,0,z(d)+high-22,d===2?17800:15500,425])
    if(d===0 && !list('stair').some(o=>!o.deck&&abs(o.x-x)<o.l/2+70)){
+    // The last strip sits on the flat entry ceiling, aft of the riser.
+    const cockpit=x>desk
+    const cx=cockpit?(desk+h.len*.39)/2:x,cz=cockpit?t-5:t
     for(let s of [-1,1]){
-     B.box(edge,x,s*75,z(d)+t-1,115,9,2)
-     B.box('#fbfff0',x,s*75,z(d)+t-2.2,108,6,1)
+     B.box(edge,cx,s*75,z(d)+cz-1,115,9,2)
+     B.box('#fbfff0',cx,s*75,z(d)+cz-2.2,108,6,1)
     }
    }
   }
@@ -198,8 +203,8 @@ function noseEnd(h,x0,z){
 // The native panel includes the side desks, overhead controls and both
 // instrument clusters. Fit only the reveal between their backs and the
 // windshield, leaving the original faces and seat triggers unobstructed.
-function flightDeck({h,box,meshObject,baseZ:Z,requireFit},pilot){
- const B=new Shape(),sill=74,head=min(h.gap-h.slab-5,197)
+function flightDeck({h,box,meshObject,baseZ:Z,requireFit},{pilot,cab1:sill,cab2:head,rise,front:glassStart}){
+ const B=new Shape()
  const aft=h.len*.346+4,front=pilot+116
  const slate='#2f4a60',pad='#243949',trim='#537283',lining='#e2e8e6'
  const span=(x,z)=>M.half(h,x,z)
@@ -211,7 +216,7 @@ function flightDeck({h,box,meshObject,baseZ:Z,requireFit},pilot){
  for(const side of [-1,1]){
   // Extend the side desks behind their stock edging. Return the inner
   // wall to the floor so that there is no pocket beside the consoles.
-  const ledge=(x,off)=>point(x,side*(off===0?200:off===1?212:span(x,72)-.45),off===0?58:72)
+  const ledge=(x,off)=>point(x,side*(off===0?200:off===1?min(212,span(x,72)-2):span(x,72)-.45),off===0?58:72)
   for(let j=0;j<16;j++){
    const a=aft+(front-aft)*j/16,b=aft+(front-aft)*(j+1)/16
    for(let k=0;k<2;k++)B.face(k?slate:trim,ledge(a,k),ledge(b,k),ledge(b,k+1),ledge(a,k+1))
@@ -222,22 +227,40 @@ function flightDeck({h,box,meshObject,baseZ:Z,requireFit},pilot){
  }
  // Fill the curved nose in transverse strips. Width goes to zero at
  // the window lip. Keep the rear edge inside the stock panel shell.
- function cap(x0,lip,height,color){
+ function cap(x0,lip,height,color,sections=[]){
   const a=noseEnd(h,x0,lip),end=a-1
   const at=(x,u)=>{
    const taper=max(0,min(1,(end-x)/max(1,end-front)))
    const edge=height(x,span(x,lip),taper)
-   const y=u*max(0,span(x,edge)-.45)
+   const y=u*max(0,span(x,edge)-1)
    return point(x,y,height(x,abs(y),taper))
   }
   const xs=Array.from({length:41},(_,i)=>x0+(end-x0)*sin(PI*i/80))
-  xs.push(a)
-  for(let i=1;i<xs.length;i++){
-   const x=xs[i-1],next=xs[i]
-   for(let j=-24;j<24;j++){
-    const u=j/24,v=(j+1)/24
-    B.face(color,at(x,u),at(next,u),at(next,v),at(x,v))
+  xs.push(a,...sections.filter(x=>x>x0&&x<end))
+  xs.sort((a,b)=>a-b)
+  // Shared vertex normals keep the curved liner and glare shield smooth
+  // at grazing angles. One-sided differences at the two rails.
+  let previous
+  function row(x){
+   const points=Array.from({length:49},(_,i)=>at(x,(i-24)/24))
+   return points.map(([x,y,z],i)=>{
+    const a=points[max(0,i-1)],b=points[min(48,i+1)]
+    const dy=(b[2]-a[2])/max(.01,b[1]-a[1])
+    const l=max(x0,x-4),r=min(end+1,x+4)
+    const sample=t=>height(t,abs(y),max(0,min(1,(end-t)/max(1,end-front))))
+    const dx=(sample(r)-sample(l))/(r-l)
+    const size=Math.hypot(dx,dy,1)
+    return {p:points[i],n:[dx/size,-1/size,dy/size]}
+   })
+  }
+  for(const x of xs){
+   const next=row(x)
+   if(previous)for(let i=1;i<next.length;i++){
+    const a=previous[i-1],b=next[i-1],c=next[i],d=previous[i]
+    B.tri(color,a.p,b.p,c.p,a.n,b.n,c.n)
+    B.tri(color,a.p,c.p,d.p,a.n,c.n,d.n)
    }
+   previous=next
   }
   return u=>at(x0,u)
  }
@@ -252,16 +275,31 @@ function flightDeck({h,box,meshObject,baseZ:Z,requireFit},pilot){
   const foot=p=>point(front,p[1]*(span(front,0)-1)/span(front,72),0)
   B.face(slate,a,b,foot(b),foot(a))
  }
- // A continuous headliner under the upper deck, clear of the monitor.
- cap(aft,head+1,x=>head+1+(ceiling-head-6)*min(1,max(0,1-(x-front)/180)),lining)
+ // The native overhead, two visors and grab handles are all part of
+ // SM_Cockpit_Panel. Shape the headliner to their measured mounting
+ // planes, then return it to the header beyond the visor hinges.
+ const lip=head+rise(glassStart)+1,flat=ceiling-5
+ const clamp01=t=>min(1,max(0,t))
+ function liner(x,y){
+  const roof=M.lerp(flat,lip,rise(x)/max(1,rise(glassStart)))
+  const u=x-pilot
+  if(u< -90||u>124||y>138)return roof
+  const grip=217+2*clamp01(-u/25)
+  const brow=M.lerp(grip,236.6-.245*max(0,u),clamp01((44-y)/13))
+  const surround=M.lerp(brow,roof,clamp01((u-52)/31))
+  // The CRT sits on the centreline above the post. Its bracket is
+  // higher than the visor shelf, clear of both pilots' sight lines.
+  const mount=253+max(0,abs(u-98)-8)*.75+max(0,y-15)
+  return M.lerp(min(roof,surround,mount),roof,clamp01((y-102)/36))
+ }
+ cap(aft,lip,liner,lining,[-90,-40,-26,0,32,49,52,66,83,90,106,124].map(u=>pilot+u))
  meshObject(B.make('Windshield surround'),'Coaming',[0,0,0])
 }
 
 // The panes are part of the existing glass draw. Add only the inside
 // reveal, from the glass seat through the gasket to the moulded liner.
 // No separate glass, physics mesh or extra silhouette outside the hull.
-function cockpitFrames({h,meshObject,baseZ:Z},aft){
- const {cockStart,cuts,cab1,cab2}=cockpitWindows(h,true)
+function cockpitFrames({h,meshObject,baseZ:Z},aft,{cockStart,cuts,cab1,cab2,rise,front,post}){
  const xs=cuts.map(t=>M.lerp(cockStart,h.len/2,t))
  const B=new Shape(),seal='#182a35',shadow='#2f4a60',metal='#829ba5'
  const pearl='#d2dfe1',edge='#afc3c9',light='#e6efed',trim='#537283'
@@ -270,7 +308,10 @@ function cockpitFrames({h,meshObject,baseZ:Z},aft){
  const depth=min(12,max(8.5,h.skin+2))
  const posts=10,stop=(xs[5]+xs[6])/2
  for(const side of [-1,1]){
-  const at=(x,z,d)=>[x,side*(M.half(h,x,z)-d),Z+z]
+  const at=(x,z,d)=>{
+   z+=rise(x)*min(1,max(0,(z-low)/(high-low)))
+   return [x,side*(M.half(h,x,z)-d),Z+z]
+  }
   // The side console and overhead trim absorb the two short returns.
   // The leading pair tapers into the first windshield pillar.
   const wall=(x,d)=>Array.from({length:posts+1},(_,i)=>at(x,M.lerp(low,high,i/posts),d))
@@ -346,10 +387,9 @@ function cockpitFrames({h,meshObject,baseZ:Z},aft){
  }
  meshObject(B.make('Cockpit window liners'),'CockpitSides',[0,0,0])
 
- // The nose wraps through y=0. The last two pairs of cuts form one
- // continuous surround with a transverse arch.
+ // Both front panes share the curved sill and the raised header.
  // Carry the jambs onto the two existing side returns at exactly stop.
- const W=new Shape()
+ const W=new Shape(),head=cab2+rise(front)
  function ribbon(a,b,color){
   if(a)for(let i=1;i<a.length;i++)W.face(color,a[i-1],a[i],b[i],b[i-1])
   return b
@@ -385,42 +425,43 @@ function cockpitFrames({h,meshObject,baseZ:Z},aft){
    run(bottom,true)
    prev=ribbon(prev,path,color)
   }
-  frame(null,3.5,1.1,cab2+1.4,cab1-1.5)
-  frame(seal,-1.3,1.55,cab2-2.5,cab1+1.4)
-  frame(seal,-1.5,3.4,cab2-2.8,cab1+1.5)
-  frame(metal,-.45,4.2,cab2-1.98,cab1+.8)
-  frame(shadow,.1,5,cab2-1.7,cab1+.6)
-  frame(trim,margin*.42,depth*.80,cab2-1.35,cab1-.2)
-  frame(edge,margin*.65,depth*.96,cab2-.8,cab1-.8)
-  frame(light,margin*.78,depth+.45,cab2-.4,cab1-1.2)
-  frame(metal,margin*.9,depth,cab2+.2,cab1-1.65)
-  frame(pearl,margin,depth-1,high,low,true)
+  frame(null,3.5,1.1,head+1.4,cab1-1.5)
+  frame(seal,-1.3,1.55,head-2.5,cab1+1.4)
+  frame(seal,-1.5,3.4,head-2.8,cab1+1.5)
+  frame(metal,-.45,4.2,head-1.98,cab1+.8)
+  frame(shadow,.1,5,head-1.7,cab1+.6)
+  frame(trim,margin*.42,depth*.80,head-1.35,cab1-.2)
+  frame(edge,margin*.65,depth*.96,head-.8,cab1-.8)
+  frame(light,margin*.78,depth+.45,head-.4,cab1-1.2)
+  frame(metal,margin*.9,depth,head+.2,cab1-1.65)
+  frame(pearl,margin,depth-1,high+rise(stop),low,true)
  }
- // The existing opaque band runs between two fixed X sections. Trace
- // its curved cross-section down to the sill. Taper lateral inset near
- // the crown to preserve the original elevation from both seats.
- let last
- function arch(color,x,d){
-  const s=M.section(h,x),angle=Math.asin(M.spanAt(s,low)/s.w)
-  const path=[]
-  for(let j=-24;j<=24;j++){
-   const t=j/24,y=s.w*sin(t*angle)
-   path.push([x-d,y-d*.30*t*t*t,Z+M.arcHeight(s,y)])
+ // The centre mullion follows the nose rake at constant lateral width.
+ // Its exterior is the solid strip between the two actual glass edges.
+ for(const side of [-1,1]){
+  let last
+  function strip(color,y,d){
+   const path=[]
+   for(let j=0;j<=28;j++){
+    const z=M.lerp(low,head+2,j/28)
+    let a=front,b=h.len/2
+    for(let i=0;i<24;i++){
+     const x=(a+b)/2
+     if(M.half(h,x,z)>y)a=x
+     else b=x
+    }
+    path.push([a-d,side*y,Z+z])
+   }
+   last=ribbon(last,path,color)
   }
-  last=ribbon(last,path,color)
+  strip(null,post-1,1)
+  strip(seal,post+1.3,1.4)
+  strip(seal,post+1.4,3)
+  strip(metal,post+.65,4)
+  strip(shadow,post+.15,7.5)
+  strip(trim,post-.55,depth-.6)
+  strip(edge,post-1.4,depth)
+  strip(pearl,0,depth)
  }
- const a=xs[7],b=xs[8]
- arch(null,a+1,.85)
- arch(seal,a-.32,1.55)
- arch(seal,a-.36,2.9)
- arch(trim,a+.8,5.2)
- arch(edge,a+1.8,6.6)
- arch(light,a+2.5,6.85)
- arch(metal,b-2.4,6.85)
- arch(edge,b-1.55,6.5)
- arch(shadow,b-.58,5.1)
- arch(trim,b+.26,3.3)
- arch(seal,b+.33,1.65)
- arch(seal,b-1,.85)
  meshObject(W.make('Windscreen surround'),'WindshieldFrame',[0,0,0])
 }
