@@ -1,4 +1,4 @@
-// 27472029, isolated CabinLab only. Loaded once before ATJGameMode
+// 27809580, isolated CabinLab only. Loaded once before ATJGameMode
 // builds the offers. Only the current process is touched. No new actor factory,
 // alternate desk, ticket, fare, or change to the simulated day.
 #define WIN32_LEAN_AND_MEAN
@@ -27,6 +27,10 @@ extern "C" {
     extern const double MainDeckZ = geometry.mainFloor;
     extern const double WingRootZ = (faults[2]+faults[17])*.5;
     extern const double UnitZ = 1.0;
+    extern const float MainBagZ = eventData.bagZ;
+    extern const float UpperBagZ = eventData.upperBagZ;
+    extern const double MainShelfMin = eventData.bagZ;
+    extern const double UpperShelfMin = eventData.upperBagZ;
     extern const double CargoSurfaceZ = eventData.hold + 1.0;
     extern const double MainFireZ = geometry.mainFloor + 2.0;
     extern const double UpperFireZ = geometry.upperFloor + 2.0;
@@ -64,15 +68,15 @@ bool configure() {
     auto base = reinterpret_cast<byte*>(GetModuleHandleW(nullptr));
     const auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
         base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    if (pe->OptionalHeader.SizeOfImage != 0xA6C5000 || !ladder::matches(base) ||
-        !cabinDoors::matches(base) || !space27472029::matches(base) || !cargo27472029::matches(base) ||
+    if (pe->OptionalHeader.SizeOfImage != 0xa6e2000 || !ladder::matches(base) ||
+        !cabinDoors::matches(base) || !space27809580::matches(base) || !cargo27809580::matches(base) ||
         !events::matches(base) || !birds::matches(base) || !fixedCargo::matches(base) ||
         !flight::matches(base)) return false;
 
     // Two plane-local tables in the writable gameplay data section.
     // The same ten indices are used by icing, leaks and repairs.
     // Sound, smoke, and fire use the two engine mounting positions.
-    constexpr std::size_t ice = 0x98d9650, engines = 0x98d94b0;
+    constexpr std::size_t ice = 0x98f45f0, engines = 0x98f4450;
     constexpr double originalFaults[] = {
         70,-300,-10, 62,-410,-10, 48,-640,-8.2f, 40,-770,-1.4f, 32,-900,5.4f,
         70, 300,-10, 62, 410,-10, 48, 640,-8.2f, 40, 770,-1.4f, 32, 900,5.4f
@@ -84,25 +88,25 @@ bool configure() {
 
     // Gate selection iterates a pointer range of signed seat indices. Supply
     // read-only data for this layout, in range of both RIP-relative loads.
-    constexpr std::size_t first = 0x4a4d28c, last = 0x4a4d306;
-    constexpr std::size_t daily = 0x4a539a4;
+    constexpr std::size_t first = 0x4a3ad5c, last = 0x4a3add6;
+    constexpr std::size_t daily = 0x4a415f4;
     // GatePax validation, queue reload and stock passport accept entry.
-    constexpr std::size_t gateTick = 0x4a58a84, decide = 0x4a4d1b0;
-    if (memcmp(base+0x4a58a54,"\x49\x8b\x86\xe8\x03\x00\x00\x80\xb8\x42\x09\x00\x00\x02\x74\x09",16) ||
-        memcmp(base+gateTick,"\x49\x8b\x9d\xb0\x03\x00\x00\x40\x32\xed",10) ||
+    constexpr std::size_t gateTick = 0x4a468b7, decide = 0x4a3ac80;
+    if (memcmp(base+0x4a46883,"\x49\x8b\x86\xe8\x03\x00\x00\x80\xb8\x42\x09\x00\x00\x02\x74\x0d",16) ||
+        memcmp(base+gateTick,"\x49\x8b\x9d\xb0\x03\x00\x00\x45\x33\xff",10) ||
         memcmp(base+decide,"\x44\x88\x4c\x24\x20\x53\x55\x56\x57\x48\x83\xec\x78",13)) return false;
-    constexpr std::size_t routeRows = 0x4a73947;
-    constexpr std::size_t check[] = {0x4a4d250, 0x4a58c7d, 0x4a58cba};
+    constexpr std::size_t routeRows = 0x4a62327;
+    constexpr std::size_t check[] = {0x4a3ad20, 0x4a46ab8, 0x4a46af5};
     constexpr byte stockOffers[] = {0xb9,12,0,0,0,0x8d,4,0x45,1,0,0,0};
     if (memcmp(base+daily,stockOffers,sizeof stockOffers) ||
-        memcmp(base+routeRows,"\x48\x8d\x05\xda\x31\xb8\x03",7) ||
-        memcmp(base+first,"\x4c\x8d\x3d\x2d\x21\xba\x03",7) ||
-        memcmp(base+last,"\x48\x8d\x05\xdb\x20\xba\x03",7)) return false;
+        memcmp(base+routeRows,"\x48\x8d\x05\xea\xa4\xba\x03",7) ||
+        memcmp(base+first,"\x4c\x8d\x3d\x55\xa1\xbc\x03",7) ||
+        memcmp(base+last,"\x48\x8d\x05\x03\xa1\xbc\x03",7)) return false;
     for (auto at: check)
         if (memcmp(base+at-4,"\xe0\x03\x00\x00\x0a",5)) return false;
 
     MEM_ADDRESS_REQUIREMENTS range{};
-    range.LowestStartingAddress = base + 0xA6D0000;
+    range.LowestStartingAddress = base + 0xa6f0000;
     range.HighestEndingAddress = base + 0x6fffffff;
     MEM_EXTENDED_PARAMETER param{};
     param.Type = MemExtendedParameterAddressRequirements;
@@ -154,15 +158,15 @@ bool configure() {
     int endOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+last+7));
     int rowOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+routeRows+7));
     constexpr auto hintPage=flight::autoHint & ~0xfff, lessonPage=flight::lessonHint & ~0xfff;
-    constexpr std::size_t pages[] = {hintPage,lessonPage,0x4aa0000,0x4aa1000,0x4a4d000,0x4a53000,0x4a58000,0x4a73000,
-        0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a21000,0x4a29000,
-        0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000,
-        0x4917000,0x4918000,0x491e000,0x4920000,0x4929000,0x4941000,
-        0x4925000,0x4926000,0x492c000,0x493d000,0x493e000,0x4940000,
-        0x49e7000,0x4ae7000,0x4b55000,0x495b000,0x4a89000,
-        0x4a75000,0x4a1f000,0x4959000,0x4a5f000,0x4a61000,0x4a6d000,0x4a6e000,0x4b2a000,0x4a9c000,
-        0x4bc4000,0x4bc5000,0x4a98000,0x4a8d000,0x4a94000,0x4a96000,0x4aa8000,0x4a9f000,0x4aa2000,
-        0x4a95000,0x4a52000,0x4a6b000,0x4a9e000,0x4a8e000,0x4a60000,0x4a62000,0x4a78000,0x4a97000,0x4a99000,0x4a9a000,0x4aa7000,0x4aa9000};
+    constexpr std::size_t pages[] = {hintPage,lessonPage,
+        0x4919000,0x491e000,0x491f000,0x4920000,0x4923000,0x4924000,0x4926000,0x4927000,
+        0x4928000,0x493a000,0x493b000,0x493c000,0x494a000,0x494b000,0x49c1000,0x49e4000,
+        0x49f2000,0x49f4000,0x49fa000,0x4a02000,0x4a04000,0x4a0d000,0x4a3a000,0x4a41000,
+        0x4a46000,0x4a4d000,0x4a4e000,0x4a4f000,0x4a50000,0x4a59000,0x4a5c000,0x4a5d000,
+        0x4a62000,0x4a64000,0x4a67000,0x4a78000,0x4a82000,0x4a83000,0x4a89000,0x4a8a000,
+        0x4a8b000,0x4a8c000,0x4a8d000,0x4a8e000,0x4a8f000,0x4a90000,0x4a92000,0x4a93000,
+        0x4a94000,0x4a95000,0x4a96000,0x4a97000,0x4a9c000,0x4a9d000,0x4a9e000,0x4adf000,
+        0x4b16000,0x4b17000,0x4b18000,0x4b1e000,0x4b23000,0x4b5d000,0x4bd9000,0x4bda000};
     constexpr int pageCount = sizeof(pages)/sizeof(pages[0]);
     DWORD original[pageCount]{};
     int count=0;
@@ -174,7 +178,7 @@ bool configure() {
     const bool ready = count == pageCount;
     if (ready) {
         static_assert(sizeof(Rail)<=1024 && sizeof(CargoSpace)<=3072);
-        cargo27472029::fit(base,reinterpret_cast<CargoSpace*>(seats+1280),initialCargo);
+        cargo27809580::fit(base,reinterpret_cast<CargoSpace*>(seats+1280),initialCargo);
         fixedCargo::install(base,reinterpret_cast<byte*>(seats)+8192);
         flight::fit(base,controls);
         CabinGateDecision=base+decide;
@@ -184,7 +188,7 @@ bool configure() {
         base[gateTick+6]=0x90;
         events::fit(base,eventsTable);
         birds::fit(base,birdTable);
-        space27472029::fit(base,cabinSpace);
+        space27809580::fit(base,cabinSpace);
         cabinDoors::fit(base,stations);
         ladder::fit(base,reinterpret_cast<Rail*>(seats+1024),exterior);
         memcpy(base+ice,faults,sizeof faults);

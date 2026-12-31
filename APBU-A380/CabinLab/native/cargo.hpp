@@ -15,59 +15,59 @@ struct CargoSpace {
     CargoFloor floor;
     CargoRack rack;
 };
-namespace cargo27472029 {
+namespace cargo27809580 {
 using byte=unsigned char;
 
 struct Anchor { int coordinate,stock; std::size_t member; };
 constexpr Anchor anchors[]={
     // Native reticle projections
-    {0x4917f37,0x85cb268,offsetof(CargoSpace,promptMin)},
-    {0x4917f4f,0x85cb230,offsetof(CargoSpace,promptMax)},
-    {0x4917f6f,0x85caef0,offsetof(CargoSpace,promptHigh)},
-    {0x4917f95,0x85cb220,offsetof(CargoSpace,rack.approach)},
-    {0x4917fa3,0x85cb218,offsetof(CargoSpace,rack.face)},
-    {0x4917fe2,0x85cb250,offsetof(CargoSpace,rack.left)},
-    {0x4917ff0,0x85cb240,offsetof(CargoSpace,rack.right)},
-    {0x4917ffa,0x78cb498,offsetof(CargoSpace,rack.low)},
-    {0x4918004,0x8219560,offsetof(CargoSpace,rack.high)},
-    {0x491803c,0x7989bd0,offsetof(CargoSpace,rack.split)},
-    {0x491806e,0x85cb258,offsetof(CargoSpace,floor.left)},
-    {0x491807c,0x795e708,offsetof(CargoSpace,floor.bottom)},
-    {0x49180c6,0x85cb248,offsetof(CargoSpace,floor.right)},
-    {0x49180d0,0x795e720,offsetof(CargoSpace,floor.nearY)},
-    {0x49180da,0x85caec0,offsetof(CargoSpace,floor.farY)},
-    {0x4918126,0x8219540,offsetof(CargoSpace,floor.middleY)},
-    {0x491815b,0x78c75a8,offsetof(CargoSpace,floor.edge)},
-    {0x491819c,0x85cb248,offsetof(CargoSpace,floor.right)},
-    {0x49181ac,0x79b9678,offsetof(CargoSpace,floor.frontHigh)},
+    {0x4919197,0x85e1aa8,offsetof(CargoSpace,promptMin)},
+    {0x49191af,0x85e1a70,offsetof(CargoSpace,promptMax)},
+    {0x49191cf,0x85e1778,offsetof(CargoSpace,promptHigh)},
+    {0x49191f5,0x85e1a68,offsetof(CargoSpace,rack.approach)},
+    {0x4919203,0x85e1a60,offsetof(CargoSpace,rack.face)},
+    {0x4919242,0x85e1a90,offsetof(CargoSpace,rack.left)},
+    {0x4919250,0x85e1a80,offsetof(CargoSpace,rack.right)},
+    {0x491925a,0x78e0598,offsetof(CargoSpace,rack.low)},
+    {0x4919264,0x822ef20,offsetof(CargoSpace,rack.high)},
+    {0x491929c,0x799ed50,offsetof(CargoSpace,rack.split)},
+    {0x49192ce,0x85e1a98,offsetof(CargoSpace,floor.left)},
+    {0x49192dc,0x7973888,offsetof(CargoSpace,floor.bottom)},
+    {0x4919326,0x85e1a88,offsetof(CargoSpace,floor.right)},
+    {0x4919330,0x79738a0,offsetof(CargoSpace,floor.nearY)},
+    {0x491933a,0x85e1758,offsetof(CargoSpace,floor.farY)},
+    {0x4919386,0x822ef00,offsetof(CargoSpace,floor.middleY)},
+    {0x49193bb,0x78dc6a8,offsetof(CargoSpace,floor.edge)},
+    {0x49193fc,0x85e1a88,offsetof(CargoSpace,floor.right)},
+    {0x491940c,0x79ce8b8,offsetof(CargoSpace,floor.frontHigh)},
     // Server reach
-    {0x491e941,0x85cb260,offsetof(CargoSpace,minX)},
-    {0x491e94f,0x85cb238,offsetof(CargoSpace,maxX)},
-    {0x491e963,0x78b25d0,offsetof(CargoSpace,minZ)},
-    {0x491e971,0x85caee8,offsetof(CargoSpace,maxZ)},
-    {0x491e98c,0x78c7600,offsetof(CargoSpace,halfWidth)},
+    {0x491fbf1,0x85e1aa0,offsetof(CargoSpace,minX)},
+    {0x491fbff,0x85e1a78,offsetof(CargoSpace,maxX)},
+    {0x491fc13,0x78c76c0,offsetof(CargoSpace,minZ)},
+    {0x491fc21,0x85e1770,offsetof(CargoSpace,maxZ)},
+    {0x491fc3c,0x78dc700,offsetof(CargoSpace,halfWidth)},
     // Cargo cell AABBs
-    {0x4920614,0x795e720,offsetof(CargoSpace,rack.bottom)},
-    {0x492061e,0x85cae78,offsetof(CargoSpace,rack.upper)},
-    {0x4920633,0x85caf30,offsetof(CargoSpace,rack.negativeLeft)},
-    {0x4920652,0x85caf20,offsetof(CargoSpace,rack.negativeFirstRight)},
-    {0x49206c8,0x85caff8,offsetof(CargoSpace,floor.rowCenter)},
-    {0x49206d0,0x85caf38,offsetof(CargoSpace,floor.negativeLeft)},
-    {0x4920707,0x85caf28,offsetof(CargoSpace,floor.negativeFirstRight)},
+    {0x491ff94,0x79738a0,offsetof(CargoSpace,rack.bottom)},
+    {0x491ff9e,0x85e1738,offsetof(CargoSpace,rack.upper)},
+    {0x491ffb3,0x85e17b0,offsetof(CargoSpace,rack.negativeLeft)},
+    {0x491ffd2,0x85e17a0,offsetof(CargoSpace,rack.negativeFirstRight)},
+    {0x4920048,0x85e1868,offsetof(CargoSpace,floor.rowCenter)},
+    {0x4920050,0x85e17b8,offsetof(CargoSpace,floor.negativeLeft)},
+    {0x4920087,0x85e17a8,offsetof(CargoSpace,floor.negativeFirstRight)},
     // Native shelf insertion path
-    {0x4929f81,0x8219540,offsetof(CargoSpace,rack.limit)},
-    {0x4929fb7,0x85cae78,offsetof(CargoSpace,rack.slide)},
+    {0x49271a1,0x822ef00,offsetof(CargoSpace,rack.limit)},
+    {0x49271d7,0x85e1738,offsetof(CargoSpace,rack.slide)},
     // Local crew interaction
-    {0x494106e,0x85cb268,offsetof(CargoSpace,promptMin)},
-    {0x494107f,0x85cb230,offsetof(CargoSpace,promptMax)},
-    {0x4941099,0x85caed0,offsetof(CargoSpace,promptWidth)},
+    {0x493bd7e,0x85e1aa8,offsetof(CargoSpace,promptMin)},
+    {0x493bd8f,0x85e1a70,offsetof(CargoSpace,promptMax)},
+    {0x493bda9,0x85e1768,offsetof(CargoSpace,promptWidth)},
 };
 struct Fixed { int at; double value; std::size_t member; };
 constexpr Fixed fixed[]={
-    {0x4920625,-176,offsetof(CargoSpace,rack.back)},
-    {0x492063f, -96,offsetof(CargoSpace,rack.face)},
-    {0x49206ac,   8,offsetof(CargoSpace,floor.bottom)},
-    {0x49206f9, 160,offsetof(CargoSpace,floor.top)}
+    {0x491ffa5,-176,offsetof(CargoSpace,rack.back)},
+    {0x491ffbf, -96,offsetof(CargoSpace,rack.face)},
+    {0x492002c,   8,offsetof(CargoSpace,floor.bottom)},
+    {0x4920079, 160,offsetof(CargoSpace,floor.top)}
 };
 inline bool matches(const byte* base) {
     for (auto v:anchors) {

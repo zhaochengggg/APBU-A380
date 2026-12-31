@@ -124,7 +124,7 @@ local function installGate()
  selectWing=loadLayoutFunction('CabinLabWing')
  acceptNext=loadLayoutFunction('CabinLabAcceptNext')
  if not enable(true) then
-  out('GATE_LOAD_FAILED','27472029 mismatch or offline check failed')
+  out('GATE_LOAD_FAILED','27809580 mismatch or offline check failed')
   error('Offline aircraft layout unavailable')
  end
  out('NATIVE_GATE',{multiplier},{len(order)})

@@ -5,13 +5,13 @@
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $utf=[Text.UTF8Encoding]::new($false)
-$root=Join-Path $env:LOCALAPPDATA 'A380-Native-Crew\27472029'
+$root=Join-Path $env:LOCALAPPDATA 'A380-Native-Crew\27809580'
 $game=Join-Path $root 'lab'
 $relative='TrashJet\Binaries\Win64'
 $bin=Join-Path $game $relative
 $exe='TrashJet-Win64-Shipping.exe'
 $ue=Join-Path $bin 'ue4ss'
-$demoHash='02efd8ba20a441a63b78250d552bbc270397a8c71c5a9c895247319e8d5f0406'
+$demoHash='36f6ccd0096d16670a583c209e329642fbbac1774858d26d51eeb43b1fad5c0e'
 $archiveHash='251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e45'
 # @DECK_AUDIO@
 function Get-CrewHash($Path){
@@ -21,7 +21,7 @@ function Get-CrewHash($Path){
 }
 function Assert-FileHash($Path,$Expected){
  if(!(Test-Path -LiteralPath $Path -PathType Leaf) -or (Get-CrewHash $Path) -ne $Expected){
-  throw "文件版本不支持或校验失败。请确认试玩版为 27472029，UE4SS 为 4.0.0。$Path"
+  throw "文件版本不支持或校验失败。请确认试玩版为 27809580，UE4SS 为 4.0.0。$Path"
  }
 }
 function Find-InstalledDemo{
@@ -154,7 +154,7 @@ function Start-CrewGame{
   if($text -match '\[A38\] MP_TIMEOUT'){Write-Warning '未找到兼容房主。请检查房间、网络和 Mod 版本。'}
  }
 }
-$lock=[Threading.Mutex]::new($false,'Local\A380NativeCrew_27472029')
+$lock=[Threading.Mutex]::new($false,'Local\A380NativeCrew_27809580')
 try{
  try{$owned=$lock.WaitOne(0)}catch [Threading.AbandonedMutexException]{$owned=$true}
  if(!$owned -or (Get-Process -Name TrashJet-Win64-Shipping -ErrorAction SilentlyContinue)){throw '请先关闭已经运行的试玩版和启动器。'}

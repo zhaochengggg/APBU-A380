@@ -1,4 +1,4 @@
-; Demo 27472029 only. The original Fit call stores its result pointer at
+; Demo 27809580 only. The original Fit call stores its result pointer at
 ; [rsp+68h]. Our result embeds the query immediately after the four stock
 ; bytes. Pass that pointer explicitly. No current rack, globals or TLS.
 OPTION CASEMAP:NONE

@@ -27,7 +27,7 @@ CASES = {
     "all": ("parallel", "bike", "unbike", "piano", "race"),
 }
 HASHES = {
-    "TrashJet-Win64-Shipping.exe": "02efd8ba20a441a63b78250d552bbc270397a8c71c5a9c895247319e8d5f0406",
+    "TrashJet-Win64-Shipping.exe": "36f6ccd0096d16670a583c209e329642fbbac1774858d26d51eeb43b1fad5c0e",
     "dwmapi.dll": "21fafb3e49958e2b16721d57d5c1af3efcaaae6d91a430bb6124a67e80f5fb42",
     "ue4ss/UE4SS.dll": "3843d81a8280096b0de3c750eebf15507e374c250dc551cbf07e7be7acc1e2ba",
 }
@@ -59,6 +59,9 @@ def load_kit(path, case):
               "events":"../events.lua", "layers":"../layers.lua", "flight":"../flight.lua",
               "basin":"../flight.lua", "gust":"../turbulence.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
+    if case == "events":
+        # This build releases existing luggage. Board the passengers first.
+        probe = (HERE / "../boarding.lua").read_text("utf-8-sig") + "\n" + probe
     return preamble + lua + b'\n' + probe.encode() + b'\n', lib
 
 
@@ -315,9 +318,11 @@ def verify_events(logs):
         bags = records('BAG')
         settled = {row[3]:xyz(row[1]) for row in records('LATER')}
         require(len(bags) in (2,3) and len(settled)==len(bags), f'{side} missing bag')
-        for kind,at,mesh,actor,*_ in bags:
-            require(250<=xyz(at)[2]<462 and 248<=settled[actor][2]<462,
-                    f'{side} falling bag {at} -> {settled[actor]}')
+        for kind,at,mesh,actor,seed,elapsed,old in bags:
+            lo,hi = (474,686) if xyz(old)[2]>=474 else (250,462)
+            require(lo-2<=xyz(at)[2]<hi and lo-2<=settled[actor][2]<hi
+                    and xyz(old)[2]-settled[actor][2]>35,
+                    f'{side} falling bag {old} -> {at} -> {settled[actor]}')
         fog = records('FOG')
         require(len(fog)==11 and all(xyz(pt)[2]==406 and shown=='true' for _,pt,shown,scale in fog),
                 f'{side} missing aircraft smoke {fog}')
@@ -492,7 +497,7 @@ def main():
         if case=='events':
             done='[A38] EVENT_DONE '
         start=time.monotonic()
-        while time.monotonic()-start<(100 if case in ('capacity','basin') else 62):
+        while time.monotonic()-start<(110 if case in ('capacity','basin','events') else 62):
             host.refresh()
             if guest is None:
                 if '[A38] CARGO_END' in host.text:

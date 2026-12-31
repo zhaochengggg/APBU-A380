@@ -1,4 +1,4 @@
-; 27472029 only. Each site is checked in events.hpp. Caller RSP before
+; 27809580 only. Each site is checked in events.hpp. Caller RSP before
 ; the indirect call is aligned. Nested calls include 32 bytes home space.
 OPTION CASEMAP:NONE
 EXTERN FitFlightPath:PROC
@@ -27,33 +27,34 @@ FireRange PROC FRAME
     sub rsp,68h
     .allocstack 68h
     .endprolog
-    ; RAX = native aim origin. XMM6 = XY of the fire. Its native target
-    ; is 30 cm above the base (XMM8). Keep the direction for the cone test.
+    ; RAX is the origin. The three deltas are in XMM8, XMM7 and XMM6.
+    ; Preserve the squared distance for the native range and cone checks.
     movups [rsp+38h],xmm2
-    movups [rsp+48h],xmm3
-    movups [rsp+58h],xmm4
-    movups [rsp+20h],xmm6
-    movsd xmm0,qword ptr [rsp+0e0h]
+    movsd xmm0,qword ptr [rax]
+    movsd xmm1,qword ptr [rax+8]
+    movsd xmm2,qword ptr [rax+10h]
     addsd xmm0,xmm8
-    movsd qword ptr [rsp+30h],xmm0
+    addsd xmm1,xmm7
+    addsd xmm2,xmm6
+    movsd qword ptr [rsp+20h],xmm0
+    movsd qword ptr [rsp+28h],xmm1
+    movsd qword ptr [rsp+30h],xmm2
     mov rcx,rax
     lea rdx,[rsp+20h]
     call CrossesFloor
     movups xmm2,[rsp+38h]
-    movups xmm3,[rsp+48h]
-    movups xmm4,[rsp+58h]
-    sqrtsd xmm0,xmm2
-    cvtpd2ps xmm5,xmm0
+    sqrtpd xmm0,xmm2
+    cvtpd2ps xmm3,xmm0
     test eax,eax
     jz clearFire
-    movaps xmm5,xmm9    ; existing >= range branch skips this target only
+    movaps xmm3,xmm11
 clearFire:
     add rsp,68h
     ret
 FireRange ENDP
 
 ; The same spray has three additional cone tests for physical impulses.
-; All use the same nozzle at [rbp-70h] and different native direction
+; All use the same nozzle at [rsp+110h] and different native direction
 ; vectors. Preserve the live direction and the current item pointer.
 PUBLIC ItemRange, CrewRange, PassengerRange
 sprayRange MACRO symbol, rootOp, resultReg, dx, dy, dz
@@ -73,16 +74,16 @@ symbol PROC FRAME
     movups [rsp+50h],xmm3
     movups [rsp+60h],xmm4
     movups [rsp+70h],xmm5
-    movsd xmm0,qword ptr [rbp-70h]
-    movsd xmm1,qword ptr [rbp-68h]
-    movsd xmm2,qword ptr [rbp-60h]
+    movsd xmm0,qword ptr [rsp+110h]
+    movsd xmm1,qword ptr [rsp+118h]
+    movsd xmm2,qword ptr [rsp+120h]
     addsd xmm0,dx
     addsd xmm1,dy
     addsd xmm2,dz
     movsd qword ptr [rsp+20h],xmm0
     movsd qword ptr [rsp+28h],xmm1
     movsd qword ptr [rsp+30h],xmm2
-    lea rcx,[rbp-70h]
+    lea rcx,[rsp+110h]
     lea rdx,[rsp+20h]
     call CrossesFloor
     test eax,eax
@@ -99,8 +100,8 @@ finished:
 symbol ENDP
 ENDM
 sprayRange ItemRange, sqrtsd, xmm6, xmm5, xmm3, xmm4
-sprayRange CrewRange, sqrtpd, xmm5, xmm6, xmm4, xmm3
-sprayRange PassengerRange, sqrtpd, xmm6, xmm7, xmm5, xmm4
+sprayRange CrewRange, sqrtpd, xmm5, xmm7, xmm6, xmm4
+sprayRange PassengerRange, sqrtpd, xmm6, xmm5, xmm3, xmm4
 
 SlipHeight PROC FRAME
     sub rsp,28h
@@ -125,8 +126,8 @@ endSlip:
     ret
 SlipHeight ENDP
 
-; These two events originate exclusively in the main cabin. Native XY
-; comparisons use different squared radii, both strict less-than.
+; Flooding originates on the main deck. The bin event now uses the
+; selected item's Z in the caller's XYZ vector at rsp+40h.
 mainCabin MACRO radius
     LOCAL other,done
     movsd xmm2,qword ptr [rax+10h]
@@ -147,6 +148,20 @@ FloodPassengers PROC
     mainCabin xmm6
 FloodPassengers ENDP
 BinPassengers PROC
+    movsd xmm2,qword ptr [rsp+58h]
+    comisd xmm2,UpperDeckZ
+    jb mainBin
+    movsd xmm2,qword ptr [rax+10h]
+    comisd xmm2,UpperDeckZ
+    jb otherDeck
+    mulsd xmm0,xmm0
+    mulsd xmm1,xmm1
+    addsd xmm0,xmm1
+    ret
+otherDeck:
+    movaps xmm0,xmm7
+    ret
+mainBin:
     mainCabin xmm7
 BinPassengers ENDP
 END

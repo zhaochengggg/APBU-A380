@@ -146,7 +146,12 @@ def check_events(plan, header):
     assert values["hold"]==hold[2] and values["bagZ"]==main[2]+143
     assert values["grill"]==plan["grill"][2]+1
     assert values["microwave"]==plan["galley"]["q"]+2
-    assert main[2]<values["lipZ"]<main[3]
+    # The updated game chooses a real bin actor. Validate its location
+    # and the drop height instead of the old synthetic shelf sound origin.
+    bins = [s["bin"] for s in plan["seats"] if s["d"] == 0 and s.get("bin") and not s.get("tuck")]
+    assert bins and all(main[2] < pos[2] < main[3] for pos in bins)
+    assert main[2] < values["bagZ"] < main[3]
+    assert values["upperBagZ"] == upper[2]+143 < upper[3]
     def supported(deck,x,y):
         return any(abs(x-a)<=length/2+.01 and abs(y-b)<=width/2+.01
                    for tag,a,b,c,length,width,*_ in plan["boxes"] if tag=="deck"+str(deck))

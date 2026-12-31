@@ -1,4 +1,4 @@
-"""Plane-local positions for the original 27472029 events. No event polling."""
+"""Plane-local positions for the original 27809580 events. No event polling."""
 from ladders import fmt
 
 
@@ -10,14 +10,10 @@ def event_header(plan):
     if not belt or not bins or not hold[2] < floor < upper[2]:
         raise ValueError("事件定位需要主舱行李架、地绑区和分层地板")
 
-    # Keep the original two random bin sections. Distribute their X offsets
-    # along the installed rows and keep the stock ±40 cm scatter per item.
+    # Native drops now follow bin actors. Only the fire band needs their X range.
     rear, front = min(b[0] for b in bins), max(b[0] for b in bins)
-    middle = (front + rear) / 2
     if rear >= front:
         raise ValueError("主舱缺少顶柜掉落范围")
-    lip = min(abs(b[1]) for b in bins) - 23
-    sound = min(deck[3]-8, min(b[2] for b in bins)+25)
     # The original fire split selects either occupied cabin rows or freight.
     # Keep the lateral jitter, but avoid the stair in the old aft band.
     cargo_lo, cargo_hi = min(v[0] for v in belt), max(v[0] for v in belt)
@@ -35,11 +31,8 @@ def event_header(plan):
         "gear": [plan["len"]*.304,0,-40],
         "thunder": [100,0,plan["roofZ"]-12],
     }
-    scalars = dict(hold=hold[2], grill=plan["grill"][2]+1, microwave=microwave+2,
-                   lipRight=lip, lipLeft=-lip, lipZ=sound)
-    ranges = dict(binRearScale=(middle-rear)/32767, binRearOffset=-rear,
-                  binFrontScale=(front-middle)/32767, binFrontOffset=middle,
-                  bagZ=floor+143, floodStart=flood,
+    scalars = dict(hold=hold[2], grill=plan["grill"][2]+1, microwave=microwave+2)
+    ranges = dict(bagZ=floor+143, upperBagZ=upper[2]+143, floodStart=flood,
                   cargoScale=(cargo_hi-cargo_lo)/32767, cargoOffset=-cargo_lo,
                   mainScale=(main_hi-main_lo)/32767, mainOffset=-main_lo)
     rows = ["{" + ",".join(map(fmt,v)) + "} /* " + k + " */" for k,v in points.items()]

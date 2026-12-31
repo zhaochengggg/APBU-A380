@@ -19,7 +19,7 @@ def package(version="02"):
     layout = next(v for v in snapshots.saved() if v["id"] == version)
     if snapshots.sig(layout) != LAYOUTS[version]:
         raise ValueError(f"Unexpected R17 layout {version}")
-    dest = repo / f"out/A380-Native-Coop-{version}-R17.zip"
+    dest = repo / f"out/A380-Native-Coop-{version}-R17-27809580.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)

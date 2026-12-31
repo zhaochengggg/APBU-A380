@@ -17,8 +17,8 @@ do
    if first and t-first>3.8 and not last then last=t;out('GUST_DONE',side)end
   end
  else
-  for k,off in pairs({NextJolt=0x770,NextPocket=0x7a0,Floor=0x3d4,Power=0x7ac,
-                     Drop=0x7ec,Roll=0x7b8,Pitch=0x7bc,Total=0x2b0})do
+  for k,off in pairs({NextJolt=0x778,NextPocket=0x7a8,Floor=0x3d4,Power=0x7b4,
+                     Drop=0x800,Roll=0x7c0,Pitch=0x7c4,Total=0x2b0})do
    RegisterCustomProperty({Name='GustQA'..k,BelongsToClass='/Script/TrashJet.TJPlane',
      OffsetInternal=off,Type=PropertyTypes.FloatProperty})
   end

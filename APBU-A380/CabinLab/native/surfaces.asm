@@ -1,4 +1,4 @@
-; Demo 27472029, TJPassenger vomiting branch. The original instruction
+; Demo 27809580, TJPassenger vomiting branch. The original instruction
 ; returns a height in XMM0. Read the actor Z saved by the caller, keeping
 ; all other registers intact. The next comparison sets its own flags.
 OPTION CASEMAP:NONE
@@ -6,6 +6,39 @@ EXTERN UpperDeckZ:QWORD
 EXTERN MainSurfaceZ:QWORD
 EXTERN UpperSurfaceZ:QWORD
 .CODE
+; The updated event reuses a loose item. Each shelf is above the
+; original release height. Exclude loose items lying on either floor.
+EXTERN MainShelfMin:QWORD
+EXTERN UpperShelfMin:QWORD
+EXTERN MainBagZ:REAL4
+EXTERN UpperBagZ:REAL4
+PUBLIC CheckBinHeight, DropBinBag
+CheckBinHeight PROC
+    movups xmm1,xmmword ptr [rcx+110h]
+    comisd xmm0,UpperDeckZ
+    jb checkMain
+    comisd xmm0,UpperShelfMin
+    ret
+checkMain:
+    comisd xmm0,MainShelfMin
+    ret
+CheckBinHeight ENDP
+DropBinBag PROC
+    ; Keep the native per-item separation in XMM0. RBP-70h still
+    ; contains this item's old Z before the next native store.
+    movups [rsp+8],xmm1
+    movsd xmm1,qword ptr [rbp-70h]
+    comisd xmm1,UpperDeckZ
+    jb dropMain
+    addss xmm0,UpperBagZ
+    jmp dropDone
+dropMain:
+    addss xmm0,MainBagZ
+dropDone:
+    movups xmm1,[rsp+8]
+    ret
+DropBinBag ENDP
+
 PUBLIC PassengerSurface
 PassengerSurface PROC
     movsd xmm0, qword ptr [rbp+1fh]
@@ -52,15 +85,24 @@ ImpactWater PROC
 ImpactWater ENDP
 
 TrailWater PROC
-    ; The two original stores use XMM10 for 1.0 in other branches too.
-    ; Preserve it and the live XY pair in XMM0.
+    ; First trail uses the actor location at rbp-30h. The second
+    ; obtains it in the rsp+60h output buffer before reading X and Y.
     movups [rsp+8], xmm10
-    movsd xmm10, qword ptr [rsp+58h]
+    movsd xmm10, qword ptr [rbp-20h]
     selectDeck xmm10, UpperSurfaceZ, MainSurfaceZ, CargoSurfaceZ
-    movsd qword ptr [rbp-30h], xmm10
+    movsd qword ptr [rbp-50h], xmm10
     movups xmm10, [rsp+8]
     ret
 TrailWater ENDP
+PUBLIC TrailWaterLate
+TrailWaterLate PROC
+    movups [rsp+8], xmm11
+    movsd xmm11, qword ptr [rsp+78h]
+    selectDeck xmm11, UpperSurfaceZ, MainSurfaceZ, CargoSurfaceZ
+    movsd qword ptr [rbp-50h], xmm11
+    movups xmm11, [rsp+8]
+    ret
+TrailWaterLate ENDP
 
 ItemFire PROC
     movsd xmm0, qword ptr [rsp+58h]
