@@ -1,5 +1,6 @@
 #pragma once
 #include "impact_profile.hpp"
+#include <atomic>
 
 namespace alien {
 // Two linked faults with independent lips. Changing the route changes the
@@ -58,12 +59,46 @@ inline void socket(Land& a,float dx,float dy,float r,float target,float bed,
 // ejecta, so four interleaved, seed-permuted epochs suffice for each field.
 enum Epoch {Ancients=0, Basin=4, Satellite=5, Fragments=6, Fines=10, Geology=14, Play=15};
 inline Land detail(const Scene& s,float x,float y,int until);
+// Adjacent ground, colour and relief passes often walk the same flight
+// in different orders. Keep full profiles across workers and retain the
+// thread-local front cache for the pixel loop. Only try-lock while copying.
+// Recursive builds and contended reads must never wait for another event.
+struct SharedProfile {
+    std::atomic_flag busy=ATOMIC_FLAG_INIT;
+    bool valid=false;
+    int seed=0,day=0;
+    float dest=0;
+    impact::Profile value{};
+    bool read(const Scene& s,const impact::Shot& shot,impact::Profile& p) {
+        if(busy.test_and_set(std::memory_order_acquire))return false;
+        const auto& e=value.shot;
+        const bool found=valid&&seed==s.seed&&day==s.dayCode&&dest==s.dest&&
+            e.key==shot.key&&e.kind==shot.kind&&e.x==shot.x&&e.y==shot.y&&
+            e.r==shot.r&&e.freshness==shot.freshness;
+        if(found)p=value;
+        busy.clear(std::memory_order_release);
+        return found;
+    }
+    void publish(const Scene& s,const impact::Profile& p) {
+        if(busy.test_and_set(std::memory_order_acquire))return;
+        seed=s.seed;day=s.dayCode;dest=s.dest;value=p;valid=true;
+        busy.clear(std::memory_order_release);
+    }
+};
+// X spans 212 km or more, Y spans the outer 400 m grid. On a longer
+// route or another day the full key still has to match. Only seed, day
+// and destination influence pre-Play geology (see detail below).
+constexpr int youngStart=64*32, basinStart=youngStart+128*64;
+inline SharedProfile archive[basinStart+64*6]{};
 struct Chronicle {
     struct Slot {bool valid;impact::Profile p;};
     int seed,day;
     float dest;
     Slot slots[32+4+8+64];
-    void apply(const Scene& s,int index,int epoch,const impact::Shot& shot,Land& a,float x,float y) {
+#ifdef CABINLAB_COUNT_IMPACTS
+    unsigned builds=0;
+#endif
+    void apply(const Scene& s,int index,int shared,int epoch,const impact::Shot& shot,Land& a,float x,float y) {
         if(seed!=s.seed||day!=s.dayCode||dest!=s.dest) {
             for(auto& item:slots)item.valid=false;
             seed=s.seed;day=s.dayCode;dest=s.dest;
@@ -73,7 +108,13 @@ struct Chronicle {
         if(!slot.valid||p.shot.x!=shot.x||p.shot.y!=shot.y||p.shot.key!=shot.key) {
             // A slot collides only with events of its own epoch, so a
             // recursive request can never replace a profile being built.
-            p.build(shot,[&](float px,float py){return detail(s,px,py,epoch).z;});
+            if(!archive[shared].read(s,shot,p)) {
+#ifdef CABINLAB_COUNT_IMPACTS
+                ++builds;
+#endif
+                p.build(shot,[&](float px,float py){return detail(s,px,py,epoch).z;});
+                archive[shared].publish(s,p);
+            }
             slot.valid=true;
         }
         p.apply(a,x,y);
@@ -84,7 +125,7 @@ inline void field(const Scene& s,Land& a,float x,float y,int until,int first,
                   float cell,float shift,unsigned key) {
     if(until<=first)return;
     const int sx=int(std::floor((x+shift)/cell-.5f)),sy=int(std::floor(y/cell-.5f));
-    struct Local {int slot,epoch;impact::Shot shot;};
+    struct Local {int slot,shared,epoch;impact::Shot shot;};
     Local hits[4];
     int count=0;
     for(int i=sx;i<=sx+1;++i)for(int j=sy;j<=sy+1;++j) {
@@ -97,14 +138,15 @@ inline void field(const Scene& s,Land& a,float x,float y,int until,int first,
         const float cy=(float(j)+.16f+.68f*hash(i,j,key+3))*cell;
         if(sq(x-cx)+sq(y-cy)>=sq(impact::extent*r))continue;
         const int slot=first==Ancients ? 8*(i&3)+(j&7) : 44+16*(i&3)+(j&15);
+        const int shared=first==Ancients ? 32*(i&63)+(j&31) : youngStart+64*(i&127)+(j&63);
         const auto kind=first==Ancients ? impact::Ancient : impact::Young;
         int pos=count++;
         while(pos>0&&hits[pos-1].epoch>stage){hits[pos]=hits[pos-1];--pos;}
-        hits[pos]={slot,stage,{cx,cy,r,key+unsigned(i)*3+unsigned(j),kind,age}};
+        hits[pos]={slot,shared,stage,{cx,cy,r,key+unsigned(i)*3+unsigned(j),kind,age}};
     }
     for(int i=0;i<count;++i) {
         const auto& h=hits[i];
-        history.apply(s,h.slot,h.epoch,h.shot,a,x,y);
+        history.apply(s,h.slot,h.shared,h.epoch,h.shot,a,x,y);
     }
 }
 inline void impacts(const Scene& s,Land& a,float x,float y,int until,unsigned seed,float cx,float wear) {
@@ -116,7 +158,7 @@ inline void impacts(const Scene& s,Land& a,float x,float y,int until,unsigned se
     const unsigned key=seed+unsigned(j)*1013;
     auto strike=[&](int index,int stage,const impact::Shot& e){
         if(until>stage&&sq(x-e.x)+sq(y-e.y)<sq(impact::extent*e.r))
-            history.apply(s,index,stage,e,a,x,y);
+            history.apply(s,index,basinStart+6*(j&63)+stage-Basin,stage,e,a,x,y);
     };
     strike(32+(j&1),Basin,{bx,by,1700+510*hash(j,3,seed+43),key+31,impact::Primary,1});
     strike(34+(j&1),Satellite,{bx+1360,-parity*3540,1130,key+50,impact::Companion,.84f});

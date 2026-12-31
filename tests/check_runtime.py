@@ -76,6 +76,56 @@ def check_nose(lua, plan):
         assert count == (1 if b[0]==start else 2), (a,b,count)
 
 
+def check_cockpit_liners(lua, plan):
+    # Intersect the emitted glass and mouldings with rays at each pilot's
+    # seated eye height. View slopes are in the plane of a side window.
+    ex, ez = plan['pilot']['x'] + 17, plan['baseZ'] + 146
+    spans = {(side,part):[] for side in (-1,1) for part in ('Glass','CockpitSides')}
+    for line in lua.splitlines():
+        if not line.startswith(('draw("Glass"', 'draw("CockpitSides"')):
+            continue
+        part = line.split('"')[1]
+        if part == 'CockpitSides':
+            assert line.endswith('},false)'), 'liner must not change nose collision'
+        data = list(map(float,line.split('{',1)[1].split('}',1)[0].split(',')))
+        for j in range(0,len(data),12):
+            a,b,c = (data[i:i+3] for i in (j,j+3,j+6))
+            segment = []
+            for u,v in ((a,b),(b,c),(c,a)):
+                if (u[2] < ez) == (v[2] < ez):
+                    continue
+                t = (ez-u[2])/(v[2]-u[2])
+                x,y = (u[k]+t*(v[k]-u[k]) for k in (0,1))
+                if abs(y)>110 and x>ex-125:
+                    segment.append((x,abs(y)))
+            if len(segment)==2:
+                spans[(1 if a[1]>0 else -1,part)].append(segment)
+    for side in (-1,1):
+        trim=spans[side,'CockpitSides']
+        assert trim, 'missing cockpit side reveal'
+        openings=[]
+        for seg in sorted(spans[side,'Glass'], key=min):
+            lo,hi=sorted(seg)
+            if openings and lo[0]<=openings[-1][1][0]+.02:
+                openings[-1][1]=hi
+            else:
+                openings.append([lo,hi])
+        assert len(openings)>=3, openings
+        def slope(p):
+            return (p[0]-ex)/(p[1]-60)
+        for left,right in openings[:3]:
+            # A deep jamb on both edges. A dark line on the glass fails.
+            for x,_ in (left,right):
+                ys=[v for seg in trim for u,v in seg if abs(u-x)<6]
+                assert ys and max(ys)-min(ys)>7, (side,x,ys)
+            # Keep at least the middle 88% open from the pilot's viewpoint.
+            lo,hi=slope(left),slope(right)
+            margin=(hi-lo)*.06
+            for seg in trim:
+                a,b=sorted(map(slope,seg))
+                assert b<=lo+margin or a>=hi-margin, (side,lo,hi,a,b)
+
+
 def check_panels(lua, plan):
     """Compare the physical faces to the dash and their UVs to the painted frames."""
     def calls(name):
@@ -394,7 +444,9 @@ def run():
                     assert actual == [(start-i*pitch, y) for i in range(6) for y in cols]
                 rear = data["plan"]["stairs"][2]
                 assert (rear["x"], rear["y"], rear["sub"]) == (-950, 145, 0)
-            check_nose(out.with_suffix(".lua").read_text("utf8"), data["plan"])
+            geometry = out.with_suffix(".lua").read_text("utf8")
+            check_nose(geometry, data["plan"])
+            check_cockpit_liners(geometry, data["plan"])
             if "--native" in sys.argv:
                 check_layers(data["plan"])
             player = folder / (version + "-player.lua")

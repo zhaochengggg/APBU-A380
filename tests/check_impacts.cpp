@@ -1,5 +1,6 @@
 // Independent gameplay and synthetic sections through the real generator.
 // Build in C++17 with assertions enabled, no UE files or Windows SDK needed.
+#define CABINLAB_COUNT_IMPACTS
 #include "../APBU-A380/CabinLab/native/alien_ground.hpp"
 #include <cassert>
 #include <cstdio>
@@ -121,6 +122,27 @@ void stacked() {
     for(auto p:{&cliff,&plain})alien::socket(*p,1750,0,1750,535,68,436,1,.5f);
     assert(cliff.chalk<.01f&&cliff.ray==0&&plain.chalk>.40f);
 }
+void departure() {
+    // A long flight used to rebuild the same impacts while switching
+    // between the outer mesh, the flight corridor and the colour pass.
+    // Count solver calls instead of relying on this machine's frame time.
+    const Scene route={3,3,3,3,131,41378,83360,0,0,0};
+    auto sweep=[&](bool backwards){
+        const auto before=history.builds;
+        for(int x=3200;x<=77600;x+=400) {
+            const float u=float(backwards?80800-x:x);
+            for(int y=-44000;y<=44000;y+=400)
+                (void)landform(route,u,float(y));
+        }
+        return history.builds-before;
+    };
+    const auto first=sweep(false);
+    unsigned repeat=0;
+    std::thread painter([&]{repeat=sweep(true);});
+    painter.join();
+    std::printf("83.36 km ground and reverse worker pass: %u + %u profiles\n",first,repeat);
+    assert(first>1000&&first<3500&&repeat==0);
+}
 void replay() {
     // Force cache collisions, a change of route, and requests in reverse
     // order from a different worker. Check all height and pigment fields.
@@ -148,5 +170,5 @@ void replay() {
 }
 }
 int main(){
-    sections();stacked();replay();
+    sections();stacked();replay();departure();
 }

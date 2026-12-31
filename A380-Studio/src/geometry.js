@@ -358,6 +358,13 @@ export function noseStart(m){
  return order([Math.max(h.nose*h.len/2,cabinLimits(h)[1]+42,
   ...m.parts.filter(o=>o.type==='door'||o.type==='hatch').map(o=>o.x+o.l/2))])[0]
 }
+// One set of boundaries for the fuselage, glass and game cockpit trim.
+export function cockpitWindows(h,flightDeck=false){
+ const cab1=flightDeck?74:.438*h.height-h.belly,cab2=flightDeck?Math.min(h.gap-h.slab-5,197):.558*h.height-h.belly
+ const cockStart=Math.max(cabinLimits(h)[1]+42+20,h.nose*h.len/2)
+ const cuts=[.11,.258,.281,.454,.477,.665,.687,.803,.817,1]
+ return {cab1,cab2,cockStart,cuts}
+}
 function skin(m,s,cut,near,flightDeck=false){
  const h=m.hull,B=new Shape(),L=h.len/2,doors=m.parts.filter(o=>o.type==='door'&&o.side===s)
  const W=windows(h,doors)
@@ -365,9 +372,7 @@ function skin(m,s,cut,near,flightDeck=false){
  const apertures=[...W,...D]
  const [left,right]=cabinLimits(h)
  const xleft=left-55,xright=right+42,top=h.height-h.belly
- const cab1=flightDeck?74:.438*h.height-h.belly,cab2=flightDeck?Math.min(h.gap-h.slab-5,197):.558*h.height-h.belly
- const cockStart=Math.max(xright+20,h.nose*L)
- const cuts=[.11,.258,.281,.454,.477,.665,.687,.803,.817,1]
+ const {cab1,cab2,cockStart,cuts}=cockpitWindows(h,flightDeck)
  const lids=m.parts.filter(o=>o.type==='hatch')
  const X=order([...lids.flatMap(o=>[o.x-o.l/2,o.x+o.l/2]),...cuts.map(t=>lerp(cockStart,L,t)),...Array.from({length:63},(_,i)=>lerp(cockStart,L,1-(1-i/62)**1.5)),...Array.from({length:123},(_,i)=>L*(2*i/122-1)),...apertures.flatMap(p=>p.slice(0,2)),xleft,xright,
      ...[.97,.98,.99,.995,.999,.9998].flatMap(k=>[k*L,-k*L]),h.nose*L,-h.tail*L]).filter(x=>x>=-L&&x<=L)

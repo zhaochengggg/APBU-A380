@@ -1,5 +1,5 @@
 import * as M from 'cabinlab/model.js'
-import {Shape} from 'cabinlab/geometry.js'
+import {Shape,cockpitWindows} from 'cabinlab/geometry.js'
 const {cos,sin,abs,min,max,PI,sqrt}=Math
 export function interior(c){
  const {m,h,plan:P,list,z,baseZ:Z,art:B,box,meshObject,requireFit}=c
@@ -113,6 +113,7 @@ export function interior(c){
   B.box(navy,xx,s*56,Z+hh/2,12,5,hh)
  }
  flightDeck(c,pilot)
+ cockpitSides(c,h.len*.346+4)
  const desk=h.len*.346
  B.box('#274352',desk,0,Z+h.gap-h.slab-8,11,115,16)
  for(let i=0;i<3;i++)B.box('#f1bd58',desk-7,0,Z+h.gap-h.slab-5-i*4,42-8*i,2,1.7)
@@ -248,4 +249,95 @@ function flightDeck({h,box,meshObject,baseZ:Z,requireFit},pilot){
  // A continuous headliner under the upper deck, clear of the monitor.
  cap(aft,head+1,x=>head+1+(ceiling-head-6)*min(1,max(0,1-(x-front)/180)),lining)
  meshObject(B.make('Windshield surround'),'Coaming',[0,0,0])
+}
+
+// The side panes are part of the stock glass draw. Add only the inside
+// reveal, from the glass seat through the gasket to the moulded liner.
+// No separate glass, physics mesh or extra silhouette outside the hull.
+function cockpitSides({h,meshObject,baseZ:Z},aft){
+ const {cockStart,cuts,cab1,cab2}=cockpitWindows(h,true)
+ const xs=cuts.map(t=>M.lerp(cockStart,h.len/2,t))
+ const B=new Shape(),seal='#182a35',shadow='#2f4a60',metal='#829ba5'
+ const pearl='#d2dfe1',edge='#afc3c9',light='#e6efed',trim='#537283'
+ const low=cab1-2.35,high=h.gap-h.slab-4
+ const margin=min(5.65,(xs[2]-xs[1])*.44)
+ const depth=min(12,max(8.5,h.skin+2))
+ const posts=10
+ for(const side of [-1,1]){
+  const at=(x,z,d)=>[x,side*(M.half(h,x,z)-d),Z+z]
+  // The side console and overhead trim absorb the two short returns.
+  // The leading pair tapers into the first windshield pillar.
+  const wall=(x,d)=>Array.from({length:posts+1},(_,i)=>at(x,M.lerp(low,high,i/posts),d))
+  function panel(a,b,color){
+   for(let j=0;j<posts;j++)B.face(color,a[j],b[j],b[j+1],a[j+1])
+  }
+  const band=(x,x1,d,d1,color)=>panel(wall(x,d),wall(x1,d1),color)
+  let last=aft+.3
+  const seam=xs[0]-margin-13
+  band(last,last+3,depth+3,depth+3,shadow)
+  band(last+3,last+6,depth+3,depth,edge)
+  band(last+6,seam,depth,depth,pearl)
+  band(seam,seam+1.4,depth,depth-.7,trim)
+  band(seam+1.4,seam+2.3,depth-.7,depth,metal)
+  last=seam+2.3
+  for(let i=0;i<6;i+=2){
+   const a=xs[i],b=xs[i+1]
+   const start=a-margin,end=b+margin
+   if(i===0)band(last,start,depth,depth,pearl)
+   else{
+    const w=(start-last)*.30
+    band(last,last+w,depth,depth-.7,metal)
+    band(last+w,start-w,depth-.7,depth-.7,shadow)
+    band(start-w,start,depth-.7,depth,metal)
+   }
+   last=end
+   // Use the same perimeter samples through every bevel. Matching the
+   // vertical steps to the posts prevents cracks even after cm rounding.
+   let previous
+   function ring(color,spread,d,rect=false){
+    const L=a-spread,R=b+spread
+    const H=rect?high:cab2+spread,T=rect?low:cab1-spread*.29
+    const rad=rect?0:min(10,(b-a)*.135)+spread
+    const next=[]
+    for(let k=0;k<4;k++){
+     const x=k===0||k===3?R-rad:L+rad,z=k<2?H-rad:T+rad
+     for(let j=0;j<=5;j++){
+      const angle=(k+j/5)*PI*.5
+      next.push(at(x+rad*cos(angle),z+rad*sin(angle),d))
+     }
+     const n=k%2?posts:9
+     for(let j=1;j<n;j++){
+      const u=j/n
+      if(k%2)next.push(at(k===1?L:R,M.lerp(T+rad,H-rad,k===1?1-u:u),d))
+      else next.push(at(M.lerp(L+rad,R-rad,k===0?1-u:u),k===0?H:T,d))
+     }
+    }
+    if(previous)for(let j=0;j<next.length;j++){
+     const k=(j+1)%next.length
+     B.face(color,previous[j],previous[k],next[k],next[j])
+    }
+    previous=next
+   }
+   ring(null,margin*.65,1)
+   ring(seal,-1.1,1.45)
+   ring(seal,-1.25,3.1)
+   ring(metal,-.25,3.85)
+   ring(shadow,.1,4.3)
+   ring(trim,margin*.42,depth*.80)
+   ring(edge,margin*.65,depth*.96)
+   ring(light,margin*.78,depth+.45)
+   ring(metal,margin*.90,depth)
+   ring(pearl,margin,depth,true)
+  }
+  const stop=(xs[5]+xs[6])/2
+  band(last,stop,depth,depth-1,metal)
+  band(stop,stop+margin*.46,depth-1,1.4,shadow)
+  // Recessed fasteners on the wide trailing jamb; nothing interactive.
+  for(const z of [cab1+12,(cab1+cab2)/2,cab2-12]){
+   const x=xs[0]-margin-5.4
+   B.beam(trim,at(x,z,depth-.3),at(x,z,depth+.25),1.14,10)
+   B.beam(edge,at(x,z,depth+.18),at(x,z,depth+.45),.74,6)
+  }
+ }
+ meshObject(B.make('Cockpit window liners'),'CockpitSides',[0,0,0])
 }
