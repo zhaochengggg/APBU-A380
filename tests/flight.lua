@@ -24,8 +24,22 @@ local function checkControls()
  panel:drive(f,t,.04,3)
  assert(not panel.vs and f.APAltitude==2700 and panel.targets[2]==2600)
  key('Set4');key('Set4')
+ panel:drive(f,t,.04,3)
+ f.Throttle=.48 -- Native AP's final correction on disconnect.
  f.bAP=false;panel:drive(f,t,.04,3)
+ panel:drive(f,t,.04,3)
  assert(panel.spd==214 and not panel.heading and not panel.alt)
+ for _,input in ipairs({-.0075,.0075})do
+  local manual=f.Throttle+input
+  f.Throttle=manual
+  panel:drive(f,t,.04,3)
+  assert(not panel.spd and not panel.bias and f.Throttle==manual)
+  panel:drive(f,t,.04,3)
+  assert(not panel.spd and panel.targets[4]==214 and f.Throttle==manual)
+  key('Set4')
+  panel:drive(f,t,.04,3);panel:drive(f,t,.04,3)
+  assert(panel.spd==214 and f.Throttle~=manual)
+ end
  f.bAP=true;f.APAltitude=f.Alt;f.APHeading=9
  panel:drive(f,t,.04,3)
  assert(f.APHeading==9 and f.APAltitude==2699 and panel.targets[1]==0)

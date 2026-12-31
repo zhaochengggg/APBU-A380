@@ -167,7 +167,7 @@ do
   self.targets[i]=i==1 and x%360 or clamp(x,lows[i],highs[i])
  end
  function Flight:stopSpeed()
-  self.spd=nil;self.bias=nil
+  self.spd=nil;self.bias=nil;self.handThrottle=nil
  end
  function Flight:stopRate()
   self.vs=nil;self.trim=nil
@@ -318,9 +318,24 @@ do
    end
   end
   if self.spd then
+   -- Native AP also moves the levers. When it switches off, sample one
+   -- frame before resuming SPD so its last correction isn't pilot input.
+   -- During hand flight, yield to any native lever movement on the host
+   -- (including a remote pilot). Never undo that input on the next tick.
+   if f.bAP then
+    self.handThrottle=nil
+   elseif self.handThrottle==nil then
+    self.handThrottle=f.Throttle
+    return
+   elseif f.Throttle~=self.handThrottle then
+    self:stopSpeed()
+    return
+   end
    local err=self.spd*1852/3600-f.Speed
    self.bias=clamp(self.bias+err*dt*.012,0,1)
    f.Throttle=clamp(self.bias+.045*err,0,1)
+   -- Read back the stored float, rather than comparing it to a Lua double.
+   if not f.bAP then self.handThrottle=f.Throttle end
   end
  end
 
