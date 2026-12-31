@@ -19,7 +19,7 @@ do
   local dx=leg and f.DestX-f.X or nil
   local delta,stable=0,false
   if dx and g.approach then delta,stable=g.approach(f,dx,m.ref)end
-  return {power=true,manifest=m,info=g.guidance or {},focus=g.panelFocus,
+  return {power=true,manifest=m,info=g.guidance or {},focus=g.panelFocus,keyboard=g.panelKeyboard,
    ref=kt(m.ref),delta=delta,stable=stable,airborne=f.bAirborne,landed=f.bLanded,
    ias=kt(f.Speed),alt=round(f.Alt),vs=f.VS,
    pitch=f.Pitch,roll=f.Roll,hdg=round(f.Heading)%360,
@@ -318,7 +318,7 @@ do
     label((r[1]+r[3])/2,(r[2]+r[4])/2,155,i==5 and 'APP' or i==6 and 'OFF' or '平飞',3.2,col)
     if i<7 then line(r[1],r[2]-2,r[3]-5,r[2]-2,3,rule)end
    end
-   local r=regions[d.focus or sel]
+   local r=regions[d.focus or (d.keyboard and sel)]
    if r then
     line(r[1]+10,r[4]-7,r[3]-10,r[4]-7,d.focus and 6 or 3,amber)
    end
@@ -349,12 +349,15 @@ do
   if not ok then error(why)end
  end
  function Instruments.update(g,t)
-  if not planeState.displayMaterial or t<(g.nextPanel or 0)then return end
+  if not planeState.displayMaterial or t<(g.panelRetry or 0)then return end
+  -- Don't leave the last row highlighted for a 15 Hz refresh interval.
+  if g.paintedFocus==g.panelFocus and t<(g.nextPanel or 0)then return end
+  g.paintedFocus=g.panelFocus
   local near=loc(g.c).X>plan.pilot.x-430
   g.nextPanel=t+(near and 1/15 or .8)
   local ok,why=pcall(render,g,t)
   if not ok then
-   g.nextPanel=t+5
+   g.panelRetry=t+5
    out('INSTRUMENTS_ERROR',why)
   end
  end

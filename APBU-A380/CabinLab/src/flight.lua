@@ -396,8 +396,12 @@ do
   local click,clear=held and not state.middle,right and not state.right
   state.middle,state.right=held,right
   state.focus=nil
-  if not enabled or valid(c.Held) or not valid(c.Cam)then return end
-  local i=Instruments.hit(lookRay(c))
+  if not enabled or valid(c.Held) then return end
+  -- The pawn's Cam omits the final in-flight camera motion. For the
+  -- panel use the centre of this player's rendered view, in both seats.
+  local view=pc.PlayerCameraManager
+  if not valid(view)then return end
+  local i=Instruments.hit(view:GetCameraLocation(),km:GetForwardVector(view:GetCameraRotation()))
   state.focus=i
   if not i then return end
   if i<=4 and state.wheelFrame~=t then
@@ -422,6 +426,7 @@ do
   local pressed={}
   local pilot=Flight.pilot(c)
   local enabled=not pc.bShowMouseCursor and not gs:IsGamePaused(c)
+  if not pilot then state.keyboard=nil end
   for _,k in ipairs(flightKeys)do
    local down=(pilot or k=='ScrollLock') and tapped(pc,k)
    if not down then state[k]=nil
@@ -429,10 +434,13 @@ do
    elseif not state[k] or t>=state[k] then
     pressed[#pressed+1]=k
     local repeatable=k=='PageUp' or k=='PageDown'
+    if repeatable or k=='Insert' or k=='Delete' then state.keyboard=true end
     state[k]=repeatable and (t+(state[k] and .09 or .4)) or math.huge
    end
   end
+  local n=#pressed
   mouse(c,pc,state,t,enabled and pilot,pressed)
+  if #pressed>n then state.keyboard=nil end
   return pressed,pilot
  end
  -- The transport supplies an actor and a button, never an editable
@@ -468,7 +476,7 @@ do
   end
   local fd=self.fd
   local pressed,pilot=Flight.keys(self.c,self.pc,fd.keys,t)
-  self.panelFocus=fd.keys.focus
+  self.panelFocus,self.panelKeyboard=fd.keys.focus,fd.keys.keyboard
   local phase=self.s.Phase
   if #pressed==0 and #fd.pending==0 and phase==fd.phase and t-fd.prevTime<.04 then return fd end
   if (phase==1 or phase==2) and not self.p.F.bAirborne then

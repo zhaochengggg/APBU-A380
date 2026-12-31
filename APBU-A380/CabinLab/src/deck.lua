@@ -82,7 +82,7 @@ do
     end
    end
   end
-  g.panelFocus=m.deckKeys.focus
+  g.panelFocus,g.panelKeyboard=m.deckKeys.focus,m.deckKeys.keyboard
   if t<(m.deckAt or 0)then return end
   m.deckAt=t+.05
   local text=m.pads[0].Detail:ToString()
