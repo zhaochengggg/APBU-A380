@@ -1,0 +1,142 @@
+-- Only appended by the isolated local test. Start clean, far from the
+-- airfield, then exercise the actual pilot seat, AP and short-field final.
+local function flightTest()
+ local side='@@SIDE@@'
+ local basin='@@CASE@@'=='basin'
+ local phase,start,sample=0,0,0
+ local function log(t,p,stage)
+  local f=p.F
+  reportAttitude(p)
+  out('FLT',stage,t,f.X-f.DestX,f.Y,f.Alt,f.Speed,f.Roll,f.Pitch,
+      f.Heading,f.VS,f.YokeX,f.YokeY,f.bAP,f.bAirborne,f.bCrashed,f.Hull)
+ end
+ if side=='guest' then
+  local original=MP.inputs
+  function MP:inputs(t)
+   original(self,t)
+   local f=self.p.F
+   if t>=sample and self.s.Phase>=3 and phase<3 then
+    log(t,self.p,'peer')
+    sample=t+.15
+    if f.bAirborne and f.Alt<100 then phase=2 end
+    if phase==2 and not f.bAirborne then
+     phase=3;out('FLT_END',side)
+    end
+   end
+  end
+  return
+ end
+ local original=A380.pulse
+ local function limit(v)return math.max(-1,math.min(1,v))end
+ local function smooth(v)
+  local a=math.max(0,math.min(1,v));return a*a*(3-2*a)
+ end
+ local last,leg,turned=nil,0,0
+ -- Fly the mountain segment solely with normalised stick and throttle.
+ -- Integrate actual heading, not a timer or the requested turn rate.
+ local function steer(t,c,f)
+  local d=f.DestX-f.X
+  local head=(f.Heading+180)%360-180
+  local roll,pitch=f.Roll,f.Pitch
+  local rp,rq=0,0
+  if last and t>last.t then
+   rp=(roll-last.roll)/(t-last.t);rq=(pitch-last.pitch)/(t-last.t)
+   if leg==1 then turned=turned-((head-last.h+180)%360-180)end
+  end
+  last={roll=roll,pitch=pitch,t=t,h=head}
+  if leg==0 and d<=1050 then leg=1;out('FLT_IN',t,d,f.Alt,f.Speed)end
+  if leg==1 and turned>717 and math.abs(roll)<4 then
+   leg=2;out('FLT_OUT',t,d,f.Alt,f.Speed,turned,f.Y,head)
+  end
+  local bank,slope=0,0
+  if leg==0 then
+   slope=.19+(f.Alt-1085-(d-1050)*.19)/1000
+   bank=limit((-head-f.Y*.13)*.25)*8
+  elseif leg==1 then
+   bank=-math.min(35,math.max(-6,(720-turned-1.1)*3.5))
+   local arc=math.rad(720-turned)*386+115
+   slope=.206+(f.Alt-74-arc*.206)/math.max(410,arc)
+  else
+   local h=math.deg(math.atan(-f.Y/math.max(170,math.min(360,d+100))))
+   bank=limit((h-head)/5)*16
+   -- Leave room for pitch / VS lag during the round-out over the ledge.
+   slope=(f.Alt-3.4)/math.max(80,d)
+  end
+  local aim=-math.deg(math.asin(math.min(.32,math.max(.025,slope))))
+  if leg==2 and f.Alt<11 then aim=f.Alt>4 and -2.1 or -1.6 end
+  local cos=math.cos(math.rad(roll))
+  local authority=math.max(.76,math.min(1.05,f.Speed*f.Speed/9025))
+  local centre=roll*(.16+.00017222225*roll*roll)
+  local x=(centre+(2.45*(bank-roll)-.39*rp)/.62)/((46+18*smooth((math.abs(roll)-25)/50))*authority)
+  local trim=.25*(1.5-pitch)*(1-smooth(math.abs(f.YokeY)/.25))
+  local y=(2.55*(aim-pitch)-.34*rq+3*(1-cos)-trim)/(12.6*authority*cos)
+  if leg==2 and f.Alt<11 then y=(aim-pitch)*.27-.09 end
+  local need=f.Speed*f.Speed*.00051423+9.81*math.sin(math.rad(pitch))+2/cos-2
+  local throttle=need/7+((leg==2 and 67 or 68)-f.Speed)*.058
+  c:ServerPilot({X=limit(x),Y=limit(y)},f.Alt<6 and -1 or limit((throttle-f.Throttle)*5),false)
+ end
+ function A380:pulse(t)
+  original(self,t)
+  if phase==5 or not next(mpSession.users) then return end
+  local s,c,p=self.s,self.c,self.p
+  local f=p.F
+  if phase==0 then
+   station(7).State=0;station(8).State=0
+   local pilot=station(1);local v=loc(pilot)
+   move(c,v.X-42,v.Y+21,plan.baseZ+72)
+   self.pc:SetControlRotation(R(0,0,0))
+   c:ServerInteract(pilot)
+   assert(valid(c.Seat),'pilot seat')
+   s.Day=1;s.HereBiome=3;s.Active.Danger=3;s.Active.Biome=6
+   s.Active.DistanceKm=81.84;s.Active.Seed=82373;s.Active.bTame=0
+   s.Phase=3;s.PhaseStart=t
+   f.Alt=2600;f.X=5500;f.Speed=116;f.Throttle=.55;f.DestX=81840
+   f.bPower=true;f.bEng0=true;f.bEng1=true;f.Fuel=100;f.Hull=100
+   f.bGear=false;f.bFlaps=false;f.bDoorOpen=false;f.bAirborne=true;f.bBelt=true
+   f.bAP=false
+   out('FLT_SETUP',s.Active.Biome,f.DestX,name(c.Seat))
+   phase=1;start=t
+  end
+  local age=t-start
+  if t>=sample then log(t,p,phase);sample=t+(basin and phase==4 and .25 or .04)end
+  assert(not f.bCrashed and valid(c.Seat),'lost aircraft or pilot')
+  if phase==1 then
+   if age<1.45 then c:ServerPilot({X=1,Y=.52},0,false)
+   elseif age<2.8 then c:ServerPilot({X=-1,Y=-.52},0,false)
+   else
+    c:ServerPilot({X=0,Y=0},0,false)
+    start=t;phase=2
+   end
+  elseif phase==2 and age>.36 then
+   f.APHeading=f.Heading+38;f.APAltitude=f.Alt
+   f.bAP=true;phase=3;start=t
+  elseif phase==3 and age>3.6 then
+   -- New initial condition. All subsequent changes use the pilot input.
+   s.Phase=4;s.PhaseStart=t
+   f.bAP=false;f.X=f.DestX-770;f.Y=0;f.Alt=54;f.Pitch=-4
+   f.VS=-4.65;f.Heading=0;f.Roll=0;f.Speed=67;f.Throttle=.24
+   f.bGear=true;f.bFlaps=true
+   if basin then
+    f.X=f.DestX-4800;f.Alt=1800;f.Speed=68;f.Pitch=-11;f.VS=-13;f.Throttle=.08
+    gs:SetGlobalTimeDilation(s,3.5)
+   end
+   start=t;phase=4
+  elseif phase==4 then
+   if not f.bAirborne then
+    log(t,p,'contact');out('FLT_END',side);phase=5;return
+   end
+   if basin then
+    assert(age<180,'basin timed out')
+    steer(t,c,f)
+    return
+   end
+   assert(age<24,'final timed out')
+   local target=f.Alt>14 and -4 or (f.Alt>4 and -2.1 or -1.6)
+   local heading=(f.Heading+180)%360-180
+   local bank=math.max(-9,math.min(9,(-f.Y*.16-heading)*3))
+   local power=f.Alt<6 and -1 or limit((.26+(67-f.Speed)*.04-f.Throttle)*5)
+   c:ServerPilot({X=limit((bank-f.Roll)*.07),Y=limit((target-f.Pitch)*.27-.09)},power,false)
+  end
+ end
+end
+flightTest()

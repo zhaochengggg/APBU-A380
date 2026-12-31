@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
+    "flight": (), "basin": (),
     "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
@@ -54,7 +55,7 @@ def load_kit(path, case):
         hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
         require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
-    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "events":"../events.lua", "layers":"../layers.lua"}.get(case, "concurrent.lua")
+    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "events":"../events.lua", "layers":"../layers.lua", "flight":"../flight.lua", "basin":"../flight.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
     return preamble + lua + b'\n' + probe.encode() + b'\n', lib
 
@@ -349,6 +350,59 @@ def verify_spills(logs):
     print('PASS spills: both decks, lavatory, water propagation, four mop credits and peer cleanup')
 
 
+def verify_flight(logs):
+    for side,log in logs.items():
+        checks = [line.split('[A38] ATTITUDE_CHECK ',1)[1].split() for line in log.splitlines()
+                  if '[A38] ATTITUDE_CHECK ' in line]
+        require(len(checks)>5, f'{side}: no in-flight attitude samples')
+        for row in checks:
+            require(len(row)==11 and row[6]=='true', f'{side}: missing attitude display {row}')
+            ball = tuple(map(float, row[1].split(',')))
+            panel = tuple(map(float, row[4].split(',')))
+            delta = tuple(a-b for a,b in zip(ball,panel))
+            require(math.dist(panel,(355.76,0,250))<.1 and math.dist(delta,(1256.05,-76.5,114.26))<5,
+                    f'{side}: attitude display off panel {row}')
+    def rows(side, stage):
+        return [v for line in logs[side].splitlines() if '[A38] FLT ' in line
+                if (v:=line.split('[A38] FLT ',1)[1].split())[0]==stage]
+
+    def gain(stage, ap):
+        actual = expected = 0.
+        samples = rows('host',stage)
+        for p,q in zip(samples, samples[1:]):
+            dt=float(q[1])-float(p[1])
+            if p[12]!=ap or q[12]!=ap or not 0 < dt < .2:
+                continue
+            bank=(float(p[6])+float(q[6]))*.5
+            if bank<8: continue
+            speed=(float(p[5])+float(q[5]))*.5
+            actual+=(float(q[8])-float(p[8])+180)%360-180
+            expected+=math.degrees(9.81*math.tan(math.radians(bank))*dt/speed)
+        require(expected>.8, f'missing flight samples in stage {stage}')
+        return actual/expected
+
+    manual,auto=gain('1','false'),gain('3','true')
+    print(f'Flight gains from bank and heading: manual {manual:.3f} AP {auto:.3f}')
+    require(max(abs(g-1.75) for g in (manual,auto))<.10, 'flight gain outside tolerance')
+    hand=rows('host','1')
+    peak_roll=max(float(r[6]) for r in hand)
+    peak_pitch=max(float(r[7]) for r in hand)
+    require(28<peak_roll<41 and 6<peak_pitch<11 and float(hand[-1][6])<12,
+            f'unexpected response to pilot input: {peak_roll}, {peak_pitch}')
+    require('[A38] FLT_SETUP 6 ' in logs['host'],'missing High Alps scene')
+    peer=rows('guest','peer')
+    require(any(r[12]=='true' and abs(float(r[6]))>6 for r in peer), 'no peer AP turn')
+    require(any(r[12]=='false' and float(r[6])>12 for r in peer), 'no peer manual turn')
+    touchdown,=rows('host','contact')
+    airborne=[r for r in rows('host','4') if r[13]=='true']
+    require(airborne and -4.5<float(airborne[-1][9])<0, 'excessive or missing descent')
+    x,y=map(float,touchdown[2:4])
+    require(0<x<187 and abs(y)<20 and touchdown[13:15]==['false','false']
+            and float(touchdown[15])>=99, f'bad short-field touchdown {touchdown}')
+    require(abs(float(peer[-1][2])-x)<55 and peer[-1][13:15]==['false','false'], 'peer touchdown')
+    print(f'PASS flight: short-field contact {x:.1f} m from threshold, offset {y:.1f} m')
+
+
 def main():
     global ROOT
     require(len(sys.argv) in (4,5), __doc__)
@@ -365,6 +419,8 @@ def main():
         host.start(body,lib,port)
         ready='[A38] JOIN_READY both_stowed' if case=='late' else '[A38] MP_HOST '
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
+        if case in ('flight','basin'):
+            done='[A38] FLT_END '
         if case=='spills':
             done='[A38] SPILL_DONE '
         if case=='layers':
@@ -372,7 +428,7 @@ def main():
         if case=='events':
             done='[A38] EVENT_DONE '
         start=time.monotonic()
-        while time.monotonic()-start<(100 if case=='capacity' else 62):
+        while time.monotonic()-start<(100 if case in ('capacity','basin') else 62):
             host.refresh()
             if guest is None:
                 if '[A38] CARGO_END' in host.text:
@@ -396,7 +452,14 @@ def main():
         require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='layers':
+    if case in ('flight','basin'):
+        if case=='basin':
+            require('[A38] FLT_IN ' in host.text and '[A38] FLT_OUT ' in host.text, 'missing orbit')
+            rollout=host.text.split('[A38] FLT_OUT ',1)[1].splitlines()[0].split()
+            require(715<float(rollout[4])<725 and float(rollout[1])>600,
+                    f'unexpected two-turn rollout {rollout}')
+        verify_flight(logs)
+    elif case=='layers':
         verify_layers(logs)
     elif case=='events':
         verify_events(logs)

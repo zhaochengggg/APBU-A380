@@ -111,8 +111,8 @@ export function interior(c){
   panel('flight',pearl,xx,s*(w+56)/2,Z+hh/2,9,w-56,hh)
   B.box(mint,xx-5,s*(w+56)/2,Z+147,3,w-56,27)
   B.box(navy,xx,s*56,Z+hh/2,12,5,hh)
-  panel('dash',edge,pilot+108,s*131,Z+41,86,125,82)
  }
+ flightDeck(c,pilot)
  const desk=h.len*.346
  B.box('#274352',desk,0,Z+h.gap-h.slab-8,11,115,16)
  for(let i=0;i<3;i++)B.box('#f1bd58',desk-7,0,Z+h.gap-h.slab-5-i*4,42-8*i,2,1.7)
@@ -180,4 +180,72 @@ export function interior(c){
   gear.beam(edge,[x-32,y,l+r],[x+32,y,l+r],6)
  }
  meshObject(gear.make('Undercarriage'),'Gear',[0,0,0])
+}
+
+// The native panel includes the side desks, overhead controls and both
+// instrument clusters. Fit only the reveal between their backs and the
+// windshield, leaving the original faces and seat triggers unobstructed.
+function flightDeck({h,box,meshObject,baseZ:Z,requireFit},pilot){
+ const B=new Shape(),sill=74,head=min(h.gap-h.slab-5,197)
+ const aft=h.len*.346+4,front=pilot+116
+ const slate='#2f4a60',pad='#243949',trim='#537283',lining='#e2e8e6'
+ const span=(x,z)=>M.half(h,x,z)
+ const point=(x,y,z)=>[x,y,Z+z]
+ requireFit(span(front,sill)>206&&head>176,'原版驾驶台需要足够的侧窗宽度和顶板净高')
+ // The solid is behind the yokes and below the compass and radar.
+ box('dash',pilot+108,0,Z+40,42,278,80)
+ const ceiling=h.gap-h.slab
+ for(const side of [-1,1]){
+  // Extend the side desks behind their stock edging. Return the inner
+  // wall to the floor so that there is no pocket beside the consoles.
+  const ledge=(x,off)=>point(x,side*(off===0?200:off===1?212:span(x,72)-.45),off===0?58:72)
+  for(let j=0;j<16;j++){
+   const a=aft+(front-aft)*j/16,b=aft+(front-aft)*(j+1)/16
+   for(let k=0;k<2;k++)B.face(k?slate:trim,ledge(a,k),ledge(b,k),ledge(b,k+1),ledge(a,k+1))
+   B.face(pad,point(a,side*200,0),point(b,side*200,0),ledge(b,0),ledge(a,0))
+   B.beam(trim,ledge(a,1),ledge(b,1),1.25,6)
+  }
+  box('sill',(aft+front)/2,side*205,Z+29,front-aft,10,58)
+ }
+ // Fill the curved nose in transverse strips. Width goes to zero at
+ // the window lip. Keep the rear edge inside the stock panel shell.
+ function cap(x0,lip,height,color){
+  let a=x0,b=h.len/2
+  for(let k=0;k<32;k++){
+   const x=(a+b)/2
+   if(M.section(h,x).hi>lip)a=x
+   else b=x
+  }
+  const end=a-1
+  const at=(x,u)=>{
+   const taper=max(0,min(1,(end-x)/max(1,end-front)))
+   const edge=height(x,span(x,lip),taper)
+   const y=u*max(0,span(x,edge)-.45)
+   return point(x,y,height(x,abs(y),taper))
+  }
+  const xs=Array.from({length:41},(_,i)=>x0+(end-x0)*sin(PI*i/80))
+  xs.push(a)
+  for(let i=1;i<xs.length;i++){
+   const x=xs[i-1],next=xs[i]
+   for(let j=-24;j<24;j++){
+    const u=j/24,v=(j+1)/24
+    B.face(color,at(x,u),at(next,u),at(next,v),at(x,v))
+   }
+  }
+  return u=>at(x0,u)
+ }
+ const back=cap(front,72,(x,y,t)=>{
+  const damp=min(1,max(0,(span(x,72)-y)/42))
+  const center=max(0,1-(y/163)**2)
+  const crown=18+30*center
+  return 72+damp*t*crown
+ },pad)
+ for(let j=-24;j<24;j++){
+  const a=back(j/24),b=back((j+1)/24)
+  const foot=p=>point(front,p[1]*(span(front,0)-1)/span(front,72),0)
+  B.face(slate,a,b,foot(b),foot(a))
+ }
+ // A continuous headliner under the upper deck, clear of the monitor.
+ cap(aft,head+1,x=>head+1+(ceiling-head-6)*min(1,max(0,1-(x-front)/180)),lining)
+ meshObject(B.make('Windshield surround'),'Coaming',[0,0,0])
 }

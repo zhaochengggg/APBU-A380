@@ -351,6 +351,13 @@ function pane(B,s,h,[u,v,a,b]){
   B.tri(cream,[x,s*half(h,x,z),z],path[i],path[i+1])
  }
 }
+// Past the last opening, rings can contract with the nose instead of
+// collapsing fixed horizontal rows onto the centreline one by one.
+export function noseStart(m){
+ const h=m.hull
+ return order([Math.max(h.nose*h.len/2,cabinLimits(h)[1]+42,
+  ...m.parts.filter(o=>o.type==='door'||o.type==='hatch').map(o=>o.x+o.l/2))])[0]
+}
 function skin(m,s,cut,near,flightDeck=false){
  const h=m.hull,B=new Shape(),L=h.len/2,doors=m.parts.filter(o=>o.type==='door'&&o.side===s)
  const W=windows(h,doors)
@@ -364,6 +371,7 @@ function skin(m,s,cut,near,flightDeck=false){
  const lids=m.parts.filter(o=>o.type==='hatch')
  const X=order([...lids.flatMap(o=>[o.x-o.l/2,o.x+o.l/2]),...cuts.map(t=>lerp(cockStart,L,t)),...Array.from({length:63},(_,i)=>lerp(cockStart,L,1-(1-i/62)**1.5)),...Array.from({length:123},(_,i)=>L*(2*i/122-1)),...apertures.flatMap(p=>p.slice(0,2)),xleft,xright,
      ...[.97,.98,.99,.995,.999,.9998].flatMap(k=>[k*L,-k*L]),h.nose*L,-h.tail*L]).filter(x=>x>=-L&&x<=L)
+ const start=noseStart(m),reference=section(h,start)
  const cutBottom=h.hold?-h.hold:0
  let Z=order([cutBottom,cab1,cab2,0,-6,-18,-24,-31,-35,-42,-66,-90,h.gap-12,h.gap,top,
   ...Array.from({length:41},(_,i)=>.5*h.height*(1-Math.cos(i*Math.PI/40))-h.belly),...apertures.flatMap(p=>p.slice(2))])
@@ -374,13 +382,27 @@ function skin(m,s,cut,near,flightDeck=false){
  // Store shared edge sections so the exterior follows the actual door outline.
  function ring(x){
   const q=section(h,x)
-  return Z.map(z=>{
+  return Z.map((z,j)=>{
    let v=clamp(z,q.lo,q.hi)
+   if(x>start&&reference.r>0)v=q.c+q.r*clamp((z-reference.c)/reference.r,-1,1)
+   if(j===0)v=q.lo
+   if(j===Z.length-1)v=q.hi
    return [x,s*spanAt(q,v),v]
   })
  }
  function normals(p){
   let [x,y,z]=p,q=section(h,x)
+  if(x>=start){
+   // Gradient of the moving superellipse. The same normal is used on
+   // both sides of a paint boundary and across the glass centre seam.
+   if(q.r<.001)return [s,0,0]
+   const a=Math.abs(y)/q.w,b=(z-q.c)/q.r
+   const lo=section(h,x-.01),hi=section(h,x+.01)
+   const ny=a**1.23/q.w,nz=Math.sign(b)*Math.abs(b)**1.23/q.r
+   const nx=-(ny*a*(hi.w-lo.w)+nz*(hi.c-lo.c+b*(hi.r-lo.r)))/.02
+   const length=Math.hypot(nx,ny,nz)
+   return [s*nx/length,s*nz/length,ny/length]
+  }
   if(Math.abs(y)<.002){
    let dz=section(h,x+.13)[z>q.c?'hi':'lo']-section(h,x-.13)[z>q.c?'hi':'lo']
    let a=(z>=q.c?1:-1)*s,dx=-dz/.26,mag=Math.hypot(1,dx)
@@ -389,6 +411,35 @@ function skin(m,s,cut,near,flightDeck=false){
   let dx=s*(half(h,x-.14,z)-half(h,x+.14,z))/.28
   let dz=s*(half(h,x,z-.14)-half(h,x,z+.14))/.28,n=Math.hypot(dx,dz,1)
   return [dx/n,dz/n,1/n]
+ }
+ // Cut paint and window edges through the curved grid. Interpolate on
+ // actual edges so both materials always share the same vertices.
+ const bands=[-42,-35,-31,-24,-6,cab1,cab2].sort((a,b)=>a-b)
+ function noseFace(points,glazed){
+  const draw=poly=>{
+   if(poly.length<3)return
+   const z=poly.reduce((sum,p)=>sum+p[2],0)/poly.length
+   const color=glazed&&z>=cab1&&z<=cab2?'#2a495d':
+    z< -42?'#234657':z<-35?'#39747c':z<-31?'#f4bd63':z<-24?white:z<-6?h.color:cream
+   const n=poly.map(normals)
+   for(let i=2;i<poly.length;i++)B.tri(color,poly[0],poly[i-1],poly[i],n[0],n[i-1],n[i])
+  }
+  for(const level of bands){
+   if(!points.some(p=>p[2]<level)||!points.some(p=>p[2]>level))continue
+   const bottom=[],top=[]
+   for(let j=0;j<points.length;j++){
+    const a=points[j],b=points[(j+1)%points.length]
+    if(a[2]<=level)bottom.push(a)
+    if(a[2]>=level)top.push(a)
+    if((a[2]-level)*(b[2]-level)<0){
+     const t=(level-a[2])/(b[2]-a[2])
+     const pt=[lerp(a[0],b[0],t),lerp(a[1],b[1],t),level]
+     bottom.push(pt);top.push(pt)
+    }
+   }
+   draw(bottom);points=top
+  }
+  draw(points)
  }
  let prevN=ring(X[0]).map(normals)
  let r=ring(X[0])
@@ -403,6 +454,11 @@ function skin(m,s,cut,near,flightDeck=false){
    if(p[2]-u[2]+w[2]-v[2]<.0001)continue
    if(sideCut&&z>cutBottom-.00001)continue
    if(openings.some(q=>z>q[2]&&z<q[3]))continue
+   if(a>=start){
+    const t=(x-cockStart)/(L-cockStart)
+    noseFace([u,v,w,p],cuts.some((v,i)=>i%2===0&&t>v&&t<cuts[i+1]))
+    continue
+   }
    const value=(u[2]+v[2]+w[2]+p[2])/4
    let c=value< -42?'#234657':value<-35?'#39747c':value< -31?'#f4bd63':value< -24?white:value< -6?h.color:cream
    if(x<-.65*L&&value<Math.min(60,(-x/L-.65)*260)&&z>=-6)c=h.color

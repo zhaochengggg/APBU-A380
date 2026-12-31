@@ -7,14 +7,18 @@
 在仓库根目录运行，使用新标签保留之前的日志。第二个位置参数是标签，第三个是本地编译的压缩包。
 
 ```powershell
-python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R10.zip all
-python -B tests/cargo/check.py $QaRoot trial2 out/A380-Native-Coop-02-R10.zip spills
-python -B tests/cargo/check.py $QaRoot trial3 out/A380-Native-Coop-02-R10.zip events
-python -B tests/cargo/check.py $QaRoot trial4 out/A380-Native-Coop-02-R10.zip layers
+python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R12.zip all
+python -B tests/cargo/check.py $QaRoot trial2 out/A380-Native-Coop-02-R12.zip spills
+python -B tests/cargo/check.py $QaRoot trial3 out/A380-Native-Coop-02-R12.zip events
+python -B tests/cargo/check.py $QaRoot trial4 out/A380-Native-Coop-02-R12.zip layers
+python -B tests/cargo/check.py $QaRoot final1 out/A380-Native-Coop-02-R12.zip flight
+python -B tests/cargo/check.py $QaRoot alps1 out/A380-Native-Coop-02-R12.zip basin
 ```
 
 | 末尾参数 | 复查内容 |
 | --- | --- |
+| flight | 02 手飞正打与反打、自动驾驶转向、雪山短跑道前 770 米直线进近。比较房主和队友的原生飞行状态 |
+| basin | 同一组转向检查，改从跑道前 4.8 公里开始，通过原生驾驶输入盘旋下降两圈并接地 |
 | all | 两端同时装货、动画未完成时转头、跨列自行车和钢琴、同格竞争 |
 | parallel | 远端同时绑货，取下再绑 |
 | rotate | 两边被占后原版自动转向 |

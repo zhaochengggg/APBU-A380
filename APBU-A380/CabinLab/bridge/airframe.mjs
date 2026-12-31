@@ -99,6 +99,7 @@ for(const o of holds){
 }
 const report={input:input.sig,baseZ,counts,native:[],omitted:[],meshes:{},triangles:0,issues:savedIssues}
 const chunks=new Map(),vec=new T.Vector3(),col=new T.Color()
+const noseStart=G.noseStart(m)
 const round=(n,d=3)=>Number(n.toFixed(d))
 function meshObject(o,name,offset=[0,0,baseZ]){
  o.updateWorldMatrix(true,true)
@@ -125,9 +126,22 @@ function meshObject(o,name,offset=[0,0,baseZ]){
    let nx=(v-y)*(t-z)-(w-z)*(q-y),ny=(w-z)*(l-x)-(u-x)*(t-z),nz=(u-x)*(q-y)-(v-y)*(l-x)
    let size=Math.hypot(nx,ny,nz)
    if(size<1e-4)continue
-   const k=part+':'+key
-   if(!chunks.has(k))chunks.set(k,{part,key,c:[col.r,col.g,col.b].map(n=>round(n,5)),a:[]})
-   chunks.get(k).a.push(...a,round(nx/size),round(ny/size),round(nz/size))
+   const nose=name.startsWith('Skin') && (x+u+l)/3>noseStart
+   // Continue the underside below the hold, so a jump immediately aft
+   // of the nose seam can't get behind it. No door extends below deck 2.
+   const belly=name.startsWith('Skin') && Math.max(z,w,t)<=baseZ-h.hold && Math.min(x,u,l)>=-h.len*h.tail/2
+   const solid=nose||belly||part==='Coaming'||part==='FrontWalls'
+   const k=part+':'+key+(nose?':nose':belly?':belly':'')
+   if(!chunks.has(k))chunks.set(k,{part,key,c:[col.r,col.g,col.b].map(n=>round(n,5)),a:[],solid,smooth:nose?[]:null})
+   const chunk=chunks.get(k)
+   chunk.a.push(...a,round(nx/size),round(ny/size),round(nz/size))
+   if(nose){
+    // Studio's normal is ordered X, height, span. UE reverses winding.
+    for(let i=j;i<j+3;i++){
+     vec.fromBufferAttribute(obj.geometry.attributes.normal,i)
+     chunk.smooth.push(-round(vec.x,5),-round(vec.z,5),-round(vec.y,5))
+    }
+   }
    let info=report.meshes[part]??={n:0,min:[1e6,1e6,1e6],max:[-1e6,-1e6,-1e6]}
    for(let i=0;i<9;i++){
     let k=i%3
@@ -157,7 +171,7 @@ for(const o of m.parts){
  }
 }
 const art=new G.Shape()
-const ctx={m,h,list,plan,art,meshObject,z,baseZ,report,requireFit}
+const ctx={m,h,list,plan,art,meshObject,z,baseZ,report,requireFit,noseStart}
 buildPhysics(ctx);interior(ctx);bins(ctx);serviceArea(ctx,chunks);gangways(ctx);routes(ctx)
 meshObject(art.make('Adapted furnishings'),'Fitments',[0,0,0])
 const f=process.argv[2],out=fs.openSync(f+'.lua','w')
@@ -170,9 +184,10 @@ function lua(v){
  return '{'+Object.entries(v).map(([k,q])=>'["'+k+'"]='+lua(q)).join(',')+'}'
 }
 fs.writeSync(out,'local plan='+lua(plan)+'\nlocal function customAirframe(draw)\n')
-for(const {part,key,c,a} of chunks.values()){
+for(const {part,key,c,a,solid,smooth} of chunks.values()){
  for(let j=0;j<a.length;j+=12*3500){
-  fs.writeSync(out,'draw("'+part+'","'+key+'",'+c.join(',')+',{'+a.slice(j,j+12*3500).join(',')+'})\n')
+  const normals=smooth?',{'+smooth.slice(j/12*9,j/12*9+9*3500).join(',')+'}':''
+  fs.writeSync(out,'draw("'+part+'","'+key+'",'+c.join(',')+',{'+a.slice(j,j+12*3500).join(',')+'},'+solid+normals+')\n')
  }
 }
 fs.writeSync(out,'end\n');fs.closeSync(out)

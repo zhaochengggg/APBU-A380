@@ -96,6 +96,16 @@ local function mountFans(A,p)
   A.fans[i]={source=source,follower=follower}
  end
 end
+-- Diagnostic for the actual native instrument, including after joining
+-- an existing flight. Do not write the attitude pose from Lua.
+local function reportAttitude(p)
+ local ball=p.HorizonBall
+ if not valid(ball)then out('ATTITUDE_CHECK','missing');return end
+ local parent=ball:GetAttachParent()
+ out('ATTITUDE_CHECK',name(ball),vec(ball:K2_GetComponentLocation()),
+  'mount',name(parent),valid(parent) and vec(parent:K2_GetComponentLocation()) or '-',
+  'visible',ball:IsVisible(),'pitch',p.F.Pitch,'roll',p.F.Roll)
+end
 local function fit(p,session)
  if type(session)=='table' then
   assert(session.p==p and session.ready and not sys:IsStandalone(p),'Unknown crew session')
@@ -113,7 +123,7 @@ local function fit(p,session)
  local deck={SM_Cockpit_Panel=1,SM_Compass_Card=1,SM_Gauge_Needle=1,SM_Lamp=1,SM_Throttle=1,SM_Radar_Sweep=1,SM_CabinMonitor=1}
  local WC=plan.wcs[1]
  local staged={}
- local panel,horizon
+ local panel,horizon=nil,p.HorizonBall
  -- The Chinese cabin plaques and display quads are built separately from
  -- the shell. Retain the pilot displays. Retire the removed floor's labels.
  for _,o in ipairs(FindAllOf('ProceduralMeshComponent')or{})do
@@ -140,7 +150,6 @@ local function fit(p,session)
    if k=='SM_Plane_Glass_Windshield' and not valid(A.glass) then A.glass=o:GetMaterial(0)end
    if hidden[k]then hide(o)
    elseif k=='SM_Plane_Gear' then A.gear=o;o:SetHiddenInGame(true,false);o:SetCollisionEnabled(0)
-   elseif k=='SM_Horizon_Ball' then horizon=o
    elseif deck[k] then
     staged[#staged+1]={o,q.X+plan.pilot.dx,q.Y,q.Z+Z}
     if k=='SM_Cockpit_Panel' then panel=o end
@@ -204,6 +213,7 @@ local function fit(p,session)
  end
  out('LABELS',attached)
  for _,v in ipairs(staged)do put(table.unpack(v))end
+ reportAttitude(p)
  for _,o in ipairs(FindAllOf('TextRenderComponent')or{})do
   local q=o:K2_GetComponentLocation()
   if name(o:GetOwner())==name(p)then

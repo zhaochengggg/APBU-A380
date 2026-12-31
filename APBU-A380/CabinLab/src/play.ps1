@@ -34,6 +34,9 @@ if(-not (Test-Path -LiteralPath $run)){New-Item -ItemType Directory -Path $run |
 $profileName=if($OffscreenCheck){'snapshot-check-Profile'}else{'snapshot-Profile'}
 $userDir=Join-Path $root $profileName
 if($Tag -notmatch '^[-a-zA-Z_0-9]+$' -or $ScriptName -notmatch '^[-a-zA-Z_0-9]+$' -or $root -match '\s'){throw 'Bad source, tag, or lab root'}
+if(-not (Test-Path -LiteralPath $exe -PathType Leaf)){
+ throw "Missing offline game copy at $exe. See README.md and run prepare.py from the repository root before launching."
+}
 if((Get-CabinLabFileDigest $exe) -ne '02EFD8BA20A441A63B78250D552BBC270397A8C71C5A9C895247319E8D5F0406'){throw 'Wrong lab build'}
 if(Get-Process -Name 'TrashJet-Win64-Shipping' -ErrorAction SilentlyContinue){throw 'Close the other game before starting the offline lab.'}
 $other=$false

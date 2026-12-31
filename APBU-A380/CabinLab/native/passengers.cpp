@@ -17,6 +17,7 @@
 #include "cabin.hpp"
 #include "layer_fit.hpp"
 #include "fixed_cargo.hpp"
+#include "flight.hpp"
 
 // Read-only operands for the passenger surface lookup in surfaces.asm.
 extern "C" {
@@ -62,7 +63,8 @@ bool configure() {
         base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
     if (pe->OptionalHeader.SizeOfImage != 0xA6C5000 || !ladder::matches(base) ||
         !cabinDoors::matches(base) || !space27472029::matches(base) || !cargo27472029::matches(base) ||
-        !events::matches(base) || !birds::matches(base) || !fixedCargo::matches(base)) return false;
+        !events::matches(base) || !birds::matches(base) || !fixedCargo::matches(base) ||
+        !flight::matches(base)) return false;
 
     // Two plane-local tables in the writable gameplay data section.
     // The same ten indices are used by icing, leaks and repairs.
@@ -106,7 +108,11 @@ bool configure() {
     static_assert(sizeof(rowX) / sizeof(float) == (capacity+1)/2);
     memcpy(seats+capacity,rowX,sizeof rowX);
     constexpr auto doorOffset=sizeof seatOrder+sizeof rowX;
-    static_assert(doorOffset+sizeof doorStations<=512 && 512+sizeof geometry<=1536);
+    constexpr auto flightOffset=512-sizeof(flight::Settings);
+    static_assert(doorOffset+sizeof doorStations<=flightOffset && 512+sizeof geometry<=1536);
+    static_assert(flightOffset%alignof(flight::Settings)==0);
+    const auto controls=reinterpret_cast<flight::Settings*>(reinterpret_cast<byte*>(seats)+flightOffset);
+    memcpy(controls,&flight::settings,sizeof flight::settings);
     auto stations=reinterpret_cast<byte*>(seats)+doorOffset;
     memcpy(stations,doorStations,sizeof doorStations);
     const auto cabinSpace=reinterpret_cast<CabinBounds*>(seats+128);
@@ -135,7 +141,7 @@ bool configure() {
     int beginOffset = int(reinterpret_cast<uintptr_t>(seats) - uintptr_t(base+first+7));
     int endOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+last+7));
     int rowOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+routeRows+7));
-    constexpr std::size_t pages[] = {0x4a4d000,0x4a53000,0x4a58000,0x4a73000,
+    constexpr std::size_t pages[] = {0x4aa0000,0x4a4d000,0x4a53000,0x4a58000,0x4a73000,
         0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a21000,0x4a29000,
         0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000,
         0x4917000,0x4918000,0x491e000,0x4920000,0x4929000,0x4941000,
@@ -156,6 +162,7 @@ bool configure() {
         static_assert(sizeof(Rail)<=1024 && sizeof(CargoSpace)<=3072);
         cargo27472029::fit(base,reinterpret_cast<CargoSpace*>(seats+1280),initialCargo);
         fixedCargo::install(base,reinterpret_cast<byte*>(seats)+8192);
+        flight::fit(base,controls);
         events::fit(base,eventsTable);
         birds::fit(base,birdTable);
         space27472029::fit(base,cabinSpace);

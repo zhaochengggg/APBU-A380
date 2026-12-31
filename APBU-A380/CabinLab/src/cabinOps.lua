@@ -91,6 +91,7 @@ function A380:command(key,t)
   return
  end
  if key=='F8' then
+  reportAttitude(self.p)
   local ok,why=pcall(self.hold.movementReport,self.hold)
   if not ok then out('MOVE_CHECK_ERROR',why)end
   local detail=s.Phase==1 and self.lastCountAt and t>=self.lastCountAt and t-self.lastCountAt<=4

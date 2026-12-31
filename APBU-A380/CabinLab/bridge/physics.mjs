@@ -1,4 +1,5 @@
 import * as M from 'cabinlab/model.js'
+import {Shape} from 'cabinlab/geometry.js'
 const {min,max,abs,hypot,cos,sin,PI}=Math, D=PI/180
 function sorted(a){return [...new Set(a.map(t=>Math.round(t*1e4)/1e4))].sort((a,b)=>a-b)}
 function subtract(a,lo,hi){return a.flatMap(([u,v])=>hi<=u||lo>=v?[[u,v]]:[[u,min(lo,v)],[max(hi,u),v]].filter(p=>p[1]-p[0]>.1))}
@@ -7,7 +8,8 @@ function divide(x,y,s){
  return Array.from({length:n+1},(_,j)=>x+(y-x)*j/n)
 }
 export function buildPhysics(c){
- const {h,m,plan,baseZ,z,list,art}=c
+ const {h,m,plan,baseZ,z,list,art,noseStart,meshObject}=c
+ const frontWalls=new Shape()
  function box(k,x,y,b,l,w,t,pitch=0,yaw=0,roll=0){
   if(min(l,w,t)<.09)return
   const a=[k,x,y,b,l,w,t,pitch,yaw,roll]
@@ -53,10 +55,11 @@ export function buildPhysics(c){
   const top=upper?max(q+90,min(q+160,h.height-h.belly-120)):ceil
   let lo=upper?q-h.slab*.5:q
   let doors=door.filter(o=>o.deck===d)
-  const edges=sorted([a,b,...doors.flatMap(o=>[o.x-o.l/2,o.x+o.l/2]),...lids.flatMap(o=>[o.x-o.l/2,o.x+o.l/2]),
+  const edges=sorted([a,b,noseStart,...doors.flatMap(o=>[o.x-o.l/2,o.x+o.l/2]),...lids.flatMap(o=>[o.x-o.l/2,o.x+o.l/2]),
    ...divide(a,-h.len*h.tail/2,48),...divide(h.len*h.nose/2,b,48)].filter(t=>t>=a&&t<=b))
   for(let j=1;j<edges.length;j++){
    let u=edges[j-1],v=edges[j],x=(u+v)/2
+   if(x>=noseStart)continue
    const s=M.section(h,x)
    let last=min(top,s.hi-1)
    for(const sign of [-1,1]){
@@ -83,22 +86,21 @@ export function buildPhysics(c){
   // End walls close the short taper where a standing capsule cannot turn.
   for(let [i,x] of [a,b].entries()){
    let t=upper?M.section(h,x).hi-q:ceil-q
-   const w=M.half(h,x,q)
-   if(d===0&&i){
-    // The cockpit bulkhead has a walk-through, and the windscreen stays visible.
-    box('nose',x,0,z(d)+t/2,6,2*w,t)
-    continue
-   }
+   if(d===0&&i)continue // Actual forward shell is cooked by attach.lua.
    const n=14
-   box('end'+d,x,0,z(d)+t/2,5,min(2*M.section(h,x).w,h.width),t)
+   if(!i)box('end'+d,x,0,z(d)+t/2,5,min(2*M.section(h,x).w,h.width),t)
    for(let k=0;k<n;k++){
     const pt=(s,r)=>[x,s*max(0,M.half(h,x,q+r*t)-.7),z(d)+r*t]
     let r=k/n,v=(k+1)/n
-    art.face(k===1?'#396879':k===2?'#ddac5e':d===2?'#5e7580':'#d9e1e2',pt(-1,r),pt(1,r),pt(1,v),pt(-1,v))
+    // The upper and cargo partitions taper. A full-width rectangle
+    // extends outside the nose, especially above the upper windows.
+    const wall=i?frontWalls:art
+    wall.face(k===1?'#396879':k===2?'#ddac5e':d===2?'#5e7580':'#d9e1e2',pt(-1,r),pt(1,r),pt(1,v),pt(-1,v))
    }
   }
   plan.hull.push([a,b,z(d),lastFinite(upper?baseZ+h.height-h.belly:baseZ+ceil)])
  }
+ meshObject(frontWalls.make('Front walls'),'FrontWalls',[0,0,0])
  function lastFinite(x){return Number.isFinite(x)?x:0}
  for(const o of list('stair')){
   const q=z(o.deck),A=o.l/2,B=o.w/2,n=M.stairInfo(o).n

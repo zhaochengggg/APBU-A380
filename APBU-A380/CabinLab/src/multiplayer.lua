@@ -190,7 +190,10 @@ function MP:inputs(t)
   g.c:ServerInteract(self.pads[HELLO])
  end
  if g.pc.bShowMouseCursor or gs:IsGamePaused(g.c)then return end
- if edge(self.keys,g.pc,'F8',t)then g.c:ServerInteract(self.pads[REPORT])end
+ if edge(self.keys,g.pc,'F8',t)then
+  reportAttitude(self.p)
+  g.c:ServerInteract(self.pads[REPORT])
+ end
  if edge(self.keys,g.pc,'F10',t)then g.c:ServerInteract(self.pads[ESCAPE])end
  if edge(self.keys,g.pc,'LeftMouseButton',t)and handsFree(g.c,g.pc)then
   local i=binTarget(g.c)

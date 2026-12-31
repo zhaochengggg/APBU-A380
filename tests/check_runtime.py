@@ -1,5 +1,6 @@
 """Compile both tracked layouts and check the game-side projection without the game."""
 import json
+from collections import Counter
 import math
 import re
 from pathlib import Path
@@ -16,6 +17,38 @@ import ladders  # noqa: E402
 import cargo as freight  # noqa: E402
 from check_layers import check_layers  # noqa: E402
 from check_birds import check_birds  # noqa: E402
+
+
+def check_nose(lua, plan):
+    """Use the rounded vertices actually sent to UE, including both glass halves."""
+    edges = Counter()
+    parts = set()
+    for line in lua.splitlines():
+        if not line.startswith('draw('):
+            continue
+        part = line.split('"',2)[1]
+        if part in ('Coaming','FrontWalls'):
+            assert line.endswith('},true)')
+            parts.add(part)
+        if '},true,{' not in line:
+            continue
+        parts.add(part)
+        raw, normals = line.split('{',1)[1].split('},true,{')
+        data = list(map(float, raw.split(',')))
+        smooth = list(map(float, normals[:-2].split(',')))
+        assert len(smooth)*4 == len(data)*3
+        assert all(abs(math.hypot(*smooth[i:i+3])-1)<.001 for i in range(0,len(smooth),3))
+        for i in range(0,len(data),12):
+            a,b,c = (tuple(data[j:j+3]) for j in (i,i+3,i+6))
+            for edge in ((a,b),(b,c),(c,a)):
+                edges[tuple(sorted(edge))] += 1
+    assert parts == {'SkinL','SkinR','Glass','Coaming','FrontWalls'}
+    start = min(a[0] for a,b in edges)
+    assert start < plan['pilot']['x']
+    assert min(a[2] for a,b in edges) < plan['baseZ']-plan['birdHull']['belly']
+    # Only the ring that joins the straight cabin may have a free edge.
+    for (a,b),count in edges.items():
+        assert count == (1 if b[0]==start else 2), (a,b,count)
 
 
 def check_fixed_grid(plan):
@@ -292,6 +325,7 @@ def run():
             subprocess.run(["node", js, out], cwd=CABIN, input=source, check=True)
             data = json.loads(out.with_suffix(".audit").read_text("utf-8"))
             check_projection(data, version, signature, expected)
+            check_nose(out.with_suffix(".lua").read_text("utf8"), data["plan"])
             if "--native" in sys.argv:
                 check_layers(data["plan"])
             player = folder / (version + "-player.lua")

@@ -7,7 +7,8 @@ local function model(p)
  local lib=StaticFindObject('/Script/ProceduralMeshComponent.Default__KismetProceduralMeshLibrary')
  local meshes,materials={},{}
  local total=0
- customAirframe(function(part,key,r,g,b,d)
+ local noseVertices,noseIndices={},{}
+ customAirframe(function(part,key,r,g,b,d,solid,smooth)
   local o=meshes[part]
   if not o then
    o=p:AddComponentByClass(cl,false,tr,false)
@@ -17,11 +18,26 @@ local function model(p)
   local positions,indices,normals={},{},{}
   for i=1,#d,12 do
    local a=V(d[i],d[i+1],d[i+2]);local b1=V(d[i+3],d[i+4],d[i+5]);local c=V(d[i+6],d[i+7],d[i+8])
-   local n=V(d[i+9],d[i+10],d[i+11]);local m=V(-n.X,-n.Y,-n.Z)
    local j=#positions
    positions[j+1],positions[j+2],positions[j+3]=a,c,b1
    positions[j+4],positions[j+5],positions[j+6]=a,b1,c
-   for k=1,6 do normals[j+k]=k<=3 and n or m;indices[j+k]=j+k-1 end
+   if smooth then
+    local offset=(i-1)/12*9+1
+    for k,t in ipairs({0,6,3,0,3,6})do
+     local l=offset+t
+     local sign=k<=3 and 1 or -1
+     normals[j+k]=V(sign*smooth[l],sign*smooth[l+1],sign*smooth[l+2])
+    end
+   else
+    local n=V(d[i+9],d[i+10],d[i+11]);local m=V(-n.X,-n.Y,-n.Z)
+    for k=1,6 do normals[j+k]=k<=3 and n or m end
+   end
+   if solid then
+    local n=#noseVertices
+    noseVertices[n+1],noseVertices[n+2],noseVertices[n+3]=a,c,b1
+    noseIndices[n+1],noseIndices[n+2],noseIndices[n+3]=n,n+1,n+2
+   end
+   for k=1,6 do indices[j+k]=j+k-1 end
   end
   if #indices==0 then return end
   local ix=o:GetNumSections()
@@ -39,6 +55,15 @@ local function model(p)
   total=total+#indices/3
  end)
  local A=planeState
+ -- Cook the emitted nose and windshield together, once. Keep only one
+ -- winding per triangle for physics, without duplicating the render skin.
+ assert(#noseVertices>0,'Missing forward shell')
+ local nose=p:AddComponentByClass(cl,false,tr,false)
+ nose:SetVisibility(false,false)
+ nose:SetCollisionProfileName(FName('BlockAll'),true)
+ nose:CreateMeshSection(0,noseVertices,noseIndices,{},{},{},{},true)
+ nose:SetCollisionEnabled(3)
+ A.nose=nose
  for _,r in ipairs(A.doors)do
   local o=assert(meshes['Leaf'..r.d.id])
   put(o,table.unpack(r.d.pivot));r.leaf=o
