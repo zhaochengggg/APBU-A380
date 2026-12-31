@@ -215,6 +215,28 @@ inline Land landform(const Scene& s,float x,float y) {
     // rim visible, and leave marked ridges and the native final untouched.
     const float descent=(1-smooth(7540,10500,s.dest-x))*(1-smooth(460,1560,lateral));
     a.z-=.37f*descent*std::fmax(0.f,a.z-278);
+    // Erode the exposed highlands. Two oblique joint systems split the
+    // face into layered spurs. A small incised fan breaks up the toes.
+    // Carve first so the marked saddle, three occupied basins and gate
+    // still get their prescribed profiles after weathering.
+    const float exposed=smooth(354,880,a.z);
+    if(exposed>0) {
+        const float u=x+.34f*y,downhill=y-.34f*x;
+        const float bend=65*(chips-.5f)+133*(rubble-.5f);
+        const float w=noise((u+bend)/78,downhill/129,seed+846)-.5f;
+        const float rock=noise((x-.19f*y+bend+23*w)/49,(y+.23f*x)/81,seed+924);
+        const float fault=std::fabs(noise((u+2*bend+32*w)/263,downhill/577,seed+593)-.5f)*2;
+        const float spurline=std::fabs(noise((x-.35f*y-bend+16*rock)/91,downhill/298,seed+710)-.5f)*2;
+        const float crack=sq(sat(1-4*spurline));
+        const float chute=sq(sat(1-2.65f*fault));
+        const float flutes=std::fmax(0.f,1-std::fabs(2*rock-1));
+        const float veneer=a.z+.077f*x-.054f*y+157*plates+48*chips+14*rock;
+        const float breakage=veneer/141-std::floor(veneer/141);
+        const float ledges=crest(breakage-.5f,.43f);
+        const float cut=(24*ledges+17*flutes+47*crack+146*chute+26*(w+.5f))*
+                        (.6f+.53f*rubble+.23f*chips);
+        a.z-=exposed*cut;
+    }
     if(s.ridge>0 && s.ridgeZ>0) {
         const float k=1-smooth(0,2060,std::fabs(x-s.ridge+f.offset*.24f));
         const float saddle=std::fmin(3100.f,s.ridgeZ*(.81f+.21f*wall)+rough*.59f);

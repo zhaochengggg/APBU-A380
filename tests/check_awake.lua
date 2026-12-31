@@ -4,6 +4,10 @@ local cat=assert(io.open('APBU-A380/CabinLab/src/awake_catalog.csv','r'))
 local A=assert(load('local awakeCatalogue=...\n'..file:read('*a')..'\nreturn Awake'))(cat:read('*a'))
 cat:close()
 file:close()
+local mesh=assert(io.open('APBU-A380/CabinLab/src/awakeMesh.lua','r'))
+local env=setmetatable({Awake=A,V=function(x,y,z)return {X=x,Y=y,Z=z}end},{__index=_G})
+assert(load(mesh:read('*a'),'gate','t',env))()
+mesh:close()
 local function plane(x,y,z)
  return {X=x,Y=y,Alt=z,VS=0,Heading=0,Pitch=0,Roll=0}
 end
@@ -20,6 +24,26 @@ for _,seed in ipairs({82373,82374})do
  assert(cross(seed,2870)=='arch','top of arch missed')
  assert(not cross(seed,3520),'space above arch blocked')
  local t=math.rad(g.tilt)
+ -- The UV charts duplicate shared edges. Verify every rendered triangle
+ -- stays on one of its stone's six collision planes for both inclinations.
+ local pts,indices,uv=A.stoneMesh(g)
+ assert(#pts==#g.stones*64 and #pts==#uv and #indices==#g.stones*26*12)
+ for i=1,#indices,3 do
+  local n=indices[i]//64
+  local b=g.stones[n+1]
+  local x,y,z=0,0,0
+  for j=i,i+2 do
+   local k=indices[j]
+   assert(k//64==n)
+   local p,u=pts[k+1],uv[k+1]
+   assert(math.floor(u.X*4)==b.index%4 and math.floor(u.Y*8)==b.index//4)
+   x=x+p.X/3;y=y+p.Y/3;z=z+p.Z/3
+  end
+  local h=y*b.c+z*b.s
+  local dist=math.min(b.thick-math.abs(x-b.shift),h-b.lo,b.hi-h,h*b.slope-math.abs(z*b.c-y*b.s))
+  assert(math.abs(dist)<1e-6,'visual gate drifted from collision')
+  assert(A.stone(g,g.x+math.cos(t)*x-math.sin(t)*z,y,g.z+math.sin(t)*x+math.cos(t)*z,1e-6))
+ end
  for _,b in ipairs(g.stones)do
   local h=(b.lo+b.hi)/2
   local x=g.x+math.cos(t)*b.shift-math.sin(t)*b.s*h

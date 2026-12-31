@@ -103,7 +103,7 @@ def compile_gate(plan, multiplier, folder, *, crew=False, awake=False):
                            env=env, cwd=tmp, check=True)
         defines = ["/DCABINLAB_CREW"] if crew else []
         if awake:
-            defines.append("/DCABINLAB_AWAKE")
+            defines.extend(("/DCABINLAB_AWAKE", "/EHsc"))
         subprocess.run([compiler,*defines,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
                         "/I.",root/"native/passengers.cpp",*[f"{s}.obj" for s in frames],"/link","/INCREMENTAL:NO","/OUT:gate.dll",
                         "/IMPLIB:gate.lib","onecore.lib"],env=env,cwd=tmp,check=True)

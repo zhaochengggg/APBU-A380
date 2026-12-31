@@ -99,7 +99,9 @@ do
     local c=w.Scenery[i]
     if valid(c) and valid(c.StaticMesh)then
      local k=name(c.StaticMesh)
-     if (k:find('^SM_W_') or k:find('^SM_F')) and k~='SM_W_Rocks' and k~='SM_W_Dust'then decor(c)end
+     -- Stock rock clusters and dust sit on the coarse display surface.
+     -- They can float in front of the finer canyon walls as bright specks.
+     if k:find('^SM_W_') or k:find('^SM_F')then decor(c)end
     end
    end
   elseif not active and v.mask then
@@ -109,6 +111,7 @@ do
  end
  local function stop(m)
   local v=m.awakeView
+  A.dropSurface(v)
   if v and valid(v.root)then
    v.root:SetVisibility(false,true);v.visible=false;v.gone=false;v.leg=nil
    landscape(v,false)
@@ -138,7 +141,7 @@ do
      q.closing=t-q.closeAt
      A.draw(m.awakeView,q,f)
     end
-   elseif q then landscape(m.awakeView,false)end
+   elseif q then landscape(m.awakeView,false);A.dropSurface(m.awakeView)end
    return
   end
   local dest=f.DestX
@@ -177,8 +180,10 @@ do
   local apron=s.Active.Biome==6 and 8200 or 5400
   landscape(v,f.X>3050 and f.X<dest-apron,t)
   A.draw(v,q,f)
+  A.streamSurface(v,q,f,t,apron)
  end
  function Deck.awake(m,t)
+  A.releaseSurface()
   if m.awakeOff then return end
   local ok,err=pcall(update,m,t)
   if not ok then

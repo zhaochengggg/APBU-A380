@@ -19,7 +19,7 @@ def package(version="02", *, awake=False):
     layout = next(v for v in snapshots.saved() if v["id"] == version)
     if snapshots.sig(layout) != LAYOUTS[version]:
         raise ValueError(f"Unexpected R17 layout {version}")
-    edition = "Awake" if awake else "R17"
+    edition = "Relief" if awake else "R17"
     dest = repo / f"out/A380-Native-Coop-{version}-{edition}.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
@@ -30,7 +30,7 @@ def package(version="02", *, awake=False):
         script = (folder / "start.ps1").read_text("utf-8-sig")
         readme = (folder / "README.md").read_text("utf-8")
         if awake:
-            readme = readme.replace("A380-Native-Crew", "A380-Awake-Crew")
+            readme = readme.replace("A380-Native-Crew", "A380-Relief-Crew")
             readme = (folder / "Awake.md").read_text("utf-8").rstrip() + "\n\n" + readme
         if script.count("@EDITION@") != 1:
             raise ValueError("Check the kit edition and isolated data directory")

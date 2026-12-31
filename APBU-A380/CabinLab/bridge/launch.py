@@ -84,7 +84,7 @@ def build(s,dest,rate=None,*,crew_dir=None,awake=False):
   if awake:
    from planet_skin import bake
    init.append(bake())
-   modules=modules[:-1]+('awake','awakeMesh','awakeFlight','multiplayer')
+   modules=modules[:-1]+('awake','awakeMesh','awakeSurface','awakeFlight','multiplayer')
   code='\n'.join(init+[f.with_suffix('.lua').read_text('utf8')]+[read(n) for n in modules])
   with Path(dest).open('xb') as out:out.write(code.encode('utf8'))
   print('已生成机身、楼板、楼梯及交互点。',flush=True)

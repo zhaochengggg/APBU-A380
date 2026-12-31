@@ -2,6 +2,7 @@
 // No Lua-supplied pointers, byte offsets, solver outputs or network commands.
 #pragma once
 #include "alien_ground.hpp"
+#include "relief_worker.hpp"
 namespace awake {
 using byte=unsigned char;
 constexpr int terrain=0x49a4cf0, traffic=0x4aa3f40, crash=0x4a95090, shake=0x4a97300;
@@ -29,8 +30,13 @@ inline alien::Surface* sample(alien::Surface* out,const alien::Scene* scene,floa
 // solely for its two colour callbacks; never share a game's Scene pointer.
 inline thread_local alien::Scene tile{};
 inline alien::Surface* grid(alien::Surface* out,const alien::Scene* scene,float x,float y,void* table) {
-    tile=*scene;
-    return sample(out,scene,x,y,table);
+    if(memcmp(&tile,scene,sizeof(tile))!=0) {
+        tile=*scene;
+        lithic::service::remember(tile);
+    }
+    auto p=sample(out,scene,x,y,table);
+    lithic::service::rememberEdge(tile,x,y,p->visible);
+    return p;
 }
 inline alien::Pigment* colour(alien::Pigment* out,void* table,const void* palette,
                               float x,float y,float z,const void* normal,float w) {

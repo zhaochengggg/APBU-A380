@@ -16,14 +16,13 @@ do
  local function pose(o,x,y,z,p,yaw,roll)
   o:K2_SetRelativeLocationAndRotation(V(x,y,z),R(p,yaw,roll),false,{},true)
  end
+ A.addSurface=function(v)return group(v.w,v.root,true)end
  local function scale(o,x,y,z)o:SetRelativeScale3D(V(x,y,z))end
  local palette={
-  slate={.075,.078,.117}, shale={.122,.12,.162}, basalt={.043,.041,.070},
-  iron={.16,.108,.103},char={.018,.011,.022},
+  shale={.122,.12,.162},iron={.16,.108,.103},char={.018,.011,.022},
   vein={1,.32,.084,.63},
   rimBlue={.075,.24,.52,1.2},rimIce={.18,.51,.74,1.7},pearl={.73,.91,1,2.35},
   bronze={.31,.147,.073,1},sand={.95,.71,.37,1.4},
-  ice={.083,.76,1,4},teal={.012,.33,.41,1.35},
   eclipse={.027,.063,.194,1},dusk={.096,.137,.35,1},
   indigo={.22,.28,.51,1.5},lilac={.33,.47,.71,2.25},
   opal={.48,.76,.89,3.1},ivory={.91,.85,.68,5.35}
@@ -77,8 +76,8 @@ do
   end
   return tri,quad,finish
  end
- -- A local spherical chart. The authoring step bakes the grain, lighting
- -- and relief of a solid surface. Decode only the three forms on this leg.
+ -- The authoring step bakes the grain, lighting and relief of each solid.
+ -- Only the three travelling forms, sky, gate and mouth are decoded.
  -- No asset extraction, file I/O or texture updates during the chase.
  local function skin(v,o,kind)
   if valid(v.skins[kind])then o:SetMaterial(0,v.skins[kind]);return end
@@ -94,7 +93,8 @@ do
   assert(valid(tex),'planet atlas import')
   local mat=o:CreateDynamicMaterialInstance(0,v.emissive,FName('None'))
   mat:SetTextureParameterValue(FName('SlateUI'),tex)
-  local tint=kind=='ash' and {R=1.21,G=1.89,B=2.03,A=1}
+  local tint=kind=='arch' and {R=1.12,G=1.45,B=1.52,A=1}
+   or kind=='ash' and {R=1.21,G=1.89,B=2.03,A=1}
    or kind=='parent' and {R=.91,G=1.36,B=1.67,A=1} or {R=1.59,G=1.81,B=1.88,A=1}
   mat:SetVectorParameterValue(FName('TintColorAndOpacity'),tint)
   v.skins[kind]=mat
@@ -236,45 +236,51 @@ do
   return finish()
  end
 
- local function halo(v,g)
-  local tri,quad,finish=builder(v,v.root)
-  -- Local X is the thickness, H is distance along the radial spoke,
-  -- T is tangential. Use identical cuts for the visual and flight volume.
+ -- One six-face chart for each possible angular slot. Radial rows on the
+ -- two trapezoids keep the texture continuous with their matching sides.
+ -- Use the exact planes tested by A.stone, including at the fractured ends.
+ function A.stoneMesh(g)
+  local p,idx,uv={},{},{}
+  local charts={{0,0,128,128},{128,0,128,128},{256,0,64,128},
+                {320,0,64,128},{0,128,128,64},{128,128,128,64}}
   for _,b in ipairs(g.stones)do
-   local function corner(x,h,t)
-    local k=t*h*b.slope
-    return V(b.shift+x*b.thick,b.c*h-b.s*k,b.s*h+b.c*k)
-   end
-   local function wall(lo,hi,key)
-    for _,x in ipairs({-1,1})do
-     local a,c=corner(x,lo,-1),corner(x,hi,-1)
-     local d,e=corner(x,hi,1),corner(x,lo,1)
-     if x<0 then quad(key,e,d,c,a)else quad(key,a,c,d,e)end
-    end
-    for _,t in ipairs({-1,1})do
-     quad('iron',corner(-1,lo,t),corner(-1,hi,t),corner(1,hi,t),corner(1,lo,t))
-    end
-   end
-   local j=b.lo+34
-   wall(b.lo,j,'basalt');wall(j,j+11,'ice')
-   wall(j+11,b.hi-47,b.index%3==0 and 'slate' or 'shale')
-   wall(b.hi-47,b.hi,'char')
-   for _,h in ipairs({b.lo,b.hi})do
-    quad(h==b.lo and 'teal' or 'iron',corner(-1,h,-1),corner(1,h,-1),corner(1,h,1),corner(-1,h,1))
-   end
-   -- Fracture lines and beveled, inlaid mineral strata on both faces.
-   local r=j+29
-   for _,x in ipairs({-1.002,1.002})do
-    for k=-1,1,2 do
-     local a,c=corner(x,r,.14*k),corner(x,r,.87*k)
-     local d=corner(x,b.hi-53,.87*k)
-     tri('basalt',a,c,d)
-     tri('iron',a,d,corner(x,r+19,.09*k))
+   local ox,oy=b.index%4*384,b.index//4*192
+   for face,chart in ipairs(charts)do
+    local fixed=face%2==1 and -1 or 1
+    local rows=face<=4 and 6 or 1
+    for j=0,rows do
+     for i=0,1 do
+      local u,w=i*2-1,j/rows*2-1
+      local x,t,r
+      if face<=2 then x,t,r=fixed,u,w
+      elseif face<=4 then x,t,r=u,fixed,w
+      else x,t,r=w,u,fixed end
+      local h=b.lo+(b.hi-b.lo)*(.5+.5*r)
+      local k=t*h*b.slope
+      local n=#p
+      p[n+1]=V(b.shift+x*b.thick,b.c*h-b.s*k,b.s*h+b.c*k)
+      uv[n+1]={X=(ox+chart[1]+1.5+i*(chart[3]-3))/1536,
+               Y=(oy+chart[2]+1.5+j/rows*(chart[4]-3))/1536}
+      if i==1 and j>0 then
+       local a,c,d,e=n-3,n-2,n,n-1
+       local m=#idx
+       idx[m+1],idx[m+2],idx[m+3],idx[m+4],idx[m+5],idx[m+6]=a,c,d,a,d,e
+       idx[m+7],idx[m+8],idx[m+9],idx[m+10],idx[m+11],idx[m+12]=a,d,c,a,e,d
+      end
+     end
     end
    end
   end
-  v.arch=finish()
-  pose(v.arch,g.x,g.y,g.z,g.tilt)
+  return p,idx,uv
+ end
+ local function halo(v,g)
+  local p,idx,uv=A.stoneMesh(g)
+  local arch=group(v.w,v.root,true)
+  arch:CreateMeshSection(0,p,idx,{},uv,{},{},false)
+  skin(v,arch,'arch')
+  v.triangles=v.triangles+#idx/6
+  v.arch=arch
+  pose(arch,g.x,g.y,g.z,g.tilt)
  end
  -- A distant parent planet, outside the playable atmosphere. Its rings
  -- orbit in the same 3D frame as the terrain and remain behind the peaks.

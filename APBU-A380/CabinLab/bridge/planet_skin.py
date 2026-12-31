@@ -42,9 +42,27 @@ def texture(name, data, width, height):
                 colors.append(round(fill + (ch - fill) * value))
     for i in range(16):
         colors.extend((45 + 14*i, 16 + 10*i, 47 + 12*i))
+    return indexed_png(data, width, height, colors)
+
+
+def indexed_png(data, width, height, colors):
+    if len(colors) != 768 or len(data) != width*height:
+        raise ValueError("Invalid indexed texture")
     rows = b"".join(b"\0"+data[k:k+width] for k in range(0, len(data), width))
     return (b"\x89PNG\r\n\x1a\n" + block(b"IHDR", pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0))
             + block(b"PLTE", colors) + block(b"IDAT", zlib.compress(rows)) + block(b"IEND", b""))
+
+
+def arch_texture(data):
+    colors = bytearray()
+    # Basalt, weathered iron, exposed edges, oxidised copper, luminous veins.
+    for tone in ((131, 133, 143), (178, 128, 89), (196, 179, 145), (55, 160, 163)):
+        for i in range(56):
+            colors.extend(round(lo + (hi-lo) * (i/55)**.91)
+                          for lo, hi in zip((10, 14, 24), tone))
+    for i in range(32):
+        colors.extend((39 + 4*i, 153 + 3*i, 159 + 3*i))
+    return indexed_png(data, 1536, 1536, colors)
 
 
 def oral_light():
@@ -102,4 +120,7 @@ def bake():
         with ThreadPoolExecutor(max_workers=3) as pool:
             maps = list(pool.map(render, enumerate(forms)))
         maps.append("oral='" + oral_light().hex() + "'")
+        raw = folder / "arch.bin"
+        subprocess.run([tool, "--arch", raw], check=True, cwd=folder)
+        maps.append("arch='" + arch_texture(raw.read_bytes()).hex() + "'")
     return "local awakeCatalogue=[[" + src + "]]\nlocal awakeMaps={\n" + ",\n".join(maps) + "\n}\n"
