@@ -12,23 +12,29 @@ import snapshots
 LAYOUTS = {"02": "cd0b935328ca", "05": "19e6344ce10b"}
 
 
-def package(version="02"):
+def package(version="02", *, awake=False):
     repo = launch.root.parents[1]
     folder = launch.root / "multiplayer"
     credits = repo / "A380-Studio/reference"
     layout = next(v for v in snapshots.saved() if v["id"] == version)
     if snapshots.sig(layout) != LAYOUTS[version]:
         raise ValueError(f"Unexpected R17 layout {version}")
-    dest = repo / f"out/A380-Native-Coop-{version}-R17.zip"
+    edition = "Awake" if awake else "R17"
+    dest = repo / f"out/A380-Native-Coop-{version}-{edition}.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)
         lua = root / "crew.lua"
-        launch.build(layout, lua, 3, crew_dir=root)
+        launch.build(layout, lua, 3, crew_dir=root, awake=awake)
         dll = root / "CabinLabCrew.dll"
         script = (folder / "start.ps1").read_text("utf-8-sig")
-        script = script.replace("@LAYOUT@", version)
         readme = (folder / "README.md").read_text("utf-8")
+        if awake:
+            readme = readme.replace("A380-Native-Crew", "A380-Awake-Crew")
+            readme = (folder / "Awake.md").read_text("utf-8").rstrip() + "\n\n" + readme
+        if script.count("@EDITION@") != 1:
+            raise ValueError("Check the kit edition and isolated data directory")
+        script = script.replace("@LAYOUT@", version).replace("@EDITION@", edition)
         readme = readme.replace("02 布局", f"{version} 布局").replace("A380-Native-Coop-02-R17.zip", dest.name)
         audio = (launch.root / "src/deckAudio.ps1").read_text("utf-8-sig")
         if script.count("# @DECK_AUDIO@") != 1:
@@ -56,4 +62,6 @@ def package(version="02"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--layout", choices=LAYOUTS, default="02")
-    package(parser.parse_args().layout)
+    parser.add_argument("--awake", action="store_true", help="Build the separate alien terrain flight")
+    args = parser.parse_args()
+    package(args.layout, awake=args.awake)

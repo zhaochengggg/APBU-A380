@@ -18,6 +18,9 @@
 #include "layer_fit.hpp"
 #include "fixed_cargo.hpp"
 #include "flight.hpp"
+#ifdef CABINLAB_AWAKE
+#include "awake.hpp"
+#endif
 
 // Read-only operands for the passenger surface lookup in surfaces.asm.
 extern "C" {
@@ -68,6 +71,9 @@ bool configure() {
         !cabinDoors::matches(base) || !space27472029::matches(base) || !cargo27472029::matches(base) ||
         !events::matches(base) || !birds::matches(base) || !fixedCargo::matches(base) ||
         !flight::matches(base)) return false;
+#ifdef CABINLAB_AWAKE
+    if (!awake::matches(base)) return false;
+#endif
 
     // Two plane-local tables in the writable gameplay data section.
     // The same ten indices are used by icing, leaks and repairs.
@@ -135,6 +141,11 @@ bool configure() {
     static_assert(3072+sizeof birdLayout<=4096);
     const auto birdTable=reinterpret_cast<BirdLayout*>(seats+768);
     memcpy(birdTable,&birdLayout,sizeof birdLayout);
+#ifdef CABINLAB_AWAKE
+    static_assert(fixedCargo::Entries*16<=256);
+    auto awakeSlots=reinterpret_cast<byte*>(seats)+8192+256;
+    awake::prepare(base,awakeSlots);
+#endif
     DWORD prev;
     if (!VirtualProtect(seats,4096,PAGE_READONLY,&prev) ||
         !fixedCargo::prepare(base,reinterpret_cast<byte*>(seats)+8192)) {
@@ -155,6 +166,9 @@ bool configure() {
     int rowOffset = int(reinterpret_cast<uintptr_t>(seats+capacity) - uintptr_t(base+routeRows+7));
     constexpr auto hintPage=flight::autoHint & ~0xfff, lessonPage=flight::lessonHint & ~0xfff;
     constexpr std::size_t pages[] = {hintPage,lessonPage,0x4aa0000,0x4aa1000,0x4a4d000,0x4a53000,0x4a58000,0x4a73000,
+#ifdef CABINLAB_AWAKE
+        0x497f000,0x498a000,0x498c000,0x498d000,0x498e000,
+#endif
         0x4a02000,0x4a10000,0x4a11000,0x4a17000,0x4a21000,0x4a29000,
         0x4b1e000,0x4b1f000,0x4b20000,0x4b25000,0x4b26000,
         0x4917000,0x4918000,0x491e000,0x4920000,0x4929000,0x4941000,
@@ -177,6 +191,9 @@ bool configure() {
         cargo27472029::fit(base,reinterpret_cast<CargoSpace*>(seats+1280),initialCargo);
         fixedCargo::install(base,reinterpret_cast<byte*>(seats)+8192);
         flight::fit(base,controls);
+#ifdef CABINLAB_AWAKE
+        awake::fit(base,awakeSlots);
+#endif
         CabinGateDecision=base+decide;
         const int relative=int(uintptr_t(gateSlot)-uintptr_t(base+gateTick+6));
         base[gateTick]=0xff; base[gateTick+1]=0x15;

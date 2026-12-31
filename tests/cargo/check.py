@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding|awake]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
-    "flight": (), "basin": (), "gust": (), "boarding": (),
+    "flight": (), "basin": (), "gust": (), "boarding": (), "awake": (),
     "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
@@ -34,7 +34,7 @@ HASHES = {
 STOP = ("[A38] JOIN_FAIL", "[A38] GRID_FAIL", "[A38] FIXED_FAIL", "[A38] EXCEPTION", "[A38] MP_ERROR", "[A38] MP_INPUT_ERROR",
         "[A38] MP_LEFT", "[A38] MP_PUBLIC", "[A38] MP_MISMATCH", "[A38] MP_UPDATE_RETRY",
         "[A38] MP_CARGO_MISMATCH", "[A38] MP_CARGO_REPROJECT", "Error executing Lua script",
-        "LUA_ERRRUN", "Ref was not function", "[A38] BOARD_ERROR")
+        "LUA_ERRRUN", "Ref was not function", "[A38] BOARD_ERROR", "[A38] AW_ERROR")
 
 
 def require(ok, message):
@@ -54,10 +54,12 @@ def load_kit(path, case):
         launcher = z.read("start.ps1").decode("utf-8-sig")
         hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
         require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
+        if case == "awake":
+            require(b"function Deck.awake(" in lua and b"AwakeSwallow" in lib, "expected --awake kit")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
     source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "boarding":"../boarding.lua",
               "events":"../events.lua", "layers":"../layers.lua", "flight":"../flight.lua",
-              "basin":"../flight.lua", "gust":"../turbulence.lua"}.get(case, "concurrent.lua")
+              "basin":"../flight.lua", "gust":"../turbulence.lua", "awake":"../awake.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
     return preamble + lua + b'\n' + probe.encode() + b'\n', lib
 
@@ -481,6 +483,8 @@ def main():
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
         if case=='boarding':
             done='[A38] BOARD_DONE '
+        if case=='awake':
+            done='[A38] AW_DONE '
         if case in ('flight','basin'):
             done='[A38] FLT_END '
         if case=='gust':
@@ -516,7 +520,21 @@ def main():
         require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='boarding':
+    if case=='awake':
+        require('[A38] AW_THROAT ' in host.text and '[A38] AW_HIT swallow ' in host.text,
+                'expected a real throat crossing before the crash')
+        require('[A38] AW_HIT ' not in guest.text, 'guest applied a collision')
+        outcomes = []
+        for side,log in logs.items():
+            require('[A38] AW_DONE '+side in log, 'incomplete flight check')
+            require('[A38] AW_VIEW '+side+' 82373 1 ' in log, 'missing local chase')
+            require('[A38] AW_CRASH '+side+' swallow' in log, 'missing replicated crash')
+            row=log.split('[A38] AW_DONE '+side+' ',1)[1].splitlines()[0]
+            require('飞机被苏醒的星球吞噬了' in row and int(row.split()[0])<0, 'missing game result')
+            outcomes.append(row)
+        require(outcomes[0]==outcomes[1], 'flight outcomes differ')
+        print('PASS awake: same active crater, swallow and settlement on both peers')
+    elif case=='boarding':
         require('[A38] BOARD_MANUAL 2' in host.text, 'manual check after stop failed')
         require(len(set(re.findall(r'\[A38\] REG_ROUTE (\d+) ',host.text)))==9, 'seat mismatch')
         for side,log in logs.items():

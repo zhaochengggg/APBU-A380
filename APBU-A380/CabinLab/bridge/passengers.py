@@ -72,7 +72,7 @@ def aircraft(plan):
     config += vectors("mounts", mounts, 2)
     return config+door_stations(plan)+ladders(plan)+envelope(plan)+event_header(plan)+layer_header(plan)+bird_header(plan)+cargo_header(plan)
 
-def compile_gate(plan, multiplier, folder, *, crew=False):
+def compile_gate(plan, multiplier, folder, *, crew=False, awake=False):
     if type(multiplier) is not int or multiplier not in (1,2,3):
         raise ValueError("载客倍率只能是 1、2 或 3")
     order = boarding_order(plan)
@@ -102,6 +102,8 @@ def compile_gate(plan, multiplier, folder, *, crew=False):
             subprocess.run([assembler, "/nologo", "/c", f"/Fo{source}.obj", root/f"native/{source}.asm"],
                            env=env, cwd=tmp, check=True)
         defines = ["/DCABINLAB_CREW"] if crew else []
+        if awake:
+            defines.append("/DCABINLAB_AWAKE")
         subprocess.run([compiler,*defines,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
                         "/I.",root/"native/passengers.cpp",*[f"{s}.obj" for s in frames],"/link","/INCREMENTAL:NO","/OUT:gate.dll",
                         "/IMPLIB:gate.lib","onecore.lib"],env=env,cwd=tmp,check=True)

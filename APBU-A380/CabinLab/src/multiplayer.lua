@@ -303,6 +303,7 @@ local function update()
  end
  Boarding.update(g,t,m,m.pads[BOARD])
  Deck.update(g,t,m)
+ if Deck.awake then Deck.awake(m,t)end
  if t>=(m.reportAt or 0)then
   m.reportAt=t+6
   out('MP_READY',m.host and 'host' or 'client',#(FindAllOf('TJCrew')or{}),m.s.Phase,vec(loc(station(1))),vec(loc(c)),pc:IsMoveInputIgnored(),pc:IsLookInputIgnored())

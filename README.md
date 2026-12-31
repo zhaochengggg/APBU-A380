@@ -25,6 +25,8 @@ python APBU-A380/CabinLab/bridge/package_mp.py --layout 05
 
 05 输出为 `out/A380-Native-Coop-05-R17.zip`，保留 02 作为默认布局。联机时所有人需用同一布局和版本。快照保留了早期名称“折返梯 · 8 + 12 座”，实际人数由座位部件计算。快照只保存布局，不含游戏进度。
 
+**[裂壳 · 异星航路](docs/awake.md)** 是以 05 为基线的独立实验版。运行 `python APBU-A380/CabinLab/bridge/package_mp.py --layout 05 --awake` 生成 `out/A380-Native-Coop-05-Awake.zip`。两座机场之间由程序生成大裂谷、陡壁和多级撞击坑。六种星体中，每趟会有一颗从巢坑里升起追逐飞机。只支持 27472029。启动器会优先校验旧版机组副本并另建目录。见[玩法和启动说明](APBU-A380/CabinLab/multiplayer/Awake.md)。
+
 R16.3 将自动驾驶的禁用半径从 9 公里缩短到 1 公里。自动进近仍在高度 100 米或剩余 1 公里时交还操纵，以先到者为准。支持直接瞄准中央面板，滚轮预选、中键确认、右键解除。无需 Insert。手飞时，手动收油或加油会自动解除 SPD，保留速度预选值。
 
 R15.1 移植了 [BIT-ZY FlightDeck R13](https://github.com/BIT-ZY/APBU-A380-FlightDeck/tree/000d6f49352aa179d261279ac44cf7382236916b) 的整套九屏仪表。左右各有主飞行屏、配载图、进近屏和气象屏，中央共用预选和管制面板。保留本项目 R13 风挡、原生航图、警告灯和操作件。故障由游戏原样播报与显示。主屏按 FlightDeck 的排版显示速度（节）、AP、航向和高度（米）。断电时熄屏。

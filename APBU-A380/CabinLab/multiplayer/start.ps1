@@ -5,7 +5,9 @@
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $utf=[Text.UTF8Encoding]::new($false)
-$root=Join-Path $env:LOCALAPPDATA 'A380-Native-Crew\27472029'
+$awake='@EDITION@' -eq 'Awake'
+$baseline=Join-Path $env:LOCALAPPDATA 'A380-Native-Crew\27472029'
+$root=if($awake){Join-Path $env:LOCALAPPDATA 'A380-Awake-Crew\27472029'}else{$baseline}
 $game=Join-Path $root 'lab'
 $relative='TrashJet\Binaries\Win64'
 $bin=Join-Path $game $relative
@@ -25,6 +27,16 @@ function Assert-FileHash($Path,$Expected){
  }
 }
 function Find-InstalledDemo{
+ # Steam may have advanced to a newer build. An existing R17 lab has the
+ # original base files. Reuse those as a read-only source after validation.
+ if($awake){
+  $previous=Join-Path $baseline 'lab'
+  $candidate=Join-Path $previous "$relative\$exe"
+  if((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Get-CrewHash $candidate) -eq $demoHash){
+   Write-Host '已找到 27472029 版 A380 副本，将另建裂壳副本。'
+   return $previous
+  }
+ }
  $steam=(Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
  if($steam){
   $libraries=@($steam)
@@ -42,11 +54,17 @@ function Install-CrewCopy{
  if(Test-Path -LiteralPath $game){return}
  if(!$Demo){$Demo=Find-InstalledDemo}
  $Demo=(Resolve-Path -LiteralPath $Demo).Path
+ if($awake -and (Test-Path -LiteralPath "$Demo\$relative\$exe" -PathType Leaf) -and (Get-CrewHash "$Demo\$relative\$exe") -ne $demoHash){
+  throw '裂壳需要试玩版 27472029。当前副本版本不匹配，请使用已保留的 27472029 副本。未启动或修改此游戏。'
+ }
  Assert-FileHash "$Demo\$relative\$exe" $demoHash
  if($root.StartsWith($Demo+'\',[StringComparison]::OrdinalIgnoreCase)){throw '游戏源目录与目标目录不能重叠。'}
  # Only copy the base demo. The Steam installation may use a different
  # UE4SS build for TrashJetSaveMod. Never copy or edit those files.
  if(!$Loader){$Loader=Join-Path $PSScriptRoot 'UE4SS_v4.0.0.zip'}
+ if($awake -and !(Test-Path -LiteralPath $Loader) -and (Test-Path -LiteralPath "$baseline\UE4SS_v4.0.0.zip" -PathType Leaf)){
+  $Loader=Join-Path $baseline 'UE4SS_v4.0.0.zip'
+ }
  if(!(Test-Path -LiteralPath $Loader)){
   $Loader=Join-Path $root 'UE4SS_v4.0.0.zip'
   if(!(Test-Path -LiteralPath $Loader)){
@@ -67,7 +85,7 @@ function Install-CrewCopy{
  $stage=Join-Path $root ('install-'+[guid]::NewGuid().ToString('N'))
  [IO.Directory]::CreateDirectory($stage)|Out-Null
  foreach($folder in 'Engine','TrashJet'){
-  & robocopy.exe "$Demo\$folder" "$stage\$folder" /E /XJ /XD Saved Crashes Logs ue4ss /XF dwmapi.dll /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+  & robocopy.exe "$Demo\$folder" "$stage\$folder" /E /XJ /XD Saved Crashes Logs ue4ss /XF dwmapi.dll CabinLabCrew.dll /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
   if($LASTEXITCODE -ge 8){throw "无法复制游戏文件。请检查磁盘空间。$stage"}
  }
  foreach($f in 'TrashJet.exe','NOTICES.txt','SOUND_CREDITS.md'){
@@ -94,7 +112,8 @@ function Test-LocalIP([string]$ip){
  return $addr.ToString() -eq $ip -and $ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|100\.(6[4-9]|[789]\d|1[01]\d|12[0-7])\.)'
 }
 function Start-CrewGame{
- Write-Host 'A380  R17 / @LAYOUT@ 自动放行版    36 座 / 60 货位    所有人请使用同一份安装包' -ForegroundColor Cyan
+ $title=if($awake){'裂壳 / @LAYOUT@ 异星航路'}else{'R17 / @LAYOUT@ 自动放行版'}
+ Write-Host "A380  $title    36 座 / 60 货位    所有人请使用同一份安装包" -ForegroundColor Cyan
  $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
  Write-Host "联机版本号  $build    请确认每位玩家显示的版本号一致。" -ForegroundColor Cyan
  if(!$Mode){
