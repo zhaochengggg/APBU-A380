@@ -73,11 +73,40 @@ void verify(const Scene& s,const Atlas& tile) {
     assert(bmp.data.size()==54+4ull*tile.width()*tile.height()&&bmp.data[0]=='B'&&bmp.data[1]=='M');
     assert(!std::memcmp(mesh.data.data(),"RLF2",4));
 }
+// Cast a vertical line through the same triangles uploaded to the game.
+// A good survey value alone cannot rule out a mesh spanning the cut.
+float heightAt(const Atlas& tile,float x,float y) {
+    for(const auto& part:tile.pieces) {
+        const auto& v=part.vertices;
+        const auto& t=part.indices;
+        for(size_t i=0;i<t.size();i+=3) {
+            auto a=v[t[i]],b=v[t[i+1]],c=v[t[i+2]];
+            const float d=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);
+            const float u=((b.y-c.y)*(x-c.x)+(c.x-b.x)*(y-c.y))/d;
+            const float w=((c.y-a.y)*(x-c.x)+(a.x-c.x)*(y-c.y))/d;
+            if(u>=0&&w>=0&&u+w<=1)return u*a.z+w*b.z+(1-u-w)*c.z;
+        }
+    }
+    assert(false);
+    return -1;
+}
+void verifyCut(const Scene& s,const Atlas& tile) {
+    const float x=22575.3f,y=1414.1f;
+    const auto mesh=heightAt(tile,x,y);
+    const auto surface=relief(s,x,y);
+    const auto original=detail(s,x,y,Fines).z;
+    assert(std::fabs(mesh-surface)<10&&original-mesh>100);
+    const float pit=heightAt(tile,22110.8f,1312.8f);
+    const float peak=heightAt(tile,22817.6f,1467.0f);
+    assert(pit+70<mesh&&mesh+320<peak);
+    std::printf("Impact contact: mesh %.2f, survey %.2f, pre-impact %.2f m, pit %.2f, summit %.2f m\n",
+        mesh,surface,original,pit,peak);
+}
 }
 int main() {
     const Scene s{3,3,3,3,131,82373,45000,0,0,0};
     const auto a=bake(s,18800,21920),b=bake(s,21920,25040);
-    verify(s,a);verify(s,b);
+    verify(s,a);verify(s,b);verifyCut(s,b);
     for(int j=0;j<a.height();j++) {
         auto last=&a.pixels[4*((j+1)*a.width()-1)],first=&b.pixels[4*j*b.width()];
         assert(!std::memcmp(last,first,4));

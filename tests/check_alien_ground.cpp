@@ -10,15 +10,27 @@ static void check_morphology() {
     const unsigned k=unsigned(s.seed)*2654435761u+unsigned(s.dayCode);
     const float cx=nursery(s.dest)+6700,cy=1000+620*hash(0,0,k+21),r=1700+510*hash(0,3,k+43);
     const float peak=relief(s,cx-.047f*r,cy+.051f*r);
-    int annulus=0,bright=0;
+    int annulus=0,cuts=0,unpainted=0,raised=0,bright=0;
     for(int j=0;j<32;j++) {
         const float t=6.2831853f*float(j)/32;
         const auto point=[&](float u) {return landform(s,cx+r*u*std::cos(t),cy+r*u*std::sin(t));};
         const auto floor=point(.33f),rim=point(1);
         if(peak-floor.z>370 && rim.z-floor.z>660)++annulus;
-        if(rim.chalk>.30f)++bright;
+        // Compare with the surface before the basin existed. A pale
+        // ring painted over exposed bedrock is itself a regression.
+        const auto before=detail(s,cx+r*std::cos(t),cy+r*std::sin(t),Basin);
+        if(before.z-rim.z>350) {
+            ++cuts;
+            if(rim.chalk<.25f)++unpainted;
+        }
+        if(rim.z-before.z>300) {
+            ++raised;
+            if(rim.chalk>.30f)++bright;
+        }
     }
-    assert(annulus>=26 && bright>=23);
+    assert(annulus>=26);
+    assert(cuts>=10&&raised>=12&&unpainted+bright>=23);
+    assert(5*unpainted>=4*cuts&&5*bright>=4*raised);
     // Several kilometres of connected floor with steep scarps to each
     // side. Allow local tributaries, ejecta and small fresh impacts.
     int banks=0,steep=0;
@@ -39,8 +51,9 @@ static void check_morphology() {
         }
     }
     assert(banks>=70 && steep>=60);
-    std::printf("complex rim %d/32, pale crest %d/32, high banks %d/100, steep walls %d/100\n",
-                annulus,bright,banks,steep);
+    std::printf("complex rim %d/32, bare cuts %d/%d, pale deposits %d/%d, "
+                "high banks %d/100, steep walls %d/100\n",
+                annulus,unpainted,cuts,bright,raised,banks,steep);
 }
 
 int main() {
@@ -101,6 +114,17 @@ int main() {
             assert(base!=relief(s,cx,0));
             s.seed--;
             assert(base==relief(s,cx,0));
+        }
+    }
+    // The narrow crest of a new deposit lay between the coarse samples
+    // on these two legs. Check the neighbourhood on the 10 m survey grid.
+    for(int seed:{3064,3068}){
+        const float dest=seed==3064?81840.f:45000.f;
+        Scene approach={3,3,3,seed%7,131,seed,dest,0,0,0};
+        for(int d=8600;d<=10100;d+=10)for(int y=-100;y<=100;y+=10) {
+            const float z=relief(approach,dest-d,float(y));
+            descent=std::fmin(descent,.16f*d-z);
+            assert(.16f*d-z>110);
         }
     }
     Scene ridge={3,2,3,6,131,82373,81840,42121,2050,3};

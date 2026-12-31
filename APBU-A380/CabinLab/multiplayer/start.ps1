@@ -5,9 +5,9 @@
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $utf=[Text.UTF8Encoding]::new($false)
-$awake='@EDITION@' -eq 'Relief'
+$awake='@EDITION@' -eq 'Impact'
 $baseline=Join-Path $env:LOCALAPPDATA 'A380-Native-Crew\27472029'
-$root=if($awake){Join-Path $env:LOCALAPPDATA 'A380-Relief-Crew\27472029'}else{$baseline}
+$root=if($awake){Join-Path $env:LOCALAPPDATA 'A380-Impact-Crew\27472029'}else{$baseline}
 $game=Join-Path $root 'lab'
 $relative='TrashJet\Binaries\Win64'
 $bin=Join-Path $game $relative
@@ -30,11 +30,11 @@ function Find-InstalledDemo{
  # Steam may have advanced to a newer build. An existing R17 lab has the
  # original base files. Reuse those as a read-only source after validation.
  if($awake){
-  foreach($copy in $baseline,(Join-Path $env:LOCALAPPDATA 'A380-Awake-Crew\27472029')){
+  foreach($copy in $baseline,(Join-Path $env:LOCALAPPDATA 'A380-Relief-Crew\27472029'),(Join-Path $env:LOCALAPPDATA 'A380-Awake-Crew\27472029')){
    $previous=Join-Path $copy 'lab'
    $candidate=Join-Path $previous "$relative\$exe"
    if((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Get-CrewHash $candidate) -eq $demoHash){
-    Write-Host '已找到 27472029 版 A380 副本，将另建岩层版副本。'
+    Write-Host '已找到 27472029 版 A380 副本，将另建撞击地貌版副本。'
     return $previous
    }
   }
@@ -114,7 +114,7 @@ function Test-LocalIP([string]$ip){
  return $addr.ToString() -eq $ip -and $ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|100\.(6[4-9]|[789]\d|1[01]\d|12[0-7])\.)'
 }
 function Start-CrewGame{
- $title=if($awake){'裂壳 / @LAYOUT@ 岩层版'}else{'R17 / @LAYOUT@ 自动放行版'}
+ $title=if($awake){'裂壳 / @LAYOUT@ 撞击地貌版'}else{'R17 / @LAYOUT@ 自动放行版'}
  Write-Host "A380  $title    36 座 / 60 货位    所有人请使用同一份安装包" -ForegroundColor Cyan
  $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
  Write-Host "联机版本号  $build    请确认每位玩家显示的版本号一致。" -ForegroundColor Cyan
@@ -178,7 +178,10 @@ function Start-CrewGame{
 $lock=[Threading.Mutex]::new($false,'Local\A380NativeCrew_27472029')
 try{
  try{$owned=$lock.WaitOne(0)}catch [Threading.AbandonedMutexException]{$owned=$true}
- if(!$owned -or (Get-Process -Name TrashJet-Win64-Shipping -ErrorAction SilentlyContinue)){throw '请先关闭已经运行的试玩版和启动器。'}
+ # A first-time, prepare-only copy writes exclusively to a new directory.
+ # Actual play and updates to an existing copy still require a clean exit.
+ $freshCopy=$awake -and $PrepareOnly -and !(Test-Path -LiteralPath $root)
+ if(!$owned -or (!$freshCopy -and (Get-Process -Name TrashJet-Win64-Shipping -ErrorAction SilentlyContinue))){throw '请先关闭已经运行的试玩版和启动器。'}
  foreach($d in $root,"$root\profile","$root\research"){[IO.Directory]::CreateDirectory($d)|Out-Null}
  $luaHash='@LUA_HASH@'
  $dllHash='@DLL_HASH@'

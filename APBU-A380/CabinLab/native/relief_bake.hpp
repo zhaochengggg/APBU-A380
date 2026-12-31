@@ -139,7 +139,7 @@ public:
 // A low sun skims the blocks. Sample long cast shadows and sky exposure on
 // a separate route-aligned grid, including the neighbouring tile. No scan
 // depends on which tile was requested first.
-struct Light {float sun,sky;};
+struct Light {float sun,sky,curvature;};
 struct Horizon {
     static constexpr int step=40, margin=120, bottom=-radius/step, top=radius/step;
     int w;
@@ -158,7 +158,7 @@ struct Horizon {
             }
         for(int y=bottom-1;y<=top+1;y++)for(int x=-1;x<=w-2;x++){
             const float h=at(x,y);
-            float direct=1,open=0;
+            float direct=1,open=0,bend=0;
             for(int d=1;d<margin;d+=1+d/9) {
                 const int q=(d*3+2)/5;
                 const float gap=(h+float(31*d)-at(x-d,y-q))/(48+float(d)*2.5f);
@@ -170,10 +170,11 @@ struct Horizon {
                 for(int t:{1,3,7,16,35}) {
                     const float slope=(at(x+i*t,y+j*t)-h)/float(t*step);
                     cap=std::max(cap,slope);
+                    if(t<=7)bend-=std::clamp(slope,-1.4f,1.4f);
                 }
                 open+=1/(1+cap*(i&&j?.56f:.8f));
             }
-            table[(y-bottom+1)*w+x+1]={direct,open*.125f};
+            table[(y-bottom+1)*w+x+1]={direct,open*.125f,std::clamp(bend*.046f,-.31f,.32f)};
         }
     }
     Light sample(int x,float y)const {
@@ -184,7 +185,7 @@ struct Horizon {
         auto interp=[=](float Light::*k) {
             return lerp(lerp(p[0].*k,p[1].*k,a),lerp(p[w].*k,p[w+1].*k,a),b);
         };
-        return {interp(&Light::sun),interp(&Light::sky)};
+        return {interp(&Light::sun),interp(&Light::sky),interp(&Light::curvature)};
     }
 };
 inline float fract(float v){return v-std::floor(v);}
@@ -198,7 +199,7 @@ inline float ridged(float u,float v,unsigned s,float p,float q) {
 inline float pocks(float x,float y,unsigned s,float rough) {
     const float u=(x+y*.51f)/153,v=(y-x*.51f)/153;
     const int i=int(std::floor(u)),j=int(std::floor(v));
-    if(hash(i,j,s)<.49f)return 0;
+    if(hash(i,j,s)<.595f)return 0;
     const float a=fract(u)-.34f-.32f*hash(i,j,s+1);
     const float b=fract(v)-.34f-.32f*hash(i,j,s+2);
     const float r=.074f+.16f*sq(hash(i,j,s+3));
@@ -237,7 +238,12 @@ inline Grain grain(const Survey& g,int x,float y,unsigned s) {
     const float reliefScale=.31f+.75f*wind+.54f*rock+1.34f*cap;
     float rough=(.44f*speck+1.24f*chip+2.1f*ridge(rock)-1.6f)*reliefScale+1.6f*wind+1.16f*band;
     rough*=1-.6f*basin;
-    rough+=pocks(u,v,s+56,chip)*(1-.65f*cap);
+    // Dust-scale pits belong to accumulated fines. Suppress their rims
+    // on bare scarps, even if the downslope side touches a flat shelf.
+    const float dx=lerp(lr.z-ll.z,ur.z-ul.z,b)/grid;
+    const float dy=lerp(ul.z-ll.z,ur.z-lr.z,a)/grid;
+    const float blanket=1-smooth(.0324f,.3025f,dx*dx+dy*dy);
+    rough+=pocks(u,v,s+56,chip)*(1-.65f*cap)*blanket;
     return {z,z+rough,cap,basin,band,grit,dust};
 }
 
@@ -279,10 +285,16 @@ inline void paint(const Survey& g,Atlas& t,int first,int last) {
             const float strata=(p.band-.45f)*(.078f+.28f*steep);
             const float albedo=std::clamp(1+strata+.182f*p.chip+.18f*(p.dust-.5f),.72f,1.34f);
             float red=lerp(104,166,iron),green=lerp(109,121,iron),blue=lerp(105,82,iron);
-            red=lerp(red,76,p.basin);green=lerp(green,89,p.basin);blue=lerp(blue,95,p.basin);
+            const float fines=p.basin*(1-.65f*steep);
+            red=lerp(red,76,fines);green=lerp(green,89,fines);blue=lerp(blue,95,fines);
             red=lerp(red,192,lightRock);green=lerp(green,169,lightRock);blue=lerp(blue,139,lightRock);
             const float sun=sky.sun*(.62f*std::sqrt(facing)+.31f*facing);
-            const float diffuse=(.47f+.22f*sky.sky)*(.7f+.3f*nz)*(.78f+.22f*facing);
+            // Skylight still describes the cut faces inside long cast
+            // shadows. Curvature comes from the same local horizon survey.
+            const float side=sat((.8f-.53f*a-.79f*b)*.85f*nz);
+            const float bounce=(1-sky.sun)*(.118f+.54f*side)*sky.sky;
+            const float diffuse=((.31f+.47f*sky.sky)*(.6f+.4f*nz)*(.73f+.27f*facing)
+                +bounce)*(1+.87f*sky.curvature);
             auto display=[&](float value,float warmth,float tint,float haze){
                 const float f=value*albedo*(sun*warmth+diffuse*tint)*(.43f+.57f*ao);
                 return Byte(std::clamp(.59f*f+haze,32.f,243.f));
