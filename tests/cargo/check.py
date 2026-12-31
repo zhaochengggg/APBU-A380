@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
-    "flight": (), "basin": (),
+    "flight": (), "basin": (), "gust": (),
     "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
@@ -55,7 +55,9 @@ def load_kit(path, case):
         hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
         require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
-    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "events":"../events.lua", "layers":"../layers.lua", "flight":"../flight.lua", "basin":"../flight.lua"}.get(case, "concurrent.lua")
+    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua",
+              "events":"../events.lua", "layers":"../layers.lua", "flight":"../flight.lua",
+              "basin":"../flight.lua", "gust":"../turbulence.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
     return preamble + lua + b'\n' + probe.encode() + b'\n', lib
 
@@ -350,6 +352,46 @@ def verify_spills(logs):
     print('PASS spills: both decks, lavatory, water propagation, four mop credits and peer cleanup')
 
 
+def verify_gust(logs):
+    from math import sin
+    require('[A38] GUST_PEER ' in logs['guest'], 'missing replicated turbulence')
+    frames=[list(map(float,line.split('[A38] GUST_FRAME ',1)[1].split()))
+            for line in logs['host'].splitlines() if '[A38] GUST_FRAME ' in line]
+    require(len(frames)>30,'missing gust samples')
+    # Remove pilot response from the measured angles, then compare to
+    # the original waves at the actual simulation time (before the jolt).
+    samples=0
+    for a,b in zip(frames,frames[1:]):
+        t,age,dt,turb,r,p,rr,pr=b[:8]
+        if not .1<age<1.32 or dt<=0 or abs(t-a[0]-dt)>.00005:
+            continue
+        roll=30*sin(3.1*t+.4)+21*sin(5.3*t+2)+22*(.6*sin(1.9*t+1.3)+sin(.7*t))
+        pitch=13*sin(2.7*t+1.1)+7.8*sin(4.9*t)+10*(.5*sin(1.3*t)+sin(.5*t+2))
+        require(abs((r-a[4])/dt-rr-.8*turb*roll*.45)<.01,'gust roll mismatch')
+        require(abs((p-a[5])/dt-pr-.8*turb*pitch*.65)<.01,'gust pitch mismatch')
+        samples+=1
+    require(samples>=10,'not enough uncontaminated samples')
+    pocket=max(frames,key=lambda row:row[11])
+    power=pocket[10]
+    require(power>0 and abs(pocket[11]/power-49)<.02,'air pocket not at 70%')
+    require(abs(pocket[12]-(1.25+.6*power)*.7)<.001,'pocket load mismatch')
+    require(frames[-1][11:13]==[0,0],'pocket did not recover')
+    regular=next((b[13]-a[13] for a,b in zip(frames,frames[1:]) if b[14]!=a[14]),0)
+    require(min(abs(regular-v) for v in (.24,.4))<.001,'regular jolt severity changed')
+    # A saturated acceleration jolt may follow the initial pocket shake.
+    # Validate it too when it occurs, keeping its native trigger optional.
+    expected=[regular,.3]
+    expected.extend(b[13]-a[13] for a,b in zip(frames,frames[1:])
+                    if a[11]>0 and b[11]>0 and b[13]>a[13])
+    expected.append(.3+.25*power)
+    for side,log in logs.items():
+        marker=f'[A38] GUST_SHAKE {side} '
+        shakes=iter(float(line.split(marker,1)[1]) for line in log.splitlines() if marker in line)
+        for level in expected:
+            require(any(abs(v-level*.7)<.001 for v in shakes),f'{side}: missing shake {level*.7}')
+    print(f'PASS gust: {samples} wave samples, drop {pocket[11]/power:.2f} per unit, load and both cameras')
+
+
 def verify_flight(logs):
     for side,log in logs.items():
         checks = [line.split('[A38] ATTITUDE_CHECK ',1)[1].split() for line in log.splitlines()
@@ -421,6 +463,8 @@ def main():
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
         if case in ('flight','basin'):
             done='[A38] FLT_END '
+        if case=='gust':
+            done='[A38] GUST_DONE '
         if case=='spills':
             done='[A38] SPILL_DONE '
         if case=='layers':
@@ -452,7 +496,9 @@ def main():
         require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case in ('flight','basin'):
+    if case=='gust':
+        verify_gust(logs)
+    elif case in ('flight','basin'):
         if case=='basin':
             require('[A38] FLT_IN ' in host.text and '[A38] FLT_OUT ' in host.text, 'missing orbit')
             rollout=host.text.split('[A38] FLT_OUT ',1)[1].splitlines()[0].split()
