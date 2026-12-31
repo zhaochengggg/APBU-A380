@@ -21,6 +21,7 @@ function A380:create(p,s,c,pc,opts)
  return z
 end
 function A380:reset()
+ self.autoGate=false;self.pendingPax=nil;self.gateLock=nil
  self.hold:reset();self.lastCountAt=nil
  self.turn=self.turn+1
  self.people={};self.byActor={};self.scanAt=0;self.count=0;self.seated=0

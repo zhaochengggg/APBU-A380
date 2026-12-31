@@ -391,7 +391,7 @@ def run():
             code = player.read_text("utf-8")
             assert out.with_suffix(".lua").read_text("utf-8") in code
             modules = ("fit", "attach", "interaction", "hold", "systems", "overhead",
-                       "routing", "manifest", "operations", "instruments", "cabinOps", "flight", "deck", "live")
+                       "routing", "manifest", "operations", "instruments", "boarding", "cabinOps", "flight", "deck", "live")
             sequence = "\n".join((CABIN / "src" / (name + ".lua")).read_text("utf-8-sig")
                                  for name in modules)
             assert code.endswith(sequence)
@@ -407,13 +407,17 @@ def run():
                                for mask,tag in tags.items()}
             assert not re.search(r"spawn\([^,]+,\s*['\"]TJHazard", code)
             assert all(tag not in code for tag in ("EventQA", "SpillQA", "EVENT_DONE"))
-            # All nine instruments share one world-space render target.
-            # Continue rejecting any draw call outside that component.
+            # The panel and the physical boarding key share the same text
+            # helper. Neither may add a screen-space overlay.
             instruments = (CABIN / "src/instruments.lua").read_text("utf-8")
             assert code.count(instruments) == 1
             check_panels(instruments, data["plan"])
             assert "makePrompt" not in code and "K2_DrawText" not in code.replace(instruments, "")
             assert instruments.count(":K2_DrawText(") == 1
+            boarding = (CABIN / "src/boarding.lua").read_text("utf-8")
+            assert "g.s.GatePax" in boarding and "a.GateStage==2" in boarding
+            assert "K2_AttachToComponent(desk," in boarding and "AddToViewport" not in boarding
+            assert "ServerInteract(" not in boarding and "acceptNext()" in boarding
             for text in ("BeginDrawCanvasToRenderTarget", "EndDrawCanvasToRenderTarget",
                          "pcall(paint,cv.Canvas", "mesh:SetCollisionEnabled(0)",
                          "g.p.F", "m.zones", "m.cells", "v.targets"):

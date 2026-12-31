@@ -6,7 +6,8 @@ local base=38000
 local protocol='A380/N3/'..plan.signature..'/'..mpBuild
 local HELLO,REPORT,ESCAPE=1,2,3
 local BINS=ESCAPE
-local count=BINS+#plan.seats
+local BOARD=BINS+#plan.seats+1
+local count=BOARD
 assert(#Deck.commands<=#plan.seats,'Not enough co-op input channels')
 -- The game builds the day's queue during level startup, before the room
 -- polling loop sees a local pawn. Prime only a listen host, after the
@@ -102,7 +103,9 @@ function MP:command(c,id)
  end
  if not u or c.bLost or g.p.F.bCrashed or g.s.Phase>=6 then return end
  local t=now(g.s)
- if id>BINS then
+ if id==BOARD then
+  Boarding.press(g,c,t)
+ elseif id>BINS then
   -- The overhead-bin input is disabled while seated. Pilot controls
   -- use that mutually exclusive context without adding RPC stations.
   if valid(c.Seat)then
@@ -190,6 +193,9 @@ function MP:join(c,pc)
  initializeExistingCargo()
  model(self.p)
  out('MP_CLIENT',protocol,seats)
+end
+function MP:sendBoarding()
+ if valid(self.pads[BOARD])then self.game.c:ServerInteract(self.pads[BOARD])end
 end
 function MP:sendPilot(i)
  if Flight.pilot(self.game.c) and valid(self.pads[BINS+i]) then
@@ -295,6 +301,7 @@ local function update()
   m:inputs(t)
   g.systems(t,c,pc)
  end
+ Boarding.update(g,t,m,m.pads[BOARD])
  Deck.update(g,t,m)
  if t>=(m.reportAt or 0)then
   m.reportAt=t+6

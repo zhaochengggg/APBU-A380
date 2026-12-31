@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
-    "flight": (), "basin": (), "gust": (),
+    "flight": (), "basin": (), "gust": (), "boarding": (),
     "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
@@ -34,7 +34,7 @@ HASHES = {
 STOP = ("[A38] JOIN_FAIL", "[A38] GRID_FAIL", "[A38] FIXED_FAIL", "[A38] EXCEPTION", "[A38] MP_ERROR", "[A38] MP_INPUT_ERROR",
         "[A38] MP_LEFT", "[A38] MP_PUBLIC", "[A38] MP_MISMATCH", "[A38] MP_UPDATE_RETRY",
         "[A38] MP_CARGO_MISMATCH", "[A38] MP_CARGO_REPROJECT", "Error executing Lua script",
-        "LUA_ERRRUN", "Ref was not function")
+        "LUA_ERRRUN", "Ref was not function", "[A38] BOARD_ERROR")
 
 
 def require(ok, message):
@@ -55,7 +55,7 @@ def load_kit(path, case):
         hashes = [hashlib.sha256(blob).hexdigest() for blob in (lua, lib)]
         require(all(h in launcher for h in hashes), "kit hashes differ from launcher")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
-    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua",
+    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "boarding":"../boarding.lua",
               "events":"../events.lua", "layers":"../layers.lua", "flight":"../flight.lua",
               "basin":"../flight.lua", "gust":"../turbulence.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
@@ -479,6 +479,8 @@ def main():
         host.start(body,lib,port)
         ready='[A38] JOIN_READY both_stowed' if case=='late' else '[A38] MP_HOST '
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
+        if case=='boarding':
+            done='[A38] BOARD_DONE '
         if case in ('flight','basin'):
             done='[A38] FLT_END '
         if case=='gust':
@@ -514,7 +516,13 @@ def main():
         require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='gust':
+    if case=='boarding':
+        require('[A38] BOARD_MANUAL 2' in host.text, 'manual check after stop failed')
+        require(len(set(re.findall(r'\[A38\] REG_ROUTE (\d+) ',host.text)))==9, 'seat mismatch')
+        for side,log in logs.items():
+            require('[A38] BOARD_DONE '+side+' 9' in log, 'missing replicated gate completion')
+        print('PASS boarding: remote start/stop, manual admission, remote resume, 9 unique seats')
+    elif case=='gust':
         verify_gust(logs)
     elif case in ('flight','basin'):
         if case=='basin':

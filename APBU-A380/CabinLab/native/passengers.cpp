@@ -21,6 +21,9 @@
 
 // Read-only operands for the passenger surface lookup in surfaces.asm.
 extern "C" {
+    void CabinGateTick();
+    unsigned char CabinGateRequest = 0;
+    const void* CabinGateDecision = nullptr;
     extern const double MainDeckZ = geometry.mainFloor;
     extern const double WingRootZ = (faults[2]+faults[17])*.5;
     extern const double UnitZ = 1.0;
@@ -83,6 +86,11 @@ bool configure() {
     // read-only data for this layout, in range of both RIP-relative loads.
     constexpr std::size_t first = 0x4a4d28c, last = 0x4a4d306;
     constexpr std::size_t daily = 0x4a539a4;
+    // GatePax validation, queue reload and stock passport accept entry.
+    constexpr std::size_t gateTick = 0x4a58a84, decide = 0x4a4d1b0;
+    if (memcmp(base+0x4a58a54,"\x49\x8b\x86\xe8\x03\x00\x00\x80\xb8\x42\x09\x00\x00\x02\x74\x09",16) ||
+        memcmp(base+gateTick,"\x49\x8b\x9d\xb0\x03\x00\x00\x40\x32\xed",10) ||
+        memcmp(base+decide,"\x44\x88\x4c\x24\x20\x53\x55\x56\x57\x48\x83\xec\x78",13)) return false;
     constexpr std::size_t routeRows = 0x4a73947;
     constexpr std::size_t check[] = {0x4a4d250, 0x4a58c7d, 0x4a58cba};
     constexpr byte stockOffers[] = {0xb9,12,0,0,0,0x8d,4,0x45,1,0,0,0};
@@ -109,7 +117,11 @@ bool configure() {
     memcpy(seats+capacity,rowX,sizeof rowX);
     constexpr auto doorOffset=sizeof seatOrder+sizeof rowX;
     constexpr auto flightOffset=512-sizeof(flight::Settings);
-    static_assert(doorOffset+sizeof doorStations<=flightOffset && 512+sizeof geometry<=1536);
+    constexpr auto gateOffset=flightOffset-sizeof(&CabinGateTick);
+    static_assert(doorOffset+sizeof doorStations<=gateOffset && 512+sizeof geometry<=1536);
+    auto gateSlot=reinterpret_cast<byte*>(seats)+gateOffset;
+    const auto gateEntry=&CabinGateTick;
+    memcpy(gateSlot,&gateEntry,sizeof gateEntry);
     static_assert(flightOffset%alignof(flight::Settings)==0);
     const auto controls=reinterpret_cast<flight::Settings*>(reinterpret_cast<byte*>(seats)+flightOffset);
     memcpy(controls,&flight::settings,sizeof flight::settings);
@@ -165,6 +177,11 @@ bool configure() {
         cargo27472029::fit(base,reinterpret_cast<CargoSpace*>(seats+1280),initialCargo);
         fixedCargo::install(base,reinterpret_cast<byte*>(seats)+8192);
         flight::fit(base,controls);
+        CabinGateDecision=base+decide;
+        const int relative=int(uintptr_t(gateSlot)-uintptr_t(base+gateTick+6));
+        base[gateTick]=0xff; base[gateTick+1]=0x15;
+        memcpy(base+gateTick+2,&relative,sizeof relative);
+        base[gateTick+6]=0x90;
         events::fit(base,eventsTable);
         birds::fit(base,birdTable);
         space27472029::fit(base,cabinSpace);
@@ -195,6 +212,12 @@ bool configure() {
 extern "C" __declspec(dllexport) int CabinLabPassengers(void*) {
     static const bool active = configure();
     return active ? 1 : 0;
+}
+
+// Lua requests one decision on the game thread, never a persistent mode.
+extern "C" __declspec(dllexport) int CabinLabAcceptNext(void*) {
+    if (CabinGateDecision) CabinGateRequest=1;
+    return 0;
 }
 
 // One local player in the standalone lab. Only a complete, previously

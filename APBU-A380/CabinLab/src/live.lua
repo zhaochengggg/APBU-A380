@@ -23,6 +23,7 @@ play(function()
   end
   local t=now(s)
   game:keys(t);game:pulse(t)
+  Boarding.update(game,t)
   Deck.update(game,t)
   local elapsed=t-started
   if not shown and elapsed>=.55 then shown=true;state('LIVE_READY')end

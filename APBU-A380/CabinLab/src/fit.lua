@@ -158,6 +158,7 @@ local function fit(p,session)
    elseif k=='SM_TrolleyDock' then put(o,table.unpack(plan.dock))
    elseif k=='SM_CabinCam' then put(o,q.X,q.Y,q.Z+Z-28)
    end
+  elseif k=='SM_GatePodium' then A.podium=o
   elseif k=='SM_StairTruck' and math.abs(q.X-860)<2 then
    local d=plan.entry;local scale=plan.gate.scale
    o:SetWorldScale3D(V(1,scale,scale));put(o,d.x,d.y+2,d.z)

@@ -117,15 +117,18 @@ do
  local function offset(n,tol,negative,positive)
   return math.abs(n)<tol and '' or (n<0 and negative or positive)
  end
+ function Instruments.label(c,font,x,y,w,s,scale,col)
+  if s==''then return end
+  local size=c:K2_TextSize(font,s,{X=1,Y=1})
+  scale=math.min(scale,w/math.max(1,size.X))
+  c:K2_DrawText(font,s,{X=x,Y=y},{X=scale,Y=scale},col,0,clear,{X=0,Y=0},true,true,false,clear)
+ end
  local function paint(c,font,d)
   local function line(x,y,a,b,size,col)
    c:K2_DrawLine({X=x,Y=y},{X=a,Y=b},size,col)
   end
   local function label(x,y,w,s,scale,col)
-   if s==''then return end
-   local size=c:K2_TextSize(font,s,{X=1,Y=1})
-   scale=math.min(scale,w/math.max(1,size.X))
-   c:K2_DrawText(font,s,{X=x,Y=y},{X=scale,Y=scale},col,0,clear,{X=0,Y=0},true,true,false,clear)
+   Instruments.label(c,font,x,y,w,s,scale,col)
   end
   local function frame(x,y,w,h,b)
    for i,col in ipairs({colour(.21,.3,.34),colour(.058,.089,.11),colour(.018,.038,.052)})do

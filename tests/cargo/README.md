@@ -7,17 +7,19 @@
 在仓库根目录运行，使用新标签保留之前的日志。第二个位置参数是标签，第三个是本地编译的压缩包。
 
 ```powershell
-python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R16.3.zip all
-python -B tests/cargo/check.py $QaRoot trial2 out/A380-Native-Coop-02-R16.3.zip spills
-python -B tests/cargo/check.py $QaRoot trial3 out/A380-Native-Coop-02-R16.3.zip events
-python -B tests/cargo/check.py $QaRoot trial4 out/A380-Native-Coop-02-R16.3.zip layers
-python -B tests/cargo/check.py $QaRoot final1 out/A380-Native-Coop-02-R16.3.zip flight
-python -B tests/cargo/check.py $QaRoot alps1 out/A380-Native-Coop-02-R16.3.zip basin
-python -B tests/cargo/check.py $QaRoot gust1 out/A380-Native-Coop-02-R16.3.zip gust
+python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-02-R17.zip all
+python -B tests/cargo/check.py $QaRoot trial2 out/A380-Native-Coop-02-R17.zip spills
+python -B tests/cargo/check.py $QaRoot trial3 out/A380-Native-Coop-02-R17.zip events
+python -B tests/cargo/check.py $QaRoot trial4 out/A380-Native-Coop-02-R17.zip layers
+python -B tests/cargo/check.py $QaRoot final1 out/A380-Native-Coop-02-R17.zip flight
+python -B tests/cargo/check.py $QaRoot alps1 out/A380-Native-Coop-02-R17.zip basin
+python -B tests/cargo/check.py $QaRoot gust1 out/A380-Native-Coop-02-R17.zip gust
+python -B tests/cargo/check.py $QaRoot gate1 out/A380-Native-Coop-02-R17.zip boarding
 ```
 
 | 末尾参数 | 复查内容 |
 | --- | --- |
+| boarding | 第一天由队友在柜台瞄准并模拟 E 开启和停止，房主手动接下一本护照。队友重新开启后两人离开柜台，核对两端计数、9 个不同座号和自动复位。无图形模式不验实体键盘和画面 |
 | gust | 02 在空中布置固定乱流强度，提前首次阵风和气穴，比较原生逐帧姿态、下坠量、过载与两端镜头消息 |
 | flight | 02 副驾键盘预选高度、跨项滚一格速度并回传、手飞正打与反打、自动驾驶转向、原生 AUTO 在 1 公里外重接和圈内断开与拒绝接通、雪山短跑道前 770 米直线进近。比较房主和队友的原生飞行状态与 R16.3 仪表采样，包括 AP、轮、襟翼、跑道偏移和着陆报告。无图形模式不验画面 |
 | basin | 同一组转向检查，改从跑道前 4.8 公里开始，通过原生驾驶输入盘旋下降两圈并接地 |

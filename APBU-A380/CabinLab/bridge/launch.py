@@ -7,7 +7,7 @@ import snapshots as snap
 root=Path(__file__).resolve().parents[1]
 before=('common','labspawn')
 after=('fit','attach','interaction','hold','systems','overhead','routing','manifest',
-       'operations','instruments','cabinOps','flight','deck','live')
+       'operations','instruments','boarding','cabinOps','flight','deck','live')
 def select(versions,rate):
  import tkinter as tk
  from tkinter import ttk

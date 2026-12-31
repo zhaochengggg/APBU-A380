@@ -97,7 +97,7 @@ def compile_gate(plan, multiplier, folder, *, crew=False):
         assembler = shutil.which("ml64.exe",path=env["PATH"])
         if not assembler:
             raise RuntimeError("找不到 x64 MASM 编译器")
-        frames = ["cargo_frame", "surfaces", "layers", "flight"]
+        frames = ["cargo_frame", "surfaces", "layers", "flight", "boarding"]
         for source in frames:
             subprocess.run([assembler, "/nologo", "/c", f"/Fo{source}.obj", root/f"native/{source}.asm"],
                            env=env, cwd=tmp, check=True)
@@ -117,11 +117,12 @@ def compile_gate(plan, multiplier, folder, *, crew=False):
  end
  return fn
 end
-""" + cargo_script(plan) + f"""local selectHatch,selectWing
+""" + cargo_script(plan) + f"""local selectHatch,selectWing,acceptNext
 local function installGate()
  local enable=loadLayoutFunction('CabinLabPassengers')
  selectHatch=loadLayoutFunction('CabinLabHatch')
  selectWing=loadLayoutFunction('CabinLabWing')
+ acceptNext=loadLayoutFunction('CabinLabAcceptNext')
  if not enable(true) then
   out('GATE_LOAD_FAILED','27472029 mismatch or offline check failed')
   error('Offline aircraft layout unavailable')
