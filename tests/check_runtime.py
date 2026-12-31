@@ -416,8 +416,14 @@ def run():
             assert instruments.count(":K2_DrawText(") == 1
             for text in ("BeginDrawCanvasToRenderTarget", "EndDrawCanvasToRenderTarget",
                          "pcall(paint,cv.Canvas", "mesh:SetCollisionEnabled(0)",
-                         "screen.Text:ToString()", "g.p.F", "m.zones", "m.cells", "v.targets"):
+                         "g.p.F", "m.zones", "m.cells", "v.targets"):
                 assert text in instruments
+            # The base game owns localized failure names, repair directions and audio.
+            # A failure or normal status must not become another PFD, F8 or TTS line.
+            for key in ("Instruments.status", "screen.Text:ToString()", "self:say(status)", "flightIssue("):
+                assert key not in sequence
+            pfd = instruments.split("frame(0,0,800,700,6)", 1)[1].split("frame(800,0,640,588,5)", 1)[0]
+            assert "status" not in pfd and "SPD  KT" in pfd and "ALT  M" in pfd
             for text in ("Server", "InputKey", "RegisterHook", "io.open", "SetVisibility",
                          "SetHiddenInGame", "SetWorld", "SetRelative", "AddToViewport",
                          "MultiToast", "ForceNetUpdate", "spawn("):

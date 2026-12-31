@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONUTF8: '1'
-      KIT: out/A380-Native-Coop-02-R15.zip
+      KIT: out/A380-Native-Coop-02-R15.1.zip
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'workflow_dispatch' && inputs.upload_kit
         with:
-          name: A380-Native-Coop-02-R15
+          name: A380-Native-Coop-02-R15.1
           path: ${{ env.KIT }}
           compression-level: 0
           if-no-files-found: error

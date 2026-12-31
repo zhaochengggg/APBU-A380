@@ -60,7 +60,7 @@ do
   -- Share only the lines currently displayed. Do not broadcast the
   -- career book, or duplicate a landing breakdown as a second field.
   local hint=t<f.untilTime and f.notice or f.guide
-  local radio=f.result or (f.radioText~='' and f.radioText or o.progress)
+  local radio=f.result or (f.radioText~='' and f.radioText or (o.wxSevere and o.action or o.wx))
   local v={selection=f.selection,targets=f.targets,vs=f.vs,spd=f.spd,app=f.app,
    descent=f.descent,severe=o.wxSevere,serial=g.voiceSerial or 0,
    stage=f.stage,guide=hint,radio=radio,cabin=o.cabin,wx=o.wx,action=o.action,

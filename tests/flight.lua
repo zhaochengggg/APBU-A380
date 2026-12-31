@@ -10,13 +10,13 @@ local function flightTest()
   -- actual values feeding each seat without adding any replication.
   local d=Instruments.sample(mpSession.game,t)
   if d.power then
-   local factor=d.aviation and 3600/1852 or 3.6
-   assert(math.abs(d.speed-f.Speed*factor)<=.501 and math.abs(d.alt-f.Alt*(d.aviation and 1/.3048 or 1))<=.501)
+   assert(math.abs(d.ias-f.Speed*3600/1852)<=.501 and math.abs(d.alt-f.Alt)<=.501)
+   assert(d.vs==f.VS and d.status==nil)
    assert(d.roll==f.Roll and d.pitch==f.Pitch and d.ap==f.bAP)
    assert(d.gear==f.bGear and d.flaps==f.bFlaps and math.abs(d.fuel-100*f.Fuel)<=.501)
    if d.dx then
     assert(d.dx==f.DestX-f.X and d.y==f.Y)
-    out('PANEL_CHECK',side,d.ap,d.gear,d.flaps,d.dx,d.speed,d.alt,d.fuel)
+    out('PANEL_CHECK',side,d.ap,d.gear,d.flaps,d.dx,d.ias,d.alt,d.fuel)
    end
   end
   reportAttitude(p)

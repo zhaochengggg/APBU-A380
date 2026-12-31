@@ -60,15 +60,6 @@ function A380:summary(detail)
  local more=''
  if #need>0 then more='  楼上 '..table.concat(need,' ',1,math.min(#need,3))
  elseif self.s.Phase==1 and self.begun and not self.finished then more='  在途 '..math.max(0,self.s.SeatsTaken-on)end
- if self.s.Phase==3 then
-  local f=self.p.F
-  local caution=not f.bAP and '自动驾驶关'
-  if not f.bEng0 or not f.bEng1 or not f.bPower then
-   local status=Instruments.status(self.p)
-   caution=status~='' and status or nil
-  end
-  if caution then more='  '..caution..more end
- end
  if self.s.Phase==1 then
   local done,all,stowed,bags,list=self:freightCount()
   if detail then

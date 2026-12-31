@@ -228,7 +228,6 @@ do
   local b=self.book
   local level=rank(b.xp)
   local progress=titles[level]..'  '..b.xp..(gates[level+1] and '/'..gates[level+1] or '')..' XP'
-  local load=string.format('%d人 %d件  地绑%d格 架%d格',self.pax,self.boxes,self.floor,self.shelf)
   local fuel=self.reserve and (self.reserve<0 and '预计缺油 '..(-self.reserve)..'%' or '预计余油 '..self.reserve..'%') or '余油估算中'
   local cabin=string.format('舒适 %d   %s',rnd(self.comfort),fuel)
   local action=self.mission..' · '..self.goal
@@ -237,7 +236,7 @@ do
    wx=string.format('累计 %d 班    上次总评 %d',b.legs,b.last)
    cabin=progress;severe=false
   elseif phase<=2 and not self.started then
-   cabin=load
+   cabin=string.format('V1 %d    VR %d    V2 %d    进近 %d kt',O.knots(self.vr-7),O.knots(self.vr),O.knots(self.vr+10),O.knots(self.ref))
   end
   if self.total then
    action=string.format('%s %s %d/100  %s%d XP',self.finished and '总评' or '预评',self.grade,self.total,
@@ -245,10 +244,7 @@ do
    wx=self.breakdown;severe=false
    cabin=string.format('舒适 %d   余油 %d%%',rnd(self.comfort),rnd(f.Fuel*100))
   end
-  if b.error then
-   progress=progress..' · 存档失败'
-   if phase==0 or self.finished then cabin='生涯写入失败 · 仅本局有效' end
-  end
-  return {progress=progress,load=load,cabin=cabin,wx=wx,action=action,wxSevere=severe}
+  if b.error and (phase==0 or self.finished)then cabin='生涯写入失败 · 仅本局有效' end
+  return {cabin=cabin,wx=wx,action=action,wxSevere=severe}
  end
 end

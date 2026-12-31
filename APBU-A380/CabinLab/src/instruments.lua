@@ -5,27 +5,8 @@ local Instruments={}
 do
  local function clamp(v,a,b)return math.max(a,math.min(v,b))end
  local function round(x)return math.floor(x+.5)end
- -- The plane's first text component carries the localized system line,
- -- including the native priority when several events are active.
- function Instruments.status(p)
-  return try(function()
-   local screen=p.Screens[1]
-   -- The game separates the title and instruction with a newline.
-   return valid(screen) and (screen.Text:ToString():gsub('[\r\n]+','  ')) or ''
-  end,'')
- end
-
- -- Match the local player's unit selection on build 27472029. This is
- -- display-only, independent of the host's preferences.
- local unitsReady=false
- local function aviation(s)
-  if not unitsReady then
-   RegisterCustomProperty({Name='CabinUnits',BelongsToClass='/Script/TrashJet.TJGameInstance',
-    OffsetInternal=0x2b4,Type=PropertyTypes.IntProperty})
-   unitsReady=true
-  end
-  return gs:GetGameInstance(s).CabinUnits==1
- end
+ local kt=FlightOps.knots
+ -- Faults and announcements belong to the native cockpit.
  -- Both seats share the same rendering pass. Reuse the existing flight
  -- sample on the host, and read the client's replicated cargo and route.
  function Instruments.sample(g,t)
@@ -34,31 +15,24 @@ do
   if not g.fd and not g.localOps then g.localOps=FlightOps.new()end
   local m=g.fd and g.fd.ops or g.localOps
   m:sample(g,t)
-  if t>=(g.unitAt or 0)then
-   g.unitAt=t+1;g.aviation=try(function()return aviation(g.s)end,false)
-  end
-  local av=g.aviation
-  local h=av and 1/.3048 or 1
-  local speed=av and 3600/1852 or 3.6
   local leg=g.s.Phase>=1 and g.s.Phase<=4 and f.DestX>0
   local dx=leg and f.DestX-f.X or nil
   local delta,stable=0,false
   if dx and g.approach then delta,stable=g.approach(f,dx,m.ref)end
-  return {power=true,manifest=m,aviation=av,info=g.guidance or {},voice=g.voice,
-   ref=round(m.ref*speed),delta=delta,stable=stable,airborne=f.bAirborne,landed=f.bLanded,
-   speed=round(f.Speed*speed),alt=round(f.Alt*h),vs=av and round(f.VS*60/.3048) or f.VS,
+  return {power=true,manifest=m,info=g.guidance or {},
+   ref=kt(m.ref),delta=delta,stable=stable,airborne=f.bAirborne,landed=f.bLanded,
+   ias=kt(f.Speed),alt=round(f.Alt),vs=f.VS,
    pitch=f.Pitch,roll=f.Roll,hdg=round(f.Heading)%360,
-   ap=f.bAP,apHdg=round(f.APHeading)%360,apAlt=round(f.APAltitude*h),
+   ap=f.bAP,apHdg=round(f.APHeading)%360,apAlt=round(f.APAltitude),
    thr=round(f.Throttle*100),fuel=round(f.Fuel*100),
-   gear=f.bGear,flaps=f.bFlaps,status=Instruments.status(g.p),
-   x=f.X,y=f.Y,dx=dx}
+   gear=f.bGear,flaps=f.bFlaps,x=f.X,y=f.Y,dx=dx}
  end
 
  local W,H=2048,1024
  local function colour(r,g,b)return {R=r,G=g,B=b,A=1}end
  local bg=colour(.009,.018,.028)
  local white,cyan,green=colour(.86,.93,1),colour(.14,.82,1),colour(.26,1,.62)
- local amber,rule=colour(1,.65,.12),colour(.095,.21,.29)
+ local amber,red,rule=colour(1,.65,.12),colour(1,.23,.12),colour(.095,.21,.29)
  local clear={R=0,G=0,B=0,A=0}
  local function attach(p,glass)
   local rl=StaticFindObject('/Script/Engine.Default__KismetRenderingLibrary')
@@ -120,6 +94,9 @@ do
   out('INSTRUMENTS_READY',name(mesh),mesh:GetCollisionEnabled())
   return {mesh=mesh,rt=rt,font=font,rl=rl}
  end
+ local function offset(n,tol,negative,positive)
+  return math.abs(n)<tol and '' or (n<0 and negative or positive)
+ end
  local function paint(c,font,d)
   local function line(x,y,a,b,size,col)
    c:K2_DrawLine({X=x,Y=y},{X=a,Y=b},size,col)
@@ -145,41 +122,45 @@ do
     line(u,v,m,n,width,col);u,v=m,n
    end
   end
+  local m,v=d.manifest,d.info
+  local magenta=colour(1,.35,.82)
   local tape=colour(.043,.093,.14)
   local function box(x,y,w,h,col)line(x,y+h/2,x+w,y+h/2,h,col)end
-  local function diamond(x,y,r,col)
-   line(x-r/2,y-r/2,x+r/2,y+r/2,r*1.42,col)
+  local function diamond(x,y,r,col,fill)
+   if fill then line(x-r/2,y-r/2,x+r/2,y+r/2,r*1.42,col)
+   else
+    line(x-r,y,x,y-r,5,col);line(x,y-r,x+r,y,5,col)
+    line(x+r,y,x,y+r,5,col);line(x,y+r,x-r,y,5,col)
+   end
   end
   -- PFD. The horizon is a circular banked disk. Pitch moves the horizon
   -- and ladder together underneath a fixed aircraft reference.
   frame(0,0,800,700,6)
-  label(400,58,733,d.status,4.35,white)
-  line(27,97,773,97,4,rule)
-  label(111,131,177,d.aviation and 'SPD KT' or 'KM/H',3.55,cyan)
-  local ap=d.ap and (d.info.app and 'APP' or 'AP ON') or 'AP OFF'
-  label(295,131,182,ap,3.55,d.ap and green or white)
-  label(488,131,200,string.format('HDG %03d°',d.hdg),3.55,white)
-  label(678,131,180,d.aviation and 'ALT FT' or 'ALT M',3.55,cyan)
+  label(111,58,177,'SPD  KT',3.3,cyan)
+  local ap=v.app and d.ap and 'APP' or (d.ap and 'AP ON' or 'AP OFF')
+  label(295,57,182,ap,3.25,d.ap and green or white)
+  label(488,57,200,string.format('HDG %03d°',d.hdg),3.3,white)
+  label(678,58,180,'ALT  M',3.3,cyan)
   local function drawTape(x,value,step,side)
-   box(x-85,173,170,318,tape)
+   box(x-85,100,170,370,tape)
    local edge=x+side*81
-   line(edge,173,edge,491,4,white)
+   line(edge,100,edge,470,4,white)
    local base=math.floor(value/step)
    for j=base-3,base+3 do
-    local y=332+(value/step-j)*74
-    if j>=0 and y>193 and y<471 then
+    local y=285+(value/step-j)*74
+    if j>=0 and y>118 and y<452 then
      line(edge,y,edge-19*side,y,4,white)
-     if math.abs(y-332)>56 then label(x-side*9,y,130,tostring(j*step),3.25,white)end
+     if math.abs(y-285)>46 then label(x-side*9,y,124,tostring(j*step),3.25,white)end
     end
-    if j>=0 and y>210 and y<528 then line(edge,y-37,edge-10*side,y-37,3,cyan)end
+    if j>=0 and y>143 and y<504 then line(edge,y-37,edge-10*side,y-37,3,cyan)end
    end
-   box(x-85,294,170,76,bg)
-   line(x-85,295,x+85,295,4,green);line(x-85,369,x+85,369,4,green)
-   label(x,332,155,tostring(value),5.25,green)
-   line(edge+side*20,317,edge,332,6,green);line(edge,332,edge+side*20,347,6,green)
+   box(x-85,247,170,76,bg)
+   line(x-85,248,x+85,248,4,green);line(x-85,322,x+85,322,4,green)
+   label(x,285,155,tostring(value),4.65,green)
+   line(edge+side*20,270,edge,285,6,green);line(edge,285,edge+side*20,300,6,green)
   end
-  drawTape(110,d.speed,d.aviation and 5 or 10,1);drawTape(682,d.alt,d.aviation and 500 or 100,-1)
-  local cx,cy=396,332
+  drawTape(110,d.ias,5,1);drawTape(682,d.alt,100,-1)
+  local cx,cy=396,285
   local bank=math.rad(-d.roll)
   local sn,cs=math.sin(bank),math.cos(bank)
   local pitch=clamp(d.pitch*6,-175,175)
@@ -203,135 +184,113 @@ do
    local t=math.rad(a);local x,y=math.sin(t),-math.cos(t)
    line(cx+151*x,cy+151*y,cx+167*x,cy+167*y,5,white)
   end
-  diamond(cx+143*sn,cy-143*cs,10,amber)
+  diamond(cx+143*sn,cy-143*cs,10,amber,true)
   for _,side in ipairs({-1,1})do
    line(cx+side*115,cy,cx+side*48,cy,11,amber)
    line(cx+side*48,cy,cx+side*48,cy+20,10,amber)
    line(cx+side*27,cy+14,cx,cy-6,8,amber)
   end
-  local vs=d.aviation and string.format('VS %+d FPM',d.vs) or string.format('VS %+.1f M/S',d.vs)
-  line(26,507,774,507,3,rule)
-  label(142,549,225,'THR '..d.thr..'%',3.65,white)
-  label(400,549,274,vs,3.8,white)
-  label(655,549,226,'FUEL '..d.fuel..'%',3.65,white)
-  label(283,626,216,d.gear and 'GEAR DN' or 'GEAR UP',3.5,d.gear and green or white)
-  label(516,626,210,d.flaps and 'FLAPS 1' or 'FLAPS 0',3.5,d.flaps and green or white)
+  line(28,478,772,478,3,rule)
+  label(147,524,235,'THR '..d.thr..'%',3.35,white)
+  label(400,524,258,string.format('V/S %+.1f',d.vs),3.35,white)
+  label(653,524,232,'FUEL '..d.fuel..'%',3.35,d.fuel<12 and amber or white)
+  label(299,604,187,d.gear and 'GEAR DN' or 'GEAR UP',3,d.gear and green or white)
+  label(510,604,188,d.flaps and 'FLAPS 1' or 'FLAPS 0',3,d.flaps and green or white)
 
-  -- Two shared side displays. Four quadrants have actual passenger
-  -- and item counts, independent of aircraft weight or handling.
-  local m,v=d.manifest,d.info
+  -- Same four quadrants, using actual counts.
   frame(800,0,640,588,5)
-  local function value(x,y,w,s,k,col)label(800+x,y,w,s or '',k,col or white)end
-  value(320,50,566,string.format('配载    %d 人    %d 件',m.pax,m.boxes),3.55,cyan)
-  line(824,85,1416,85,3,rule)
-  local ax=961
-  arc(ax,158,55,math.pi,math.pi*2,cyan,5)
+  label(938,50,223,'配载',3.25,cyan)
+  label(1230,50,336,string.format('%d 人   %d 件',m.pax,m.boxes),3.6,white)
+  line(826,88,1414,88,3,rule)
+  local ax=952
   for _,side in ipairs({-1,1})do
-   line(ax+side*50,201,ax+side*126,252,17,rule)
-   line(ax+side*45,316,ax+side*86,344,11,rule)
-   line(ax+side*55,158,ax+side*55,306,5,cyan)
-   line(ax+side*55,306,ax+side*28,351,5,cyan)
-   line(ax+side*28,351,ax,351,5,cyan)
+   line(ax+side*47,220,ax+side*128,266,18,rule)
+   line(ax+side*39,354,ax+side*86,379,13,rule)
+   line(ax+side*52,337,ax+side*27,385,5,cyan)
+   line(ax+side*27,385,ax,385,5,cyan)
   end
+  arc(ax,158,52,math.pi,math.pi*2,cyan,5)
   local peak=1
   for _,z in ipairs(m.zones)do peak=math.max(peak,z.pax+z.boxes)end
   for i,z in ipairs(m.zones)do
-   local x=ax+(i%2==1 and -45 or 6)
-   local y=i<=2 and 147 or 238
-   box(x,y,39,80,tape)
-   local people,items=z.pax*80/peak,z.boxes*80/peak
-   if people>0 then box(x,y+80-people,39,people,green)end
-   if items>0 then box(x,y+80-people-items,39,items,amber)end
-   local cy=124+(i-1)*64
-   value(351,cy,113,({'左前','右前','左后','右后'})[i],3.15)
-   value(468,cy,108,z.pax..'人',3.1,green)
-   value(565,cy,98,z.boxes..'件',3.1,amber)
+   local x=ax+(i%2==1 and -43 or 4)
+   local y=i<=2 and 151 or 248
+   box(x,y,39,89,tape)
+   local people,items=z.pax*89/peak,z.boxes*89/peak
+   if people>0 then box(x,y+89-people,39,people,green)end
+   if items>0 then box(x,y+89-people-items,39,items,amber)end
+   local zone=({'左前','右前','左后','右后'})[i]
+   label(1244,({139,202,270,339})[i],319,string.format('%s   %d人   %d件',zone,z.pax,z.boxes),3.35,white)
   end
-  line(ax-68,232,ax+68,232,4,white)
-  value(320,386,573,string.format('地绑 %d 格    货架 %d 格',m.floor,m.shelf),3.25)
-  line(824,414,1416,414,3,rule)
-  value(320,445,565,v.cabin,3.2,cyan)
-  value(320,496,568,v.action,3.25,green)
-  value(320,547,570,v.wx,3.2,v.severe and amber or white)
+  for _,side in ipairs({-1,1})do line(ax+side*52,158,ax+side*52,337,6,cyan)end
+  line(ax-67,244,ax+67,244,4,white)
+  line(826,403,1414,403,3,rule)
+  label(1120,449,576,v.cabin or '',3.2,white)
+  label(1120,526,578,(v.severe and v.wx or v.action) or '',3.3,green)
 
-  -- Approach: actual aircraft displacement from centreline and the
-  -- optional reference slope. Markers point towards the aircraft.
+  -- Runway deviations show aircraft position (right/high = right/above).
   frame(0,700,800,324,5)
   local active=d.dx and v.descent and d.airborne
-  local status=active and (d.stable and '稳定' or '不稳定') or (d.landed and '接地' or '待进近')
+  local landed=d.landed
+  local vertical=math.max(5,(d.dx or 0)*.007)
+  local lateral=math.max(6,(d.dx or 0)*.006)
+  local status=active and (d.stable and '稳定' or '不稳定') or (landed and '接地' or '待进近')
   local tint=active and (d.stable and green or amber) or cyan
-  label(152,748,235,status,3.6,tint)
+  label(152,744,242,active and '进近  '..status or status,3.3,tint)
   line(43,874,260,874,4,rule);line(152,787,152,961,4,rule)
   for j=-2,2 do
    line(152+j*44,866,152+j*44,882,3,white)
    line(144,874+j*34,160,874+j*34,3,white)
   end
   if active then
-   local y=874-clamp(d.delta/math.max(5,d.dx*.007),-2.25,2.25)*34
-   local magenta=colour(1,.35,.82)
-   line(138,y,152,y-14,5,magenta);line(152,y-14,166,y,5,magenta)
-   line(166,y,152,y+14,5,magenta);line(152,y+14,138,y,5,magenta)
-   diamond(152+clamp(d.y/math.max(6,d.dx*.006),-2.25,2.25)*44,874,11,green)
+   diamond(152,874-clamp(d.delta/vertical,-2.25,2.25)*34,14,magenta,false)
+   diamond(152+clamp(d.y/lateral,-2.25,2.25)*44,874,10,green,true)
   end
   line(282,726,282,998,3,rule)
-  local range='距跑道  --'
-  if d.dx then range=math.abs(d.dx)<1000 and string.format('距入口 %d M',round(d.dx))
-    or string.format('距入口 %.1f KM',d.dx/1000)end
-  label(533,755,451,range,3.6,cyan)
-  label(533,820,456,string.format('当前 %d   参考 %d %s',d.speed,d.ref,d.aviation and 'KT' or 'KM/H'),3.45,white)
-  label(533,884,453,(d.gear and '轮 放下' or '轮 收起')..(d.flaps and '   襟翼 展开' or '   襟翼 收起'),3.45,
-    active and (not d.gear or not d.flaps) and amber or green)
-  local offset=active and string.format('中线 %+.0f M    高差 %+.0f M',d.y,d.delta) or '等待下滑道'
-  label(533,950,453,d.landed and '滑跑' or offset,3.4,tint)
+  label(534,749,462,d.dx and d.dx>0 and string.format('距跑道  %.1f km',d.dx/1000) or (active and '越过入口' or '距跑道  --'),3.4,cyan)
+  label(534,812,468,string.format('当前 %d   目标 %d kt',d.ias,d.ref),3.4,white)
+  label(534,877,465,(d.gear and '起落架 放下' or '起落架 收起')..(d.flaps and '   襟翼 展开' or '   襟翼 收起'),3.3,
+   active and (not d.gear or not d.flaps) and amber or green)
+  local delta=landed and '滑跑' or '等待下滑道'
+  if active then
+   local v=offset(d.delta,vertical,'偏低','偏高')
+   local h=offset(d.y,lateral,'偏左','偏右')
+   delta=(v=='' and '在下滑道' or v)..'   '..(h=='' and '中线' or h)
+  end
+  label(506,942,420,delta,3.45,tint)
 
-  -- Contract weather boundaries in a runway-up semicircle.
+  -- Runway-up radar (+X), outer ring at 16 km.
   frame(1440,0,400,286,5)
-  local ox,oy,r=1640,232,147
-  local scale=r/16000
-  label(ox,48,348,'WX   16 KM',3.25,cyan)
-  for j=1,2 do arc(ox,oy,r*j/2,-math.pi,0,rule,4)end
-  line(ox,oy-r,ox,oy,3,rule);line(ox-r,oy,ox+r,oy,3,rule)
+  label(1640,47,345,'WX  16 km',3.1,cyan)
+  for j=1,3 do arc(1640,233,51*j,-math.pi,0,rule,3)end
+  line(1640,78,1640,230,3,rule)
   for _,cell in ipairs(m.cells)do
-   local u,v=(cell.y-d.y)*scale,(d.x-cell.x)*scale
-   local radius=cell.r*scale
-   if v<=radius and u*u+v*v<=(r+radius)^2 then
-    local x,y
-    for j=0,48 do
-     local a=j*math.pi/24
-     local px,py=u+radius*math.cos(a),v+radius*math.sin(a)
-     if py<=0 and px*px+py*py<=r*r then
-      if x then line(ox+x,oy+y,ox+px,oy+py,7,amber)end
-      x,y=px,py
-     else x=nil end
-    end
+   local x,y,r,power=round(cell.x-d.x),round(cell.y-d.y),round(cell.r),round(cell.p*100)
+   local px,py=1640+y*.0095,233-x*.0095
+   if py<245 and py>75 and px>1490 and px<1790 then
+    arc(px,py,clamp(r*.0095,7,22),0,math.pi*2,power>65 and red or amber,7)
    end
   end
-  line(ox-18,oy+7,ox,oy-17,7,green);line(ox,oy-17,ox+18,oy+7,7,green)
-  -- The original annunciator row and moving map sit below this strip.
+  line(1623,244,1640,218,6,green);line(1640,218,1657,244,6,green)
+
+  -- Shared autopilot preselector and radio. Never draw to the viewport.
   frame(800,808,1248,216,4)
-  if v.targets then
-   local u=v.targets
-   local function height(x)return round(x*(d.aviation and 1/.3048 or 1))end
-   local function rate(x)return d.aviation and round(x*60/.3048)or x end
-   local function speed(x)return round(x*(d.aviation and 3600/1852 or 3.6))end
-   local preset={u[1],height(u[2]),rate(u[3]),speed(u[4])}
-   local live={d.apHdg,d.apAlt,v.vs and rate(v.vs),v.spd and speed(v.spd)}
-   for i,key in ipairs({'HDG','ALT','VS','SPD'})do
-    local selected=v.selection==i
-    local engaged=d.ap and not selected and live[i]
-    local number=engaged or preset[i]
-    local suffix=i==1 and '°' or ''
-    label(955+252*(i-1),849,236,key..' '..(i==1 and string.format('%03d',number)or tostring(number))..suffix,
-     3.6,selected and amber or (engaged and green or cyan))
+  local sel,u=v.selection,v.targets
+  if u then
+   local targets={string.format('HDG %03d',u[1]),'ALT '..u[2],'V/S '..u[3],'SPD '..kt(u[4])}
+   local live={string.format('HDG %03d',d.apHdg),'ALT '..d.apAlt,
+    v.vs and 'V/S '..v.vs,v.spd and 'SPD '..kt(v.spd)}
+   for i,s in ipairs(targets)do
+    local x=952+268*(i-1)
+    local engaged=d.ap and sel~=i and live[i]
+    label(x,855,255,engaged or s,3.4,sel==i and amber or (engaged and green or cyan))
    end
-   local select=v.selection==5 and 'APP' or v.selection==6 and 'OFF'
-   label(1930,849,195,select or (v.app and 'APP ON' or (d.voice and 'VOX ON' or 'VOX OFF')),
-    3.3,select and amber or (v.app and green or cyan))
+   if sel>=5 then label(1933,855,177,sel==5 and 'APP' or 'OFF',3.25,amber)end
   end
-  line(823,882,2025,882,3,rule)
-  label(909,917,148,v.stage or '',3.3,cyan)
-  label(1500,917,982,v.guide or '',3.4,white)
-  label(1424,977,1180,v.radio or '',3.5,green)
+  line(828,885,2020,885,3,rule)
+  label(904,918,155,v.stage or '',3,cyan)
+  label(1501,918,998,v.guide or '',3,white)
+  label(1424,977,1190,v.radio or '',3,v.severe and amber or green)
  end
 
  local function render(g,t)

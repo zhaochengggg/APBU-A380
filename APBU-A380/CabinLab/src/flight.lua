@@ -22,23 +22,6 @@ do
   -- Consumption and muting are per machine. A muted host still has peers.
   self.call=text
  end
- function Flight:warn(f,t,status)
-  if f.bAirborne and not self.failed then
-   local changed=status~='' and status~=self.lastStatus
-   if changed and (f.bStall or f.bGpws or not f.bEng0 or not f.bEng1)then
-    self:say(status)
-   elseif self.wasAP and not f.bAP then
-    local text='自动驾驶断开，手动接管'
-    if t>=self.untilTime then self:note(t,text,5)end
-    self:say(text)
-   elseif self.ops.wxSevere and not self.wxWarned then
-    self:say(self.ops.wx)
-   end
-  end
-  self.wxWarned=self.ops.wxSevere
-  self.lastStatus=status
-  self.wasAP=f.bAP
- end
  function Flight.stable(f,delta,d,ref)
   return f.bAirborne and not f.bStall and not f.bCrashed and not f.bDitched
    and math.abs(delta)<math.max(5,d*.007) and math.abs(f.Y)<math.max(6,d*.006)
@@ -251,7 +234,7 @@ do
   end
   self.radioText='ATC  '..msg..'  '..(q.done or ((q.ack and '已确认 ' or 'End 复诵 ')..math.ceil(q.due-t)..'s'))
  end
- function Flight:step(f,t,phase,pilot,pressed,status)
+ function Flight:step(f,t,phase,pilot,pressed)
   local dt=self.prevTime<0 and 0 or clamp(t-self.prevTime,0,.2)
   self.prevTime=t;self.phase=phase
   self:route(f,t,phase)
@@ -264,7 +247,6 @@ do
   for _,key in ipairs(pressed or {})do self:control(f,t,pilot,key)end
   self:drive(f,t,dt,phase)
   self.ops:update(self,f,t,dt,phase)
-  self:warn(f,t,status or '')
   self.modeName=modes[self.selection]
  end
 
@@ -327,7 +309,7 @@ do
    end
   else fd.unsecured=false end
   fd.ops:sample(self,t)
-  fd:step(self.p.F,t,phase,pilot,pressed,Instruments.status(self.p))
+  fd:step(self.p.F,t,phase,pilot,pressed)
   if fd.ops.finished and not fd.settled then
    fd.settled=true
    out('FLIGHT_GRADE',fd.ops.grade,fd.ops.total,fd.ops.xp,self.career.xp)
