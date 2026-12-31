@@ -275,6 +275,7 @@ do
   return {op=e.op,t=q.age-e.at,motion=t,feed=fed,gripping=e.result=='grip',r=r,x=e.x,y=e.y,z=e.z,nx=nx,ny=ny,nz=nz,
     cp=cp,cy=cy,sy=sy,palm=palm,close=close,fold=fold,portal=appear*(1-gone),
     pitch=deg(math.asin(nz)),heading=e.heading,
+    gape=fed and e.result=='locked' and ramp(13.3,17.42,t)*(1-ramp(18.33,21.31,t)) or 0,
     meal=fed and e.result=='locked' and sizeAt(e,t) or 0,
     pursuing=fed and e.result=='seek', missed=fed and e.result=='miss',
     squeeze=snare and ramp(10.8,14,t)*(1-ramp(14.5,16,t)) or
@@ -330,47 +331,54 @@ do
   nodes[#nodes+1]=finger[7]
   return nodes
  end
- A.armCount,A.armSides=8,12
- -- Stations along a muscular arm: open axial/radial position, curled
- -- axial/radial position, thickness. The first station is under the mantle.
+ A.armCount,A.armSides,A.socketEnd=8,16,7
+ -- Coordinates along the arm. The socket is inside the rock, well
+ -- behind the mouth. The elbow leads and the last third trails the turn.
+ -- Each row stores open X/R, wrapped X/R, cross-section radius.
  local arm={
-  {1.94,1.22, 1.94,1.22,.156},{1.55,1.46, 1.55,1.44,.312},
-  {1.26,1.74, 1.22,1.48,.268},{1.05,2.06, .88,1.39,.228},
-  {.87,2.40, .51,1.26,.191},{.65,2.68, .12,1.16,.158},
-  {.38,2.86,-.26,1.10,.128},{.12,3.145,-.57,.96,.102},
-  {-.12,3.25,-.81,.77,.076},{-.31,3.12,-.99,.53,.046},
-  {-.34,2.78,-1.06,.29,0}
+  {2.34,1.15, 2.34,1.15,.111},{2.06,1.37,2.06,1.37,.327},
+  {1.76,1.69,1.72,1.55,.309},{1.43,2.02,1.32,1.48,.274},
+  {1.03,2.33,.89,1.315,.225},{.56,2.51,.46,1.18,.186},
+  {.055,2.56,.04,1.15,.151},{-.39,2.49,-.32,1.09,.119},
+  {-.74,2.32,-.64,.92,.089},{-1.01,2.05,-.86,.69,.053},
+  {-1.15,1.72,-1.02,.42,0}
+ }
+ -- Socket angle, axial offset, elbow reach, tip sweep, sideways bend.
+ -- The longer feelers lead the catch. The short pair braces the sides.
+ local pose={
+  { 23, .14,.45, 1.07, .182},{ 68,-.08,.18,-.29,-.181},
+  {112, .05,.54,  .73,-.237},{156,-.13,.12, .08, .196},
+  {203, .15,.43, 1.28,-.137},{247,-.06,.25,-.36, .130},
+  {292, .17,.46,  .77, .201},{337,-.12,.14,-.25,-.178}
  }
  local function tendril(g,i)
-  local base=(i-.5)*2*pi/A.armCount
+  local socket,depth,spread,sweep,lean=table.unpack(pose[i])
+  local base=math.rad(socket)
+  if base>pi then base=base-2*pi end
   local t=g.motion
-  -- Phase and reach are functions of the arm index, not local randomness.
-  -- Stagger the catch, then peel back as the prey disappears.
   local phase=i*2.39996
-  local lag=.61*sin(phase*2+.34)
-  local reach=sin(phase+1.8)
-  local turn=(sin(phase+.65)>0 and 1 or -1)*(.249+.041*sin(.84*g.t+phase))
-  local grip=g.missed and 0 or ramp(6.9+lag,12.94+lag,t)*(1-ramp(16.4+lag,21.8+lag,t))
+  local lag=.43*sin(phase*2+.34)+sweep*.39
+  local grip=g.missed and 0 or ramp(6.5+lag,12.54+lag,t)*(1-ramp(16.1+lag,21.45+lag,t))
   local pull=ramp(14,20,t)
   local meal=g.pursuing and 1 or g.meal
   local centre=2.13*ramp(14,23,t)
-  if base>pi then base=base-2*pi end
-  -- Clearance in the same folded, pitched frame as the rendered mesh.
   local floor=((min(1480,g.z*.59)-g.z)/g.r-g.palm*g.nz)/max(.001,g.fold)
+  -- Extremely low, shallow approaches squeeze the arm fan towards
+  -- the upper hemisphere. Taper the roots before the lanes converge.
+  local bulk=.86+.14*ramp(.62,1.09,-floor+g.nz)
   local p={}
   for j,s in ipairs(arm)do
    local u=(j-1)/(#arm-1)
-   local wave=6.45*u-.85*g.t+phase
-   -- One smooth return at the tip. Continuing the travelling wave here
-   -- can cancel the turn and double a fingertip back through itself.
-   local curl=ramp(.6,1,u)
-   local arc=min(.6,u)
-   local bend=.145*sin(6.45*arc-.85*g.t+phase)*arc+.096*sin(3.7*arc+phase)*sin(pi*arc)
-   local open=base+bend*(1-.64*curl)+curl*turn
-   local twist=blend(open,base+.91*u*u+.06*sin(wave)*u,grip)
-   local x=blend(s[1]+u*(.39*sin(wave)-.41*reach),s[3]+pull*1.57*u,grip)
-   local r=blend(s[2]+u*(.21*reach+.11*cos(wave)),s[4]*(1-.26*pull*u),grip)
-   local radius=s[5]*(1+.045*sin(phase)+.029*sin(wave*1.5))
+   local flex=ramp(.12,1,u)
+   local elbow=ramp(.025,.64,u)
+   local wave=5.25*u-.63*g.t+phase
+   local bend=.122*sin(wave)*u+.067*sin(pi*u)*sin(phase+.44*g.t)
+   local twist=base+blend(bend+lean*ramp(.18,.89,u),.56*flex+.116*sin(wave)*u,grip)
+   local x=s[1]+sweep*flex+.215*sin(wave+.82)*elbow
+   local r=s[2]+spread*elbow+.164*cos(wave)*elbow+.14*flex*sweep
+   x=blend(x,s[3]+pull*1.56*u,grip)+depth*(1-flex)
+   r=blend(r,s[4]*(1-.23*pull*u),grip)
+   local radius=s[5]*bulk*(1+.051*sin(phase)+.036*sin(wave*1.5))
    p[j]={x,r,twist,radius}
   end
   local nodes={}
@@ -388,7 +396,7 @@ do
    local c=max(0,(x*g.nz-cap)/(r*g.cp))
    local half=pi*(1-1/A.armCount)
    local k=min(1,(pi*.5+c+c*c*c/6)/(half+.16))
-   a=base*k+(a-base)*blend(.24-.155*grip,1,ramp(1,1.7,c))
+   a=base*k+(a-base)*blend(.17-.085*grip,1,ramp(1,1.7,c))
    nodes[#nodes+1]={g.palm+x,r*sin(a),r*cos(a),radius}
   end
   for j=1,#p-1 do
@@ -437,29 +445,38 @@ do
  A.palmShape={{.91,0,0},{.966,.39,.33},{1.08,.765,.61},{1.28,.978,.766},
   {1.51,1.01,.745},{1.7,.917,.65},{1.91,.70,.567},{2.08,.636,.524},
   {2.28,.702,.571},{2.59,.748,.603},{2.83,.70,.574},{3.1,.746,.61},{3.43,.84,.72}}
- -- Each scallop continues from one arm root over a single annular lip.
- -- The same profile and angular modulation are used for rendering and hits.
+ -- A blunt, cleft dorsal ridge and a chipped lower edge break up the
+ -- outline. The same radial factors shape the wall checked by the host.
  function A.mantleScale(a)
-  return 1-.029*cos(A.armCount*a)+.011*sin(3*a+.42)+.006*cos(19*a+.7)
+  local crest=max(0,cos(a+.32))^18+.7*max(0,cos(a-.51))^25
+  return 1+.148*crest+.037*cos(3*a+.7)+.022*sin(5*a-1.14)
+   -.031*cos(8*a+.23)+.014*sin(17*a+.79)+.011*cos(21*a-.87)
  end
- A.bellShape={{1.20,1.14,1.14},{1.214,1.20,1.20},{1.28,1.298,1.298},
-  {1.40,1.375,1.375},{1.58,1.438,1.438},{1.87,1.469,1.469},
-  {2.12,1.425,1.425},{2.38,1.366,1.366},{2.62,1.341,1.341},
-  {2.84,1.315,1.315},{3.07,1.243,1.243},{3.29,1.118,1.118},
-  {3.49,.945,.945},{3.66,.725,.725},{3.79,.459,.459},{3.858,.231,.231},{3.88,0,0}}
- A.mawShape={A.bellShape[1],{1.224,1.084,1.084},{1.27,1.032,1.032},
-  {1.34,1.007,1.007},{1.425,.985,.985},{1.54,.97,.97},{1.73,.944,.944},
-  {1.95,.922,.922},{2.23,.876,.876},{2.51,.808,.808},{2.81,.699,.699},
-  {3.06,.563,.563},{3.25,.375,.375},{3.34,.193,.193},{3.38,0,0}}
+ -- For the hunter each section is axial position, resting radius and
+ -- radial travel when swallowing. Both skins share their leading edge.
+ A.bellShape={{1.37,.535,.493},{1.378,.611,.472},{1.422,.772,.396},
+  {1.49,.884,.356},{1.564,.993,.301},{1.709,1.157,.195},
+  {1.84,1.289,.134},{1.968,1.402,.062},{2.145,1.508,.018},
+  {2.33,1.552,0},{2.52,1.53,0},{2.79,1.477,0},{2.91,1.392,0},
+  {3.18,1.327,0},{3.36,1.241,0},{3.57,1.068,0},{3.76,.907,0},
+  {3.94,.613,0},{4.03,.397,0},{4.08,.183,0},{4.1,0,0}}
+ A.mawShape={A.bellShape[1],{1.384,.491,.496},{1.421,.462,.49},
+  {1.478,.438,.456},{1.571,.423,.398},{1.728,.409,.299},
+  {1.929,.394,.207},{2.151,.361,.15},{2.419,.332,.09},
+  {2.66,.305,.044},{2.91,.268,0},{3.13,.188,0},{3.28,.103,0},{3.346,0,0}}
+ function A.sectionRadius(row,gape)
+  return row[2]+row[3]*gape
+ end
  -- Test the continuous wall in an axial slice. Padding each row interval
  -- independently used to close the entire cavity at every ring joint.
- local function wall(rows,x,r,scale,pad)
+ local function wall(rows,x,r,scale,pad,gape)
   local inside=false
   for i=2,#rows do
    local a,b=rows[i-1],rows[i]
    if x<b[1]+pad and x>=a[1]-pad then
-    local dx,dr=b[1]-a[1],(b[2]-a[2])*scale
-    local u,v=x-a[1],r-a[2]*scale
+    local lower=A.sectionRadius(a,gape)*scale
+    local dx,dr=b[1]-a[1],A.sectionRadius(b,gape)*scale-lower
+    local u,v=x-a[1],r-lower
     if u>=0 and u<=dx and v*dx<=dr*u then inside=true end
     local t=A.clamp((u*dx+v*dr)/(dx*dx+dr*dr),0,1)
     if (u-t*dx)^2+(v-t*dr)^2<=pad*pad then return inside,true end
@@ -486,12 +503,12 @@ do
   if g.feed then
    u,v,w,pad=g.palm+(u-g.palm)/g.fold,v/g.fold,w/g.fold,pad/g.fold
    local x,r,s=u-g.palm,sqrt(v*v+w*w),A.mantleScale(math.atan(v,w))
-   local body,outer=wall(A.bellShape,x,r,s,pad)
-   local hollow,inner=wall(A.mawShape,x,r,s,pad)
-   if outer or inner or body and not hollow then return cut end
+   local body,outer=wall(A.bellShape,x,r,s,pad,g.gape)
+   local hollow,inner=wall(A.mawShape,x,r,s,pad,g.gape)
+   if outer or inner or body and not hollow or A.shoulderHit(g,u,v,w,pad)then return cut end
   elseif profile(A.palmShape,u-g.palm,v,w,pad)then return cut end
   for _,line in ipairs(A.limbs(g))do
-   for j=2,#line do
+   for j=g.feed and A.socketEnd+2 or 2,#line do
     if nearLink(line[j-1],line[j],u,v,w,pad)then return cut end
    end
   end

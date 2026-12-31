@@ -6,6 +6,8 @@ local function source(file)
  local s=f:read('*a');f:close();return s
 end
 local A=assert(load('local awakeCatalogue=...\n'..source('awake.lua')..'\n'..source('awakeEco.lua')..'\nreturn Awake'))(source('awake_catalog.csv'))
+local env=setmetatable({Awake=A,V=function(x,y,z)return {X=x,Y=y,Z=z}end},{__index=_G})
+assert(load(source('awakeCreature.lua'),'visitor','t',env))()
 local function plane(x,y,z)
  return {X=x,Y=y,Alt=z,VS=0,Heading=0,Pitch=0,Roll=0,Speed=115}
 end
@@ -118,8 +120,6 @@ end
 print('Flight: high and offset interceptions, variable visits, bait, storage, return, replacement, lateral escape and AX3 rejoin OK')
 
 -- Test rendered index buffers, not a second hand-authored collision sketch.
-local env=setmetatable({Awake=A,V=function(x,y,z)return {X=x,Y=y,Z=z}end},{__index=_G})
-assert(load(source('awakeCreature.lua'),'visitor','t',env))()
 local function world(g,x,y,z)
  return g.x+g.r*(x*g.nx-y*g.sy-z*g.nz*g.cy),
         g.y+g.r*(x*g.ny+y*g.cy-z*g.nz*g.sy),g.z+g.r*(x*g.nz+z*g.cp)
@@ -144,9 +144,15 @@ do
  assert(#arms==8,'expected eight physical arms')
  local mesh=A.visitorSurface(g,'bell')
  validMesh(mesh)
+ local lip,depth,wide=math.huge,math.huge,0
  for _,p in ipairs(mesh.p)do
-  if p.X<1.85 then assert(p.Y^2+p.Z^2>.80^2,'obstruction at the mouth')end
+  local r=math.sqrt(p.Y^2+p.Z^2)
+  if p.X<depth then depth,lip=p.X,r end
+  wide=math.max(wide,r)
+  if p.X<1.85 then assert(r>.32,'obstruction at the mouth')end
  end
+ assert(lip/wide<.4 and lip/wide>.2,'mouth overwhelms the resting body')
+ local low,high=math.huge,-math.huge
  local function contact(x,y,z)
   local a,b,c=world(g,g.palm+x,y,z)
   return A.rigContact(g,a,b,c,2)
@@ -161,6 +167,7 @@ do
  assert(not contact(2.25,0,0) and contact(3.55,0,0)=='tendril','open throat with a solid back')
  local occupied={}
  for _,line in ipairs(arms)do
+  low,high=math.min(low,line[#line][1]),math.max(high,line[#line][1])
   local a=line[1]
   assert(contact(a[1]-g.palm,a[2],a[3])=='tendril')
   local i=math.floor(math.atan(a[2],a[3])*4/math.pi)%8
@@ -172,8 +179,102 @@ do
    reach=math.max(reach,r)
    assert(r-p[4]>.90,'an open arm blocks the mouth')
   end
-  assert(reach>2.45,'arm failed to unfurl')
+  assert(reach>2.20,'arm failed to unfurl')
  end
+ assert(high-low>1.15,'all tips flattened into one ring')
+end
+-- Weld a diagnostic copy of the real indexed sections by position. The
+-- visual shell has the opposite winding duplicated, plus collapsed tips.
+-- Every other undirected edge must be shared by exactly two triangles.
+local function watertight(g,body,arms)
+ local count={}
+ local function insert(mesh,shift)
+  local keys={}
+  for i,p in ipairs(mesh.p)do
+   keys[i-1]=string.format('%d,%d,%d',math.floor((p.X+shift)*1e6+.5),
+    math.floor(p.Y*1e6+.5),math.floor(p.Z*1e6+.5))
+  end
+  local function edge(a,b)
+   local key=a<b and a..'/'..b or b..'/'..a
+   count[key]=(count[key] or 0)+1
+  end
+  for i=1,#mesh.ix,12 do
+   for j=i,i+3,3 do
+    local a,b,c=keys[mesh.ix[j]],keys[mesh.ix[j+1]],keys[mesh.ix[j+2]]
+    if a~=b and b~=c and a~=c then edge(a,b);edge(b,c);edge(c,a)end
+   end
+  end
+ end
+ insert(body,g.palm)
+ insert(arms,0)
+ for _,n in pairs(count)do assert(n==2,'unmatched or doubled edge on the moving shoulder')end
+end
+do
+ local body,arms
+ for _,t in ipairs({6,13.5,17.8,19.4,22.4})do
+  local q={age=t,event={op='feed',at=0,x=8150,y=77,z=4000,heading=57,
+   result=t<13 and 'seek' or t<22.2 and 'locked' or 'eaten'}}
+  local g=A.ecoRig(q)
+  body=A.visitorSurface(g,'bell',body)
+  arms=A.visitorSurface(g,'arms',arms)
+  watertight(g,body,arms)
+  local radius=math.sqrt(body.p[1].Y^2+body.p[1].Z^2)
+  if t==17.8 then assert(radius>.9,'opening did not stretch')
+  elseif t==6 or t==22.4 then assert(radius<.65,'opening did not relax')end
+  for _,p in ipairs(body.p)do
+   assert((p.X-2.13*A.ramp(14,23,t))^2+p.Y^2+p.Z^2>g.meal^2,'body clips visible star')
+  end
+  if g.fold==1 then
+   for i,line in ipairs(A.limbs(g))do
+    local n=A.armSides+1
+    for j=1,A.socketEnd do
+     local start=((i-1)*(#line+1)+j-1+(j>5 and 1 or 0))*n
+     for k=1,A.armSides,4 do vertex(q,g,arms.p[start+k])end
+    end
+   end
+  end
+  if t==6 then
+   for i=0,7 do
+    local a=math.pi*i/4
+    local x,y,z=world(g,g.palm+1.1,2.3*math.sin(a),2.3*math.cos(a))
+    assert(not A.rigContact(g,x,y,z,15),'blocked gap between open arms')
+   end
+  end
+ end
+end
+-- The host may render two frames in one 30 Hz geometry tick.
+-- Pose both sections at the latest flight time while reusing the mesh.
+do
+ local function stub()
+  return {SetVisibility=function()end,CreateMeshSection=function()end,UpdateMeshSection=function()end}
+ end
+ local fake=setmetatable({
+  meshGroup=stub,meshSkin=function()end,
+  meshPose=function(o,x)o.x=x end,meshScale=function(o,x)o.scale=x end
+ },{__index=A})
+ local env=setmetatable({Awake=fake,V=function(x,y,z)return {X=x,Y=y,Z=z}end},{__index=_G})
+ assert(load(source('awakeCreature.lua'),'visible','t',env))()
+ local v={triangles=0}
+ fake.prepareEco(v)
+ local q={age=0,event={op='feed',at=0,x=9000,y=0,z=4000,heading=57,result='seek'}}
+ local function frame(time,result)
+  q.age=time;q.event.result=result
+  fake.drawEco(v,q)
+  local a,b=v.creature.arms,v.creature.bell
+  local p=a.mesh.p[9]
+  local r=b.mesh.p[(A.armCount*6+1)*4+4]
+  local ax=a.o.x+a.o.scale*p.X
+  local bx=b.o.x+b.o.scale*r.X
+  assert(math.abs(ax-bx)<1e-7 and math.abs(p.Y-r.Y)<1e-7 and math.abs(p.Z-r.Z)<1e-7,'gap at cached pose')
+ end
+ frame(3.002,'seek')
+ frame(3.012,'seek')
+ frame(16.004,'locked')
+ frame(16.019,'locked')
+ q.event=nil;fake.drawEco(v,q)
+ q.event={op='feed',at=0,x=9000,y=0,z=4000,heading=57}
+ frame(3.004,'seek')
+ assert(v.creature.bell.gape==0)
 end
 -- Check both approach pitches and the actual folded arm transform.
 -- A sideways correction after the meal constraint can force tips back
@@ -216,9 +317,9 @@ for _,op in ipairs({'snare','pluck','place','feed'})do
  for i,line in ipairs(A.limbs(g))do
   local offset=g.feed and 0 or (#A.palmShape+1)*45
   local count=g.feed and A.armSides+1 or 14
-  for j=3,#line-1,4 do
+  for j=g.feed and A.socketEnd+1 or 3,#line-1,4 do
    -- A ring's opposing vertices lie on either side of the swept solid.
-   local k=offset+((i-1)*#line+j-1)*count
+   local k=offset+((i-1)*(#line+(g.feed and 1 or 0))+j-1+(g.feed and 1 or 0))*count
    local p=mesh.p[k+1]
    local d=line[j]
    assert(math.abs(math.sqrt((d[1]-p.X)^2+(d[2]-p.Y)^2+(d[3]-p.Z)^2)-d[4])<.09*d[4])

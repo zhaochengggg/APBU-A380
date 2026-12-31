@@ -1,4 +1,4 @@
-// Six cylindrical charts share one material. The seam wraps in angle,
+// Six atlas tiles share one material. The seam wraps in angle,
 // with separate end padding in the atlas so filtering cannot bleed across.
 #pragma once
 namespace visitors {
@@ -11,9 +11,80 @@ inline RGB fade(RGB a,RGB b,double m){return a*(1.-m)+b*m;}
 inline double stripe(double x,double width){return 1.-ramp(0.,width,std::abs(x));}
 inline double seam(double t){return std::abs(t-std::round(t));}
 
+// A weathered carbonate crust over dark, split basalt. Bake both the
+// albedo and raking light from the same height field. Wrapping it around
+// a cylinder keeps the texture continuous at the arm and mantle seams.
+struct Stone {double h, chalk, fault, band;};
+inline Stone strata(double a,double v,bool arm) {
+    const double x=cos(a), y=sin(a);
+    const double w=v*(arm?5.1:1.32);
+    const double warp=noise(x*2.7,y*2.7,w*3.7,486);
+    const double block=noise(x*5.+.87*warp,y*5.,w*7.,611);
+    const double rubble=noise(x*14.,y*14.+block,w*17.+1.2*warp,425);
+    const double grain=noise(x*32.+rubble,y*32.,w*41.+block,651);
+    const double chip=noise(x*69.,y*69.+.5*grain,w*91.,620);
+    const double fault=stripe(block+.18*rubble+.047*grain-.58,.054);
+    const double bed=3.85*w+.37*sin(2*a-1.7*w)+.83*warp+.18*rubble;
+    const double vein=stripe(seam(bed),.11);
+    const double chalk=sat(.16+.68*warp+.52*(rubble-.45)+.26*(block-.5)-.23*fault);
+    const double h=.43*block+.205*rubble+.14*grain+.09*chip
+                  -.057*fault-.047*vein+.071*std::abs(grain-.52);
+    return {h,chalk,fault,vein};
+}
+inline RGB crust(double a,double v,int tile) {
+    const bool arm=tile==3,throat=tile==4;
+    const double w=throat?-.95*v:v;
+    const Stone s=strata(a,w,arm);
+    const double dx=strata(a+.013,w,arm).h-s.h;
+    const double dy=strata(a,w+.0023,arm).h-s.h;
+    const double block=sat(.98+1.18*(s.h-.48)-.39*s.fault-.31*s.band);
+    const double flecks=noise(147*cos(a),147*sin(a),781*w,771)-.5;
+    const double facets=std::clamp(.81+3.55*dx-4.7*dy+.47*flecks,.17,1.39);
+    const double side=cos(a-.54+.19*(s.chalk-.5));
+    const double key=ramp(-.63,.96,side);
+    const double horizon=stripe(side+.29,.31);
+    const double frost=ramp(.49,.86,s.chalk+.41*(s.h-.46)+.29*flecks);
+    const RGB stone=fade({99,85,70},{222,216,196},.71*s.chalk+.29*frost);
+    const RGB shade{31,39,51};
+    const double ao=.53+.47*block;
+    const double rim=arm?(1.14-.245*v):1.;
+    const double sun=arm?(.118+.91*key):(.27+.73*key);
+    const double soft=arm?.245:.21;
+    RGB skin=(stone*((soft+1.03*sun)*facets)+shade*(.42+.6*horizon+.35*(1-sun)))*ao;
+    skin=skin+RGB{80,98,114}*(.53*horizon*facets+.24*frost*key);
+    if(arm) {
+        return RGB{7,10,12}+skin*rim;
+    }
+    // The leading edges of the two charts meet at w=0. Keep the opening
+    // in shadow, with a broad broken face around it instead of a light ring.
+    const double cavity=ramp(-.245,.076,w+.047*(s.chalk-.54)+.028*(s.h-.51));
+    const double back=1.-.82*ramp(.46,1.,w);
+    const double terrace=1.-.29*stripe(w-.57-.054*cos(3*a)-.038*s.chalk,.08);
+    return fade({2,3,5},skin*(back*terrace),cavity);
+}
+
+// Continue each sector of the front and rear charts onto the arm.
+// The angular perimeter and shoulder rows correspond to socket() in Lua.
+inline RGB branch(int x,int y) {
+    const int id=x/128+4*(y/256);
+    const double u=sat((x%128-2.)/123.),chart=sat((y%256-2.)/251.);
+    // Invert the shoulder-biased V coordinate used by the mesh.
+    const double v=1.5-sqrt(2.25-2.*chart);
+    const double a=2*pi*u, mid=pi*(id+.5)/4., k=16*u;
+    const double column=k<=3 ? k+3 : k<5 ? 6 : k<=11 ? 11-k : k<13 ? 0 : k-13;
+    const double row=k<=3 ? 11 : k<4 ? 11-3*(k-3) : k<5 ? 8-4*(k-4) :
+                     k<=11 ? 4 : k<12 ? 4+4*(k-11) : k<13 ? 8+3*(k-12) : 11;
+    const double shoulder=pi*(id+column/6)/4;
+    // The first ring meets the boundary cut from the mantle chart.
+    const double blend=ramp(0.,.098,v);
+    const RGB joint=crust(mix(mid,shoulder,.34),mix(.375,row/20.,.18),2);
+    const RGB arm=crust(a+mid,v,3);
+    return fade(joint,arm,blend);
+}
 inline RGB texel(int tile,double u,double v) {
     const double a=2*pi*u,x=cos(a),y=sin(a);
-    const double stretch=tile==3?3.3:tile==1?3.6:1.55;
+    if(tile==2||tile==4)return crust(a,v,tile);
+    const double stretch=tile==1?3.6:1.55;
     const double w=v*stretch;
     const double b=noise(3*x,3*y,6*w,133);
     const double c=noise(14*x,14*y,24*w+3*b,721);
@@ -39,57 +110,6 @@ inline RGB texel(int tile,double u,double v) {
         const RGB plate=fade(rock,{233,180,115},.64*trim+.33*stripe(crack-.046,.025));
         return night+fade(plate,{243,191,110},horn)*k+gold*(exposed*(.33+light)+.37*horn*sq(sun));
     }
-    if(tile==3) {
-        // The inner surface faces the catch. Paired, staggered pads get
-        // progressively closer and shallower along the taper.
-        const double edge=std::abs(u-.5)+.027*(b-.5)+.014*(c-.5);
-        const double ventral=1-ramp(.136,.202,edge);
-        const double streak=stripe(edge-.197,.031)*(.29+.71*b);
-        const double sheen=std::pow(.5+.5*cos(a-1.12+.25*b),10);
-        const double spot=stripe(crack,.056)*ramp(.55,.82,grit);
-        const RGB back=fade({44,28,75},{57,157,170},ramp(.21,.87,b+.31*mottled));
-        const RGB underside=fade({104,36,76},{213,112,111},.20+.54*c+.19*y);
-        RGB arm=night+fade(back,underside,ventral)*
-            ((.31+.54*light+.21*ventral+rim)*(.90+.29*b+.72*mottled));
-        arm=arm+RGB{120,181,216}*(sheen*(.23+.48*c)+spot*.50+streak*.31);
-        const double row=v*11.+v*v*8.+(u<.5?.22:-.22);
-        const double px=(std::abs(u-.5)-.071)/.055;
-        const double py=(row-std::round(row)) / (.38-.20*v);
-        const double d=std::hypot(px,py);
-        const double cup=stripe(d-.73,.39);
-        const double exposed=ramp(.055,.17,v)*(1.-ramp(.81,.99,v));
-        const double relief=(.84-.23*px-.35*py)*cup+.26*stripe(d,.7);
-        arm=arm*(1.-exposed*.63*stripe(d-1.,.50));
-        return arm+RGB{181,139,87}*(relief*exposed);
-    }
-    if(tile==2||tile==4) {
-        // Both charts start at the same meridian of the rolled edge.
-        // Broad folds follow the eight lobes. Light dies away rapidly
-        // down a single funnel so its centre reads even at a distance.
-        const double fold=.5-.5*cos(8*a+.21*sin(3*a)+.42*v);
-        const double stria=.5+.5*cos(47*a+.84*sin(11*a)+1.7*b+.5*c+3*v);
-        const double glint=.24+.31*fold+.33*stria+.19*b+.42*mottled;
-        const RGB coral=fade({127,46,69},{247,163,98},.53*fold+.37*stria);
-        const RGB lip=coral*glint+RGB{76,34,19}*(.48+.45*sun);
-        if(tile==4) {
-            const double depth=v+.045*(b-.5)+.021*(c-.5);
-            const double roll=1.-ramp(.014,.26,depth);
-            const double throat=1.-ramp(.13,.78,depth);
-            const double flute=.5+.5*cos(23*a+2.9*v+.94*b+.76*stria);
-            const double crease=.49+.32*fold+.27*flute+.56*mottled;
-            const RGB recess=RGB{2,1,6}+RGB{96,21,38}*(sq(throat)*crease);
-            const double ridge=stripe(v-.06-.012*sin(8*a)-.019*(c-.5),.047);
-            return fade(recess,lip,roll)+RGB{238,148,78}*(.47*ridge*glint);
-        }
-        const double lobe=.48+.49*fold+.18*b;
-        const double spec=stripe(crack,.064)*ramp(.41,.82,grit);
-        const double silk=.5+.5*cos(a-.53);
-        const RGB pigment=fade({42,25,70},{73,162,175},ramp(.19,.86,b+.3*mottled));
-        RGB skin=night+pigment*((.32+.84*sq(silk))*(lobe+.74*mottled));
-        skin=skin+RGB{128,202,218}*(spec*.69+sq(stripe(fold-.71,.26))*.12*b);
-        skin=fade(skin,RGB{13,13,31},ramp(.74,1.,v));
-        return fade(lip,skin,ramp(0.,.18+.041*fold,v));
-    }
     // Polar accretion sheet. Light follows the tidal filaments, leaving
     // the throat dark enough to silhouette the fingers as they emerge.
     const double warp=a-6.9*v+1.9*v*v;
@@ -110,7 +130,8 @@ inline int bake(const char* file) {
     std::vector<unsigned char> data(W*H*3);
     for(int j=0;j<H;++j)for(int i=0;i<W;++i) {
         const double u=sat((i%N-2.)/(N-5.)),v=sat((j%N-2.)/(N-5.));
-        const RGB p=texel(j/N*2+i/N,u,v);
+        const int tile=j/N*2+i/N;
+        const RGB p=tile==3?branch(i%N,j%N):texel(tile,u,v);
         int k=(j*W+i)*3;
         for(double f:{p.r,p.g,p.b})data[k++]=static_cast<unsigned char>(std::clamp(f+.5,0.,255.));
     }
