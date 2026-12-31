@@ -1,4 +1,5 @@
-"""Build a portable 02 co-op kit, adapted from BIT-ZY/APBU-A380 @ 2fc5989."""
+"""Build an R17 co-op kit, adapted from BIT-ZY/APBU-A380 @ 2fc5989."""
+import argparse
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,14 +9,17 @@ import launch
 import snapshots
 
 
-def package():
+LAYOUTS = {"02": "cd0b935328ca", "05": "19e6344ce10b"}
+
+
+def package(version="02"):
     repo = launch.root.parents[1]
     folder = launch.root / "multiplayer"
     credits = repo / "A380-Studio/reference"
-    layout = next(v for v in snapshots.saved() if v["id"] == "02")
-    if snapshots.sig(layout) != "cd0b935328ca":
-        raise ValueError("The portable kit targets the stock CabinLab 02 layout")
-    dest = repo / "out/A380-Native-Coop-02-R17.zip"
+    layout = next(v for v in snapshots.saved() if v["id"] == version)
+    if snapshots.sig(layout) != LAYOUTS[version]:
+        raise ValueError(f"Unexpected R17 layout {version}")
+    dest = repo / f"out/A380-Native-Coop-{version}-R17.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)
@@ -23,6 +27,9 @@ def package():
         launch.build(layout, lua, 3, crew_dir=root)
         dll = root / "CabinLabCrew.dll"
         script = (folder / "start.ps1").read_text("utf-8-sig")
+        script = script.replace("@LAYOUT@", version)
+        readme = (folder / "README.md").read_text("utf-8")
+        readme = readme.replace("02 布局", f"{version} 布局").replace("A380-Native-Coop-02-R17.zip", dest.name)
         audio = (launch.root / "src/deckAudio.ps1").read_text("utf-8-sig")
         if script.count("# @DECK_AUDIO@") != 1:
             raise ValueError("Expected a single launcher audio include")
@@ -36,7 +43,8 @@ def package():
             out.writestr("start.ps1", script.replace("\n", "\r\n").encode("utf-8-sig"))
             cmd = folder / "A380-Multiplayer.cmd"
             out.writestr(cmd.name, cmd.read_text("ascii").replace("\n", "\r\n").encode("ascii"))
-            for path in (lua, dll, folder / "README.md", credits / "CREDITS.md", credits / "LICENSE"):
+            out.writestr("README.md", readme.encode("utf-8"))
+            for path in (lua, dll, credits / "CREDITS.md", credits / "LICENSE"):
                 out.write(path, path.name)
         with ZipFile(archive) as z:
             if z.testzip():
@@ -46,4 +54,6 @@ def package():
 
 
 if __name__ == "__main__":
-    package()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--layout", choices=LAYOUTS, default="02")
+    package(parser.parse_args().layout)

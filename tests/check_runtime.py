@@ -374,7 +374,7 @@ def run():
         folder = Path(tmp)
         js = folder / "check.cjs"
         subprocess.run(["node", CABIN / "bridge" / "compile.cjs", js], cwd=CABIN, check=True)
-        for version, expected in (("01", [8, 18]), ("02", [18, 18])):
+        for version, expected in (("01", [8, 18]), ("02", [18, 18]), ("05", [18, 18])):
             layout = layouts[version]
             signature = snapshots.sig(layout)
             source = json.dumps({"model": layout["model"], "sig": signature}).encode("utf-8")
@@ -382,6 +382,13 @@ def run():
             subprocess.run(["node", js, out], cwd=CABIN, input=source, check=True)
             data = json.loads(out.with_suffix(".audit").read_text("utf-8"))
             check_projection(data, version, signature, expected)
+            if version == "05":
+                assert not data["report"]["issues"] and not data["report"]["omitted"]
+                for d, start, pitch, cols in [(0, 550, 174, (-145, 40, 135)), (1, 335, 166, (-135, 40, 145))]:
+                    actual = [(s["x"], s["y"]) for s in data["plan"]["seats"] if s["d"] == d]
+                    assert actual == [(start-i*pitch, y) for i in range(6) for y in cols]
+                rear = data["plan"]["stairs"][2]
+                assert (rear["x"], rear["y"], rear["sub"]) == (-950, 145, 0)
             check_nose(out.with_suffix(".lua").read_text("utf8"), data["plan"])
             if "--native" in sys.argv:
                 check_layers(data["plan"])

@@ -2,7 +2,7 @@
 
 《All Passengers Buckle Up》试玩版 27472029 的 A380 Mod 和网页布局设计器。开发中，建议从 02 复现问题。退出会结束本局。
 
-## 02 联机测试包
+## 02 和 05 联机测试包
 
 [开房与加入说明](APBU-A380/CabinLab/multiplayer/README.md) · [联机逻辑](APBU-A380/CabinLab/src/multiplayer.lua) · [实测范围](docs/native-review.md#联机移植)
 
@@ -14,14 +14,16 @@ R17 在登机柜台左前角增加「全部放行」。开始检票后空手瞄�
 
 ```powershell
 python APBU-A380/CabinLab/bridge/package_mp.py
+python APBU-A380/CabinLab/bridge/package_mp.py --layout 05
 ```
 
 | 可编辑布局 | 版本标记 | 主舱 + 上舱 | 货位 | 楼梯 |
 |---|---|---|---|---|
 | [02](layouts/02.json)（默认） | cd0b935328ca | 18 + 18 | 44 地绑 + 16 矮架 | 前直梯、后旋梯、机尾横向货梯 |
+| [05](layouts/05.json)（座椅对齐） | 19e6344ce10b | 18 + 18 | 44 地绑 + 16 矮架 | 前后直梯、机尾横向货梯 |
 | [01](layouts/01.json) | 8a4cf80552e8 | 8 + 18 | 44 地绑 + 16 矮架 | 前直梯、纵向货梯 |
 
-两份布局保留了早期名称“折返梯 · 8 + 12 座”。实际人数由座位部件计算。这两份快照保存的是飞机布局，不含任何游戏进度。
+05 输出为 `out/A380-Native-Coop-05-R17.zip`，保留 02 作为默认布局。联机时所有人需用同一布局和版本。快照保留了早期名称“折返梯 · 8 + 12 座”，实际人数由座位部件计算。快照只保存布局，不含游戏进度。
 
 R16.3 将自动驾驶的禁用半径从 9 公里缩短到 1 公里。自动进近仍在高度 100 米或剩余 1 公里时交还操纵，以先到者为准。支持直接瞄准中央面板，滚轮预选、中键确认、右键解除。无需 Insert。手飞时，手动收油或加油会自动解除 SPD，保留速度预选值。
 
@@ -58,7 +60,7 @@ python APBU-A380/CabinLab/bridge/launch.py --list
 python APBU-A380/CabinLab/bridge/launch.py --version 02 --dest preview.local.lua
 ```
 
-`python tests/check_runtime.py` 在临时目录编译两份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。在装有 Visual Studio x64 C++ 工具链的 Windows 上，运行 `python tests/check_runtime.py --native` 还会编译测试楼板遮挡、楼梯开口、离座及回座目标。货舱实机验证另见[隔离副本测试](tests/cargo/README.md)。
+`python tests/check_runtime.py` 在临时目录编译三份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。在装有 Visual Studio x64 C++ 工具链的 Windows 上，运行 `python tests/check_runtime.py --native` 还会编译测试楼板遮挡、楼梯开口、离座及回座目标。货舱实机验证另见[隔离副本测试](tests/cargo/README.md)。
 
 上面的 preview.local.lua 用于离线检查转换结果。实际游戏要使用下方的启动器，它会为所选布局编译原生适配组件。生成脚本只会写新文件，再次编译请换输出文件名。打开生成的 `A380-Studio/index.html`，导入 [02.json](layouts/02.json) 再编辑。网页初始样例与 02 不同。要给朋友共享修改，导出“可编辑方案 · JSON”，以新文件名放进 `layouts/`，例如 `03.json`。网页的本地保存不会自动提交到 Git。仓库版启动器只读这个目录。
 
@@ -73,7 +75,7 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip" --check
 python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 ```
 
-## 在 02 上操作
+## 在 02 和 05 上操作
 
 面向机头判断左右。**左键**拿放，**E** 互动，**Q** 主动放下。看准星旁游戏自带的操作提示。绑带、取件动作和音效由游戏处理。
 
