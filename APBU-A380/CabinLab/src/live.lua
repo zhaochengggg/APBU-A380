@@ -3,6 +3,7 @@ play(function()
  local p,s,c,pc=get('TJPlane'),get('TJGameState'),get('TJCrew'),get('TJPlayerController')
  assert(p and s and c and pc and sys:IsStandalone(p),'Offline game required')
  local game=A380:create(p,s,c,pc)
+ Cases.listen(game)
  model(p)
  local started=now(s)
  local shown,checked=false,false
@@ -24,6 +25,7 @@ play(function()
   local t=now(s)
   game:keys(t);game:pulse(t)
   Boarding.update(game,t)
+  Cases.update(game,t)
   Deck.update(game,t)
   local elapsed=t-started
   if not shown and elapsed>=.55 then shown=true;state('LIVE_READY')end

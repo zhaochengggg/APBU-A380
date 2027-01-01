@@ -19,8 +19,10 @@ function A380:freightCount(quiet)
  local signed,held,bags,stowed=0,0,0,0
  local miss,byType={},{}
  for _,a in ipairs(FindAllOf('TJItem')or{})do
-  if valid(a)and a.CargoLot>=0 and shown(a) then
-   local loaded=tiedCells[a.CargoTie.Cells] and not valid(a.Holder)
+  local r=self.cases and self.cases.inside[name(a)]
+  if valid(a) and a.CargoLot>=0 and (shown(a) or (r and not a.bHidden))then
+   local carrier=r and r.box.a or a
+   local loaded=valid(carrier) and tiedCells[carrier.CargoTie.Cells] and not valid(carrier.Holder)
    if a.CargoLot==50 then
     bags=bags+1
     if loaded then stowed=stowed+1 end

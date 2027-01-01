@@ -12,7 +12,7 @@ do
  local function bit(v)return v and 1 or 0 end
  function Flight.new(book)
   return setmetatable({ops=FlightOps.new(book),voice=false,keys={},pending={},limits={},
-   edits=0,previous={},expires={},selection=1,modeName=modes[1],targets={0,2600,0,214},atcDone=0,atcMiss=0,
+   edits=0,previous={},expires={},selection=1,modeName=modes[1],targets={90,2600,0,214},atcDone=0,atcMiss=0,
    passed={},peak=0,notice='',untilTime=0,call='',prevTime=-1,radioText='',guide='',stage=''},Flight)
  end
  function Flight:note(t,text,seconds)
@@ -29,10 +29,40 @@ do
    and f.VS>=-8 and f.VS<=1 and math.abs(f.Roll)<10 and math.abs(signed(f.Heading))<8
  end
 
- -- The demo uses an X-axis runway. Close-in guidance targets a point 140
- -- units past DestX. Further out, compress descent to fit short contracts.
+ -- Native AUTO bottoms out near -8 degrees (~14% gradient). Leave
+ -- room for capture and keep the original 3-degree final inside 3 km.
+ local outer=.105
  function Flight.path(d)
-  return math.max(0,math.min(d+140,3140)*.0524+math.max(0,d-3000)*.19)
+  return math.max(0,math.min(d+140,3140)*.0524+math.max(0,d-3000)*outer)
+ end
+ function Flight:referenceAt(d)
+  return math.max(Flight.path(d),self.floor or 0)
+ end
+ -- Do not descend through a crest even when the next pitch target
+ -- would lie on the other side. Check the descent left after each crest
+ -- independently of the highest one. Preserve the native GPWS override.
+ function Flight:clearance(f)
+  local o,d=self.ops,self.distance
+  self.floor,self.basin,self.blocked,self.handoff=0,false,false,false
+  self.alignFirst=self.descent and d>1000 and (not FlightOps.canIntercept(f,d) or o.missed)
+  if not self.descent then return end
+  local function consider(rem,h)
+   -- Even a hill below the nominal path matters during capture from below.
+   if rem<0 or rem>d+120 or h<=0 then return end
+   self.floor=math.max(self.floor,math.ceil(h))
+   if h>100+math.max(0,rem-1000)*.135 then self.basin=true end
+   if f.Alt+.08*math.max(0,d-rem-450)<h-25 then self.blocked=true end
+  end
+  for _,p in ipairs(o.strip or {})do
+   consider(p.d,p.z+math.min(250,p.d*.04))
+  end
+  if o.ridge and o.ridge>0 and o.ridgeAlt>0 then consider(f.DestX-o.ridge,o.ridgeAlt+250)end
+  if self.basin and not self.mountainCall then
+   self:say('前方山地，越岭后需手动盘旋')
+   self.mountainCall=true
+  end
+  self.handoff=self.app and self.crossing and not self.basin and f.Alt>100+math.max(0,d-1000)*.14
+  self.crossing=self.basin
  end
  local function points(max,err,easy,zero)
   return round(max*clamp((zero-math.abs(err))/(zero-easy),0,1))
@@ -57,10 +87,15 @@ do
   self.distance=d
   self.peak=math.max(self.peak,f.Alt)
   self.final=f.DestX>0 and f.bAirborne and (phase==3 or phase==4) and d<=4500
-  local start=math.min(16500,math.max(13000,f.DestX*.5))
+  local start=math.max(13000,3000+(self.peak-Flight.path(3000))/outer+1500)
+  local wasDescending=self.descent
   self.descent=f.DestX>0 and f.bAirborne and (phase==4 or self.final or (phase==3 and d<=start and self.peak>=400))
-  self.delta=f.Alt-Flight.path(d)
-  self.stable=self.descent and Flight.stable(f,self.delta,d,self.ops.ref)
+  if self.descent and not wasDescending and not self.announced and not f.bCrashed and not f.bDitched then
+   self.announced=true;self:say('进入下降段')
+  end
+  self:clearance(f)
+  self.delta=f.Alt-self:referenceAt(d)
+  self.stable=self.descent and not self.basin and Flight.stable(f,self.delta,d,self.ops.ref)
   self.guide=''
   if f.bCrashed or f.bDitched or phase>=6 then
    self.stage='中止';self.failed=true;self.result=nil;self.score=nil;self.detail=nil;self.stable=false
@@ -72,7 +107,22 @@ do
   if self.score then
    self.stage=phase==5 and '到达' or '滑跑';self.guide=self.detail
   elseif f.bAirborne then
-   if self.final then
+   if self.descent and self.lastAir then
+    for _,h in ipairs({500,100,50,30,20,10,5})do
+     if self.lastAir.alt>h and f.Alt<=h and not self.passed[h]then
+      self.passed[h]=true;self:say(h==5 and '拉平，收油门' or tostring(h))
+     end
+    end
+   end
+   if self.alignFirst then
+    self.stage='进近';self.guide='偏离进近航迹 · 请先对正跑道'
+   elseif self.descent and self.ops.scanAt and not self.ops.strip then
+    self.stage='地形';self.guide='地形数据不全 · 请手动进近'
+   elseif self.descent and (self.floor>Flight.path(d) or self.basin or self.blocked) then
+    self.stage=self.basin and '山地' or '越岭'
+    local advice=self.blocked and '高度不足，请爬升或绕飞' or (self.basin and '过岭后需手动盘旋' or '越岭后继续下降')
+    self.guide=string.format('越岭 ≥ %d m · %s',self.floor,advice)
+   elseif self.final then
     self.stage='进近'
     local side=math.abs(f.Y)<math.max(6,d*.006) and '中线' or (f.Y>0 and '向左' or '向右')
     local path=math.abs(self.delta)<math.max(5,d*.007) and '在下滑道' or (self.delta>0 and '偏高' or '偏低')
@@ -80,16 +130,9 @@ do
     if d<0 and f.Alt>35 then self.guide='越过入口仍偏高 · 检查落点'
     elseif f.Alt<8 then self.guide='拉平 · 收油门 · 保持跑道中线'
     elseif not f.bGear or not f.bFlaps then self.guide=self.guide..'  检查轮翼' end
-    if self.lastAir then
-     for _,h in ipairs({500,100,50,30,20,10,5})do
-      if self.lastAir.alt>h and f.Alt<=h and not self.passed[h]then
-       self.passed[h]=true;self:say(h==5 and '拉平，收油门' or tostring(h))
-      end
-     end
-    end
    elseif self.descent then
     self.stage='下降'
-    self.guide=string.format('参考高度 %d m   偏差 %+d m   减速至 324 km/h（175 kt）',round(Flight.path(d)),round(self.delta))
+    self.guide=string.format('参考高度 %d m   偏差 %+d m   建议 175 kt',round(Flight.path(d)),round(self.delta))
    elseif f.Alt<400 and self.peak<500 then
     self.stage='爬升'
     self.guide=f.bGear and '正爬升后收轮' or (f.bFlaps and '加速后收襟翼' or '保持爬升，留意速度')
@@ -132,7 +175,7 @@ do
    and not (f.bStall or f.bCrashed or f.bDitched or f.bLanded)
  end
  local function current(f,i)
-  if i==1 then return round(f.Heading)%360 end
+  if i==1 then return FlightOps.compass(f.Heading) end
   if i==2 then return round(f.Alt)end
   if i==3 then return clamp(round(f.VS),-20,20)end
   return clamp(FlightOps.knots(f.Speed),126,340)
@@ -146,11 +189,11 @@ do
   local base=self.targets[i]
   if not self.previous[i]then
    self.previous[i]=base
-   -- HDG and V/S start at the aircraft value on the first selection.
-   if i==1 and not self.heading and self.edits & 1==0 then base=current(f,1)
+   -- Start at the displayed value, including a native turn in progress.
+   if i==1 and self.edits & 1==0 then base=f.bAP and FlightOps.compass(f.APHeading) or current(f,1)
    elseif i==3 and not self.vs then base=current(f,3)
-   elseif i==2 and f.bAP and not self.alt and not self.vs and not self.app and self.edits & 2==0 then
-    base=round(f.APAltitude/100)*100
+   elseif i==2 and f.bAP and not self.alt and not self.vs and self.edits & 2==0 then
+    base=round((self.app and self:referenceAt(self.distance) or f.APAltitude)/100)*100
    end
   end
   if i==1 or i==3 then self.expires[i]=t+45 end
@@ -264,17 +307,18 @@ do
   elseif not f.bAP then self:note(t,'请先接通 AP');return
   elseif i==7 then self:level(f);self:note(t,'平飞 · 保持当前高度');return
   elseif i==1 then
-   if self.edits & 1==0 then x=round(f.APHeading)%360;self.targets[1]=x end
+   if self.edits & 1==0 then x=FlightOps.compass(f.APHeading);self.targets[1]=x end
    self:cancelApproach(f)
-   self.heading=x;f.APHeading=signed(x)
+   self.heading=x;f.APHeading=FlightOps.axis(x)
   elseif i==2 then
    if self.edits & 2==0 and not self.vs and not self.alt then
-    x=round(f.APAltitude);self.targets[2]=x
+    x=clamp(round(self.app and self:referenceAt(self.distance) or f.APAltitude),100,4000);self.targets[2]=x
    end
    self:cancelApproach(f)
    if self.vs and (x-f.Alt)*self.vs<=0 then self:stopRate()end
    self.alt=x;f.APAltitude=x
   elseif i==3 then
+   if self.app and self.edits & 4==0 then x=current(f,3);self.targets[3]=x end
    if x==0 then self:level(f);self:note(t,'平飞 · 保持当前高度');return end
    if self.alt and (self.alt-f.Alt)*x<=0 then self:note(t,'检查 ALT 和垂速方向');return end
    self:cancelApproach(f)
@@ -284,7 +328,14 @@ do
     self:note(t,'APP 仅限下降段，高度 ≥120 m，距离 >1 km');return
    end
    if self.ops.ridgeWarning or f.bGpws then self:note(t,'地形预警 · APP 未接通');return end
-   self:releaseAxes();self.app=true
+   if self.alignFirst then self:note(t,'请先对正跑道 · APP 未接通');return end
+   if self.ops.scanAt and not self.ops.strip then self:note(t,'地形数据不全 · 请手动进近');return end
+   if self.blocked or (self.floor or 0)>4000 then self:note(t,'越岭高度不足 · 请爬升或绕飞');return end
+   if self.app then return end
+   self:releaseAxes()
+   for axis=1,3 do self:finishEdit(axis)end
+   self.targets[3]=0
+   self.app=true;self:say(self.basin and '山地进近，越岭后请手动盘旋' or '进近已接通')
   end
   if i<=4 then self:finishEdit(i)end
   self:note(t,modes[i]..' 已执行')
@@ -293,17 +344,33 @@ do
   if not available(f) or phase<2 or phase>4 then self:release();return end
   -- At the final handoff native AUTO can disconnect before our next
   -- panel tick. Release APP's throttle as well in either tick order.
-  if self.app and (self.ops.ridgeWarning or f.bGpws or not self.descent or f.Alt<=100 or self.distance<=1000) then
-   local terrain=self.ops.ridgeWarning or f.bGpws
+  local terrain=self.ops.ridgeWarning or f.bGpws or self.blocked or (self.floor or 0)>4000
+  local unavailable=self.ops.scanAt and not self.ops.strip
+  if self.app and (terrain or unavailable or self.alignFirst or self.handoff or not self.descent or f.Alt<=100 or self.distance<=1000) then
    self:release();f.bAP=false
-   self:note(t,terrain and '地形预警 · 手动接管' or '接管进近 · 手动着陆',5)
+   local msg=terrain and '地形预警，请接管' or unavailable and '地形数据不全，请接管'
+    or self.alignFirst and '航迹偏离，请接管对正' or self.handoff and '请接管，手动盘旋降高' or f.Alt<=100 and '一百米，请接管，手动着陆' or '请接管，手动着陆'
+   self:say(msg);self:note(t,msg,5)
    return
   end
   if not f.bAP then
    self:releaseAxes()
   elseif self.app then
-   f.APHeading=clamp(-math.deg(math.atan(f.Y/math.max(800,self.distance*.38))),-22,22)
-   f.APAltitude=clamp(Flight.path(self.distance-f.Speed*4),70,4000)
+   f.APHeading=FlightOps.intercept(f.Y,self.distance)
+   -- Advance along the runway axis by the native altitude loop's lag.
+   -- Capture from below in level flight until the path comes down.
+   local vx=math.max(0,f.Speed*math.cos(math.rad(f.Heading)))
+   local lead=clamp(318/math.max(60,f.Speed)+.55,1.7,5.8)
+   local target=Flight.path(self.distance-vx*lead)
+   if self.distance>3000 then target=math.min(target,f.Alt)end
+   f.APAltitude=clamp(math.max(target,self.floor or 0),70,4000)
+   if self.basin or (self.floor or 0)>target then
+    self.guide=string.format('越岭 ≥ %d m · %s',self.floor,self.basin and '过岭后需手动盘旋' or '越岭后继续下降')
+   elseif f.Alt>100+math.max(0,self.distance-1000)*.14+15 then
+    self.guide='进近偏高 · 距离不足，建议复飞'
+   elseif self.distance>3000 and target==f.Alt then
+    self.guide='保持高度 · 等待截获下滑道   建议 175 kt'
+   end
   elseif self.vs then
    -- Only the confirmed ALT is a stop. Never pass the runway-relative
    -- clearance through the temporary altitude used to request pitch.
@@ -347,16 +414,18 @@ do
   elseif not f.bAirborne or phase<2 or phase>4 then return
   elseif self.ops.ridgeWarning then
    return 6,'地形 · 爬升至 '..self.ops.ridgeWarning..' m',f.Alt>=self.ops.ridgeWarning-20
+  elseif self.basin or (self.floor or 0)>Flight.path(self.distance) then
+   return 6,'地形 · 保持 '..self.floor..' m 以上',f.Alt>=self.floor-20
   elseif self.final then
    return 5,'准许着陆 · 对正，放轮和襟翼',f.bGear and f.bFlaps and math.abs(f.Y)<30 and f.Speed<95
   elseif self.descent then
    return 4,'开始下降 · 减速至 360 km/h（194 kt）以下',f.Speed<=100 and f.VS<0
   elseif self.peak<400 then
-   return 2,'爬升 · 收轮，保持航向 000',not f.bGear and f.Alt>=150 and math.abs(signed(f.Heading))<8
+   return 2,'爬升 · 收轮，保持航向 090',not f.bGear and f.Alt>=150 and math.abs(signed(f.Heading))<8
   end
-  local course=self.ops.course or 0
+  local course=self.ops.course or 90
   return 3,string.format('巡航 · 航向 %03d，保持平飞',course),
-   math.abs(signed(f.Heading-course))<6 and math.abs(f.VS)<5
+   math.abs(signed(f.Heading-FlightOps.axis(course)))<6 and math.abs(f.VS)<5
  end
  function Flight:atc(f,t,phase)
   self.radioText=''
@@ -504,6 +573,10 @@ do
    end
   else fd.unsecured=false end
   fd.ops:sample(self,t)
+  local f=self.p.F
+  if (phase==3 or phase==4) and f.bAirborne and f.DestX>f.X and (phase==4 or f.DestX-f.X<=45000) then
+   fd.ops:terrain(f,t)
+  end
   fd:step(self.p.F,t,phase,pilot,pressed)
   if fd.ops.finished and not fd.settled then
    fd.settled=true

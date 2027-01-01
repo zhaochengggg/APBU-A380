@@ -1,6 +1,8 @@
 # A380 CabinLab
 
-《胡闹航班》（All Passengers Buckle Up）双层 A380 Mod 与网页布局设计器。两层客舱共 36 座，底层货舱有 44 个地绑格和 16 个矮架格。你可以独自飞行，也可以和朋友分工检票、装货、驾驶和维修。
+《胡闹航班》（All Passengers Buckle Up）双层 A380 Mod 与网页布局设计器。主力布局的两层客舱共 36 座，底层货舱可选地绑和矮架组合。你可以独自飞行，也可以和朋友分工检票、装货、驾驶和维修。
+
+**main · R19 / 07**　[最新布局](layouts/07.json) 有 88 个地绑格和 4 个矮架格。支持航空箱、双节拖车和进近地形扫描，修正上舱机顶梯与剧烈机动后起身穿层。[从源码生成 07](#从源码打包) · [装箱操作](APBU-A380/CabinLab/multiplayer/README.md#r19-航空箱与双节拖车) · [验证记录](docs/native-review.md)。下方发布包仍为 R18 / 05。
 
 ## [R18 · 异星苏醒 Beta 1](https://github.com/zhaochengggg/APBU-A380/releases/tag/r18-beta1)
 
@@ -31,9 +33,11 @@
 
 ## 从源码打包
 
-[A380 Studio](A380-Studio) 可编辑座椅、楼梯和货位。下方打包命令在仓库根目录执行，需要先安装[设计器依赖](#先看模型或改布局)、Python、Visual Studio C++ Build Tools 和 Windows SDK。前两条对应本次发布的普通版和异星版，第三条生成 02 普通版。输出在 `out/`，不含游戏文件和 UE4SS。
+[A380 Studio](A380-Studio) 可编辑座椅、楼梯和货位。下方打包命令在仓库根目录执行，需要先安装[设计器依赖](#先看模型或改布局)、Python、Visual Studio C++ Build Tools 和 Windows SDK。前两条分别生成 07 普通版和异星版，后续命令用于保留的旧布局。输出在 `out/`，不含游戏文件和 UE4SS。
 
 ```powershell
+python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 07
+python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 07 --awake
 python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05
 python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05 --awake
 python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 02
@@ -46,9 +50,10 @@ python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 06 --awake
 | [02](layouts/02.json)（默认） | cd0b935328ca | 18 + 18 | 44 地绑 + 16 矮架 | 前直梯、后旋梯、机尾横向货梯 |
 | [05](layouts/05.json)（座椅对齐） | 19e6344ce10b | 18 + 18 | 44 地绑 + 16 矮架 | 前后直梯、机尾横向货梯 |
 | [06](layouts/06.json)（双侧地绑） | 15b130d348e5 | 18 + 18 | 88 地绑，无矮架 | 同 05 |
+| [07](layouts/07.json)（双侧地绑加一组矮架） | dd37f5c5c3da | 18 + 18 | 88 地绑 + 4 矮架 | 同 05 |
 | [01](layouts/01.json) | 8a4cf80552e8 | 8 + 18 | 44 地绑 + 16 矮架 | 前直梯、纵向货梯 |
 
-06 仅调整 05 的底层货舱。两侧各有 22 列双排地绑位，中间留有 50 厘米通道。选择设计器「方案管理 → 06 · 双侧地绑货舱」即可查看。运行 `npm --prefix A380-Studio run build -- --06` 还会生成直接打开货舱的 `out/06/A380-Studio-06.html`。网页试装的货物不会带入游戏。上面的 R18 Beta 1 下载链接仍指向 05，06 需另行构建，所有玩家使用同一份包。
+06 仅调整 05 的底层货舱。两侧各有 22 列双排地绑位，中间留有 50 厘米通道。选择设计器「方案管理 → 06 · 双侧地绑货舱」即可查看。运行 `npm --prefix A380-Studio run build -- --06` 还会生成直接打开货舱的 `out/06/A380-Studio-06.html`。网页试装的货物不会带入游戏。07 保留 06 的双排地绑，并按保存的快照增加一组 2×2 矮架。使用 `npm --prefix A380-Studio run build -- --07` 可生成 `out/07/A380-Studio-07.html`。联机请所有人使用同一份游戏包。
 
 快照只保存布局，不含游戏进度。05 保留早期名称“折返梯 · 8 + 12 座”，人数按实际座位部件计算。源码默认布局仍是 02。
 
@@ -108,7 +113,7 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip" --check
 python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 ```
 
-## 在 02 和 05 上操作
+## 机舱操作
 
 面向机头判断左右。**左键**拿放，**E** 互动，**Q** 主动放下。看准星旁游戏自带的操作提示。绑带、取件动作和音效由游戏处理。
 
@@ -116,7 +121,8 @@ python prepare.py "D:\Games\APBU-Demo" "D:\Downloads\UE4SS_v4.0.0.zip"
 | --- | --- |
 | 开货舱门 | 主舱左后门右边的黄色拉杆只控制底层货舱门。也可以从右后方的低坡道或货舱内，对准靠机尾一侧的把手按 E。对准主舱后门本身按 E 只开关后门。 |
 | 放鸡笼和大件 | 站在底舱过道，拿货瞄准地面黄线。跟随游戏的左键提示绑好。鸡笼占 1 格，双格货由游戏按空位转向，钢琴要相邻的 2 × 2 格。钢琴可横过来，面向货物倒退拉进货舱。 |
-| 放托运行李 | 对准矮货架的上格、下格或地绑位按左键。矮架只收适配的单格低货。地面 22 列双排，另有四组双层矮架，一共 60 格。 |
+| 放托运行李 | 对准矮货架的上格、下格或地绑位按左键。矮架只收适配的单格低货。02 和 05 共 60 格，06 仅有 88 个地绑格，07 另有 4 个矮架格。 |
+| R19 航空箱 | 在牵引车附近左键拿箱，按住 E 收取附近的托运行李，每箱最多 8 件。对准车斗左键或 Q 放下，左键取走，在货舱占 2×2 个地绑格。移出地绑区后空手按 E 取出单件。 |
 | 取货或松绑 | 空手左键取回整件。想让货物留在格子里，按 E 松绑。散货仍在对应格内时，再按 E 系紧。Q 放下的散货不会自动计作绑好。 |
 | 放回登机包 | 抬头对准座位上方的空格按左键。游戏正常松手后，适配脚本把同一个包放进空格。包可以再取下来，颠簸时也可能掉出来。 |
 | 开厕所门 | 对准门框上的小方按钮按 E。门会向旁边滑开，里面也有按钮。 |

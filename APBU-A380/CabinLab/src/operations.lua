@@ -9,6 +9,9 @@ do
  local function rnd(x)return math.floor(x+.5)end
  local function on(v)return v==true or v==1 end
  function O.knots(v)return rnd(tonumber(v)*3600/1852)end
+ -- The native map places east (090) on the runway's +X axis.
+ function O.compass(angle)return rnd(angle+90)%360 end
+ function O.axis(hdg)return (hdg+90)%360-180 end
 
  local titles={'实习飞行员','副驾驶','机长','高级机长','A380 教员'}
  local gates={0,120,400,900,1600}
@@ -117,6 +120,125 @@ do
   self:load(seats,game.hold:flightLoads())
  end
 
+ -- The same heading limit must drive the controller and terrain search.
+ -- At each 80 m column bracket a prompt response and a lagged, banked
+ -- turn. Neither a power curve nor instant alignment describes a turn
+ -- already in progress. This is a conservative advisory, not a flight sim.
+ local maxIntercept=22
+ local slope=math.tan(math.rad(maxIntercept))
+ function O.intercept(y,d)
+  return bound(-math.deg(math.atan(y/math.max(800,d*.38))),-maxIntercept,maxIntercept)
+ end
+ function O.canIntercept(f,d)
+  local heading=((f.Heading or 0)+180)%360-180
+  return math.abs(heading)<90 and math.abs(f.Y or 0)<=math.max(0,d)*slope
+ end
+ local function corridor(f,d)
+  local y=f.Y
+  local angle=(f.Heading+180)%360-180
+  if math.abs(angle)>=90 then return end
+  local v=math.max(45,f.Speed)
+  local function path(lag)
+   local a,h,roll=y,angle,f.Roll or 0
+   local points={[0]=a}
+   for i=1,math.ceil(d/80)+1 do
+    local rem=d-80*(i-1)
+    if not lag then
+     a=a+80*math.tan(math.rad(O.intercept(a,rem)))
+    else
+     -- 27809580 AUTO requests up to 20 degrees of bank. Use the same
+     -- 1.75 turn multiplier as native/flight.hpp. Vary the roll response
+     -- to bracket course capture without sampling the whole valley.
+     for k=0,1 do
+      if math.abs(h)>=89 then return end
+      local dt=40/(v*math.cos(math.rad(h)))
+      local bank=bound(2.6*(O.intercept(a,rem-40*k)-h),-20,20)
+      roll=roll+(bank-roll)*(1-math.exp(-dt/lag))
+      local dh=math.deg(9.81*1.75*math.tan(math.rad(roll))*dt/v)
+      if math.abs(h+dh)>=89 then return end
+      a=a+40*math.tan(math.rad(h+dh*.5))
+      h=h+dh
+     end
+    end
+    points[i]=a
+   end
+   return points
+  end
+  local prompt,normal,slow=path(),path(.45),path(1.5)
+  if not (normal and slow)then return end
+  local join=math.max(0,math.floor((d-1000)/80))
+  local missed=math.abs(normal[join])>(d-join*80)*slope
+  return function(dx)
+   local i=math.max(0,math.floor(dx/80))
+   local lo=math.min(prompt[i],normal[i],slow[i],prompt[i+1],normal[i+1],slow[i+1])
+   local hi=math.max(prompt[i],normal[i],slow[i],prompt[i+1],normal[i+1],slow[i+1])
+   -- Include both sides of every intersected cell plus one row for
+   -- wind, roll and the lateral motion until the next scan.
+   return math.floor(lo/80)+79,math.ceil(hi/80)+81
+  end,missed
+ end
+
+ -- 27809580 builds the local terrain in 80 m cells. Each of 160 rows
+ -- has two triangles per cell and a four-vertex skirt at either end.
+ -- Read only the strip along the expected APP intercept, in the native
+ -- route frame (cm). Never keep mesh/vertex references across frames.
+ function O.terrainProfile(f,tiles)
+  local d=f.DestX-f.X
+  local rows,missed=corridor(f,d)
+  if not rows then return end
+  local samples={}
+  for i=1,#tiles do
+   local o=tiles[i]
+   if valid(o) and o:GetNumSections()>0 then
+    local x=o.RelativeLocation.X/100
+    local vertices=o.ProcMeshSections[1].ProcVertexBuffer
+    local stride=#vertices//160
+    if #vertices>0 and stride*160==#vertices and (stride-8)%6==0
+     and vertices[1].Position.Y==-640000 and vertices[#vertices].Position.Y==632000 then
+     local left=x+vertices[1].Position.X/100
+     local count=(stride-8)//6
+     if left<=f.DestX and left+80*count>=f.X-160 then
+      for j=0,count-1 do
+       local remaining=f.DestX-(left+80*j)
+       if remaining>=0 and remaining<=d+160 then
+        local from,to=rows(d-remaining)
+        if from<0 or to>159 then return end
+        local z=-math.huge
+        local offset=j*6+(j==0 and 1 or 5)
+        for row=from,to do
+         local p=vertices[row*stride+offset].Position
+         if math.abs(p.X/100+x-(left+80*j))>.1 or math.abs(p.Y/100-(row-80)*80)>.1 then return end
+         z=math.max(z,p.Z)
+        end
+        samples[#samples+1]={d=remaining,z=z/100}
+       end
+      end
+     end
+    end
+   end
+  end
+  table.sort(samples,function(a,b)return a.d<b.d end)
+  local last=0
+  for _,p in ipairs(samples)do
+   if p.d-last>81 then return end
+   last=p.d
+  end
+  if last>=d-81 and #samples>0 then return samples,missed end
+ end
+ local function profile(f)
+  local world=get('TJOutsideWorld')
+  if world then return O.terrainProfile(f,world.TerrainParts)end
+ end
+ function O:terrain(f,t)
+  if self.scanAt and t<self.scanAt and self.scanDest==f.DestX and f.X>=self.scanX and
+   f.X-self.scanX<160 and math.abs(f.Y-self.scanY)<80 and math.abs((f.Heading-self.scanHeading+180)%360-180)<5 then return end
+  self.scanAt=t+1
+  self.scanDest,self.scanX,self.scanY,self.scanHeading=f.DestX,f.X,f.Y,f.Heading
+  local ok,strip,missed=pcall(profile,f)
+  self.strip=ok and strip or nil
+  self.missed=ok and missed or false
+ end
+
  -- Native contract cells and waypoints drive advisories only. The
  -- caller handles radio priority and any explicit pilot commands.
  function O:weather(f,dt)
@@ -135,7 +257,7 @@ do
   self.wx='航路无已知气象区';self.wxSevere=false
   if way then
    local dy=way.y-f.Y
-   self.course=rnd(math.deg(math.atan(dy/dist)))%360
+   self.course=O.compass(math.deg(math.atan(dy/dist)))
    self.wx=string.format('航点 %03d°  %.1f km',self.course,math.sqrt(dist*dist+dy*dy)/1000)
   end
   if nearest then

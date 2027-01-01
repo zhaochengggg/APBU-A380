@@ -554,7 +554,7 @@ def run():
             code = player.read_text("utf-8")
             assert out.with_suffix(".lua").read_text("utf-8") in code
             modules = ("fit", "attach", "interaction", "hold", "systems", "overhead",
-                       "routing", "manifest", "operations", "instruments", "boarding", "cabinOps", "flight", "deck", "live")
+                       "routing", "manifest", "operations", "instruments", "boarding", "uld", "trailer", "cases", "cabinOps", "flight", "deck", "live")
             sequence = "\n".join((CABIN / "src" / (name + ".lua")).read_text("utf-8-sig")
                                  for name in modules)
             assert code.endswith(sequence)

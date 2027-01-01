@@ -1,8 +1,13 @@
 -- The original TJItem retains its native cargo lot, physics, stow and settlement.
 local Hold={}
 Hold.__index=Hold
+-- An LD3 uses a visible procedural skin on its hidden physics proxy.
+local caseSkins={}
 local function shown(a)
- return valid(a) and valid(a.Mesh) and a.Mesh:IsVisible() and not a.bHidden
+ if not valid(a) or not valid(a.Mesh) or a.bHidden then return false end
+ if a.Mesh:IsVisible()then return true end
+ local skin=caseSkins[name(a)]
+ return valid(skin) and skin:IsVisible()
 end
 local function aimSlots()
  local list={}

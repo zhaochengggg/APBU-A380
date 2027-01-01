@@ -23,6 +23,7 @@ constexpr std::array<CargoBits,65536> membership() {
 extern "C" {
 extern const std::array<CargoBits,65536> CargoMembership=membership();
 void FitOccupancy(),FitBounds(),UnderCursor(),AtCell(),CanRemove(),LookupCell();
+void CaseE(),CaseCart(),CaseDrop();
 }
 using FitFn=int(*)(void*,int,Tie*);
 using RayFn=int(*)(const CellPoint*,const CellPoint*,float*);
@@ -152,7 +153,7 @@ inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
 }
 // This build calls the solver directly. The adapter owns the three
 // data conversions, never the action or the acceptance path.
-enum Entry { Aim,Bounds,Shape,Fit,Project,Candidate,Hit,Occupied,Remove,Find,Entries };
+enum Entry { Aim,Bounds,Shape,Fit,Project,Candidate,Hit,Occupied,Remove,Find,Unpack,Cart,Drop,Entries };
 struct Call { int at,stock; Entry entry; };
 constexpr Call calls[]={
     {0x493bf0e,0x4919180,Aim},{0x493c4b4,0x4919180,Aim},
@@ -178,6 +179,12 @@ constexpr Limit limits[]={
 };
 struct Read { int at,size; Entry entry; const char* stock; };
 constexpr Read readers[]={
+    // Only change the item tests before local input is sent. The stock
+    // server still validates the actual grab/release and carries it out.
+    {0x49ed69a,7,Unpack,"\x80\xbf\xc8\x02\x00\x00\x23"}, // E, empty hands
+    {0x49ed5dd,7,Cart,"\x80\xbf\x00\x03\x00\x00\x20"},   // E, front trailer
+    {0x49ee2c4,7,Cart,"\x80\xbf\x00\x03\x00\x00\x20"},   // LMB, front trailer
+    {0x49ed248,8,Drop,"\x48\x83\xbe\x68\x03\x00\x00\x00"}, // Q, front trailer
     {0x49240b4,8,Project,"\x66\x44\x0b\xb0\xfc\x02\x00\x00"},
     {0x493bf50,10,Hit,"\x41\x0f\xb7\x85\xfc\x02\x00\x00\x85\xc7"},
     {0x493c055,11,Occupied,"\x0f\xb7\x80\xfc\x02\x00\x00\x44\x0f\xa3\xf8"},
@@ -192,7 +199,11 @@ inline bool matches(const byte* base) {
     }
     for(const auto& v:limits) if(base[v.at]!=v.oldValue) return false;
     for(const auto& v:readers) if(memcmp(base+v.at,v.stock,v.size)) return false;
-    return !memcmp(base+0x4923f52,"\x4c\x89\x44\x24\x68",5) &&
+    return !memcmp(base+0x49ed6a1,"\x74\x17\x48\x8b\xcb",5) &&
+           !memcmp(base+0x49ed5e4,"\x0f\x85\xd0\x00\x00\x00",6) &&
+           !memcmp(base+0x49ee2cb,"\x75\x60\x48\x83\xbf",5) &&
+           !memcmp(base+0x49ed250,"\x74\x59\x83\xbf\xf0",5) &&
+           !memcmp(base+0x4923f52,"\x4c\x89\x44\x24\x68",5) &&
            !memcmp(base+0x49240af,"\xe8\x7c\xe6\xd3\xfc",5) &&
            !memcmp(base+0x493bf5a,"\x0f\x84\x91\x00\x00\x00",6);
 }
@@ -204,7 +215,8 @@ inline bool prepare(byte* base,byte* page) {
     const uintptr_t destinations[]={
         uintptr_t(aim),uintptr_t(bounds),uintptr_t(footprint),uintptr_t(fitItem),
         uintptr_t(FitOccupancy),uintptr_t(FitBounds),uintptr_t(UnderCursor),
-        uintptr_t(AtCell),uintptr_t(CanRemove),uintptr_t(LookupCell)
+        uintptr_t(AtCell),uintptr_t(CanRemove),uintptr_t(LookupCell),
+        uintptr_t(CaseE),uintptr_t(CaseCart),uintptr_t(CaseDrop)
     };
     static_assert(sizeof(destinations)/sizeof(uintptr_t)==Entries);
     for(int i=0;i<Entries;++i) {

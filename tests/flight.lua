@@ -1,17 +1,78 @@
+-- Sparse 80 m TJOutsideWorld test tiles. No live mesh, autopilot or
+-- financial state is written by this check.
+local function checkApproach()
+ local function test(y,h,roll,mountain,missing)
+  local f={bPower=true,bAirborne=true,bEng0=true,bEng1=true,bAP=true,Alt=1000,APAltitude=1000,
+   Heading=h,APHeading=h,VS=0,Speed=110,Throttle=.5,Roll=roll,Y=y,X=0,DestX=8000}
+  local tiles={}
+  for start=0,8000,3200 do
+   local count=math.min(40,(8000-start)//80)
+   local stride=count*6+8
+   local n=stride*160
+   local vertices=setmetatable({[n]={Position={Y=632000}}},{
+    __len=function()return n end,
+    __index=function(_,i)
+     local row=(i-1)//stride
+     local j=((i-1)%stride-4)//6
+     if i%stride==1 then j=0 end
+     local dx,dy=j*80,(row-80)*80
+     local high=start+dx==1600 and dy==mountain
+     return {Position={X=dx*100,Y=dy*100,Z=high and 190000 or 0}}
+    end})
+   if not missing or start~=3200 then
+    tiles[#tiles+1]={IsValid=function()return true end,GetNumSections=function()return 1 end,
+     RelativeLocation={X=start*100},ProcMeshSections={{ProcVertexBuffer=vertices}}}
+   end
+  end
+  local panel=Flight.new({})
+  panel.phase=3
+  panel.ops.strip,panel.ops.missed=FlightOps.terrainProfile(f,tiles)
+  panel.ops.scanAt=2
+  panel:route(f,1,3)
+  panel:control(f,1,true,'Set5')
+  panel:drive(f,1,.04,3)
+  return panel,f
+ end
+ for _,s in ipairs({1,-1})do
+  local p,f=test(4000*s,0,0,3360*s)
+  assert(p.floor==2150 and p.blocked and p.alignFirst and not p.app and f.APAltitude==1000)
+  p,f=test(4000*s,0,0,nil)
+  assert(not p.app and p.alignFirst and f.APAltitude==1000)
+  -- Even on centreline, a turn away from the runway sweeps other rows.
+  p,f=test(0,20*s,18*s,240*s)
+  assert(p.floor==2150 and p.blocked and not p.app and f.APAltitude==1000)
+ end
+ local p,f=test(0,0,0,nil,true)
+ assert(not p.ops.strip and not p.app and f.APAltitude==1000)
+ p,f=test(0,0,0,3360)
+ assert(p.app and not p.blocked and f.APAltitude<1000 and f.APHeading==0)
+ f.Y=4000;p:route(f,1.1,3);p:drive(f,1.1,.04,3)
+ assert(not p.app and not f.bAP and not p.spd)
+end
+checkApproach()
+
 -- Exercise control transitions on a scratch table, before touching the
 -- real plane. These checks are separate from host/guest replication.
 local function checkControls()
  local f={bPower=true,bAirborne=true,bEng0=true,bEng1=true,bAP=true,
   Alt=2600,APAltitude=2600,Heading=359,APHeading=-1,VS=0,Speed=110,Throttle=.5}
  local panel=Flight.new({})
+ assert(not panel.voice and panel.targets[1]==90)
+ for _,pair in ipairs({{0,90},{24,114},{-12,78},{-91,359},{-90,0},{-180,270}})do
+  assert(FlightOps.compass(pair[1])==pair[2] and FlightOps.axis(pair[2])==pair[1])
+ end
  panel.phase=3
  local t=0
  local function key(k)
   t=t+.2
   panel:control(f,t,true,k)
  end
+ key('ScrollLock');assert(panel.voice);key('ScrollLock');assert(not panel.voice)
+ f.APHeading=-91
  key('Up1');key('Set1')
- assert(f.APHeading==0)
+ assert(f.APHeading==-90 and panel.targets[1]==0)
+ key('Clear1');key('Up1');key('Set1')
+ assert(f.APHeading==0 and panel.targets[1]==90)
  key('Up2');key('Down3')
  assert(f.APAltitude==2600 and panel.edits==6)
  key('Set2');key('Set3')
@@ -42,7 +103,7 @@ local function checkControls()
  end
  f.bAP=true;f.APAltitude=f.Alt;f.APHeading=9
  panel:drive(f,t,.04,3)
- assert(f.APHeading==9 and f.APAltitude==2699 and panel.targets[1]==0)
+ assert(f.APHeading==9 and f.APAltitude==2699 and panel.targets[1]==90)
  key('Set2');key('Down3');key('Down3');key('Set3')
  assert(panel.vs==-2)
  key('Clear3')
@@ -53,6 +114,50 @@ local function checkControls()
  assert(not panel.spd)
  key('Up2');key('Set6')
  assert(not f.bAP and panel.targets[2]==2800)
+ -- A 2600 m cruise formerly had 16.5 km or less and a 19% descent.
+ f.Alt=2600;f.DestX=81840;f.X=f.DestX-27000;f.Y=0;f.Heading=0;f.Roll=0
+ f.bAP=true;f.APHeading=0
+ panel:route(f,t,3)
+ assert(panel.descent and panel.delta<0 and panel.call=='进入下降段')
+ panel.ops.way={{x=f.X+1000,y=1000}}
+ panel.ops:weather(f,.04);assert(panel.ops.course==135)
+ key('Up1');key('Up3');key('Set5');panel:drive(f,t,.04,3)
+ assert(panel.app and panel.edits & 7==0 and not panel.vs and f.APAltitude==2600)
+ assert(panel.call=='进近已接通' and f.APHeading==0)
+ f.X=f.DestX-8000;f.Alt=730
+ panel:route(f,t,3);panel:drive(f,t,.04,3)
+ assert(math.abs(Flight.path(8000)-689.536)<.01 and f.APAltitude<Flight.path(8000))
+ f.X=f.DestX-6000;f.Alt=495
+ panel:route(f,t,3);assert(panel.call=='500')
+ f.X=f.DestX-2400
+ panel:route(f,t,4);panel:drive(f,t,.04,4)
+ assert(panel.guide:find('距离不足') and math.abs(Flight.path(2400)-133.096)<.01)
+ f.bGpws=true;panel:drive(f,t,.04,4)
+ assert(not f.bAP and not panel.app);f.bGpws=false
+ -- Even a lower second ridge can leave too little distance to descend.
+ f.bAP=true;f.Alt=2600;f.X=f.DestX-12000
+ panel.ops.strip={{d=9920,z=2236},{d=2720,z=1158}}
+ panel:route(f,t,3);key('Set5');panel:drive(f,t,.04,3)
+ assert(panel.basin and panel.app and f.APAltitude==2486)
+ local packet=Deck.encode({selection=5,targets=panel.targets,app=true,descent=true,
+  serial=1,edits=0,terrain='1',floor=panel.floor})
+ local peer=Deck.decode(packet)
+ assert(peer and peer.floor==2486 and peer.terrain=='1' and peer.app)
+ f.X=f.DestX-3200;f.Alt=1500
+ panel:route(f,t,4);panel:drive(f,t,.04,4)
+ assert(panel.basin and panel.app and f.APAltitude==1267)
+ f.X=f.DestX-2000
+ panel:route(f,t,4);panel:drive(f,t,.04,4)
+ assert(not panel.app and not f.bAP and panel.call:find('盘旋'))
+ f.bAP=true;f.X=f.DestX-3200;f.Alt=350
+ panel:route(f,t,4);key('Set5');assert(panel.blocked and not panel.app)
+ panel.ops.strip=nil;panel.ops.scanAt=t+1;panel:route(f,t,4);key('Set5')
+ assert(not panel.app and panel.notice:find('地形数据不全'))
+ panel.ops.scanAt=nil
+ f.X=f.DestX-11000;f.Alt=350
+ panel.ops.strip={{d=10000,z=400}}
+ panel:route(f,t,3);assert(panel.blocked and panel.floor==650)
+ panel.ops.strip=nil;panel:route(f,t,3)
  -- Both tick orders at the 1 km handoff, and the separate height limit.
  f.Y=0
  for _,limit in ipairs({{false,995,200},{true,995,200},{true,1750,100}})do

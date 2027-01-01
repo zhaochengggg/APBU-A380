@@ -17,13 +17,13 @@ do
   m:sample(g,t)
   local leg=g.s.Phase>=1 and g.s.Phase<=4 and f.DestX>0
   local dx=leg and f.DestX-f.X or nil
-  local delta,stable=0,false
-  if dx and g.approach then delta,stable=g.approach(f,dx,m.ref)end
+  local delta,stable,reference=0,false,0
+  if dx and g.approach then delta,stable,reference=g.approach(f,dx,m.ref,g.guidance)end
   return {power=true,manifest=m,info=g.guidance or {},focus=g.panelFocus,keyboard=g.panelKeyboard,
-   ref=kt(m.ref),delta=delta,stable=stable,airborne=f.bAirborne,landed=f.bLanded,
+   ref=kt(m.ref),delta=delta,reference=round(reference),stable=stable,airborne=f.bAirborne,landed=f.bLanded,
    ias=kt(f.Speed),alt=round(f.Alt),vs=f.VS,
-   pitch=f.Pitch,roll=f.Roll,hdg=round(f.Heading)%360,
-   ap=f.bAP,apHdg=round(f.APHeading)%360,apAlt=round(f.APAltitude),
+   pitch=f.Pitch,roll=f.Roll,hdg=FlightOps.compass(f.Heading),
+   ap=f.bAP,apHdg=FlightOps.compass(f.APHeading),apAlt=round(f.APAltitude),
    thr=round(f.Throttle*100),fuel=round(f.Fuel*100),
    gear=f.bGear,flaps=f.bFlaps,x=f.X,y=f.Y,dx=dx}
  end
@@ -253,11 +253,13 @@ do
 
   -- Runway deviations show aircraft position (right/high = right/above).
   frame(0,700,800,324,5)
-  local active=d.dx and v.descent and d.airborne
+  local active=d.dx and v.descent and d.airborne and v.terrain~='2'
   local landed=d.landed
   local vertical=math.max(5,(d.dx or 0)*.007)
   local lateral=math.max(6,(d.dx or 0)*.006)
   local status=active and (d.stable and '稳定' or '不稳定') or (landed and '接地' or '待进近')
+  if active and v.terrain=='1'then status='山地' end
+  if v.descent and v.terrain=='2'then status='地形未知' end
   local tint=active and (d.stable and green or amber) or cyan
   label(152,744,242,active and '进近  '..status or status,3.3,tint)
   line(43,874,260,874,4,rule);line(152,787,152,961,4,rule)
@@ -301,13 +303,18 @@ do
   local sel,u=v.selection,v.targets
   if u then
    local targets={string.format('HDG %03d',u[1]),'ALT '..u[2],'V/S '..u[3],'SPD '..u[4]}
-   local live={d.ap and string.format('HDG %03d',d.apHdg),
+   local live={string.format('HDG %03d',d.ap and d.apHdg or d.hdg),
     d.ap and ('ALT '..(v.alt or d.apAlt)),d.ap and v.vs and 'V/S '..v.vs,v.spd and 'SPD '..v.spd}
+   if v.app and d.ap and d.dx then
+    live[2]='ALT '..d.reference
+    live[3]=string.format('V/S %+.1f',d.vs)
+   end
    for i,s in ipairs(targets)do
     local r=regions[i]
     local editing=((v.edits or 0) & (1 << (i-1)))~=0
     local engaged=not editing and live[i]
     local col=editing and amber or (engaged and green or cyan)
+    if i==1 and not d.ap and not editing then col=cyan end
     if i==2 and v.vs and not v.alt and not editing then
      -- A moving native pitch reference is never an altitude clearance.
      engaged=false;col=cyan

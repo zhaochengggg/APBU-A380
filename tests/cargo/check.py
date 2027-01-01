@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|rails|bank|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding|awake|ecosystem]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|rails|bank|aircase|delivery|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding|awake|ecosystem]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -18,7 +18,7 @@ ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
     "flight": (), "basin": (), "gust": (), "boarding": (), "awake": (), "ecosystem": (),
-    "rails": (), "bank": (), "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
+    "rails": (), "aircase": (), "delivery": (), "bank": (), "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
     "piano": ("piano",),
@@ -31,7 +31,7 @@ HASHES = {
     "dwmapi.dll": "21fafb3e49958e2b16721d57d5c1af3efcaaae6d91a430bb6124a67e80f5fb42",
     "ue4ss/UE4SS.dll": "3843d81a8280096b0de3c750eebf15507e374c250dc551cbf07e7be7acc1e2ba",
 }
-STOP = ("[A38] BANK_STUCK", "[A38] JOIN_FAIL", "[A38] GRID_FAIL", "[A38] FIXED_FAIL", "[A38] EXCEPTION", "[A38] MP_ERROR", "[A38] MP_INPUT_ERROR",
+STOP = ("[A38] CASE_ERROR", "[A38] ULD_FAIL", "[A38] BANK_STUCK", "[A38] JOIN_FAIL", "[A38] GRID_FAIL", "[A38] FIXED_FAIL", "[A38] EXCEPTION", "[A38] MP_ERROR", "[A38] MP_INPUT_ERROR",
         "[A38] MP_LEFT", "[A38] MP_PUBLIC", "[A38] MP_MISMATCH", "[A38] MP_UPDATE_RETRY",
         "[A38] MP_CARGO_MISMATCH", "[A38] MP_CARGO_REPROJECT", "Error executing Lua script",
         "LUA_ERRRUN", "Ref was not function", "[A38] BOARD_ERROR", "[A38] AW_ERROR")
@@ -57,7 +57,7 @@ def load_kit(path, case):
         if case in ("awake","ecosystem"):
             require(b"function Deck.awake(" in lua and b"AwakeSwallow" in lib, "expected --awake kit")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
-    source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "boarding":"../boarding.lua",
+    source = {"delivery":"delivery.lua", "aircase":"aircase.lua", "late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "boarding":"../boarding.lua",
               "events":"../events.lua", "rails":"../rails.lua", "bank":"../passengers.lua", "layers":"../layers.lua", "flight":"../flight.lua",
               "basin":"../flight.lua", "gust":"../turbulence.lua", "awake":"../awake.lua", "ecosystem":"../awake.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
@@ -399,7 +399,35 @@ def verify_gust(logs):
     print(f'PASS gust: {samples} wave samples, drop {pocket[11]/power:.2f} per unit, load and both cameras')
 
 
+def verify_delivery(logs):
+    host,guest=logs['host'],logs['guest']
+    require('[A38] SHIP_LOAD 9 9 ' in host and '[A38] SHIP_FULL 8 ' in host,'real gate or bags missing')
+    require('[A38] SHIP_GUEST_DOOR ' in host and '[A38] SHIP_RAMP_END ' in guest and
+            '[A38] SHIP_CLIENT_BOUND ' in guest and '[A38] SHIP_PEER 8 ' in host,'guest cargo transfer')
+    require(re.search(r'\[A38\] SHIP_STOWED 8 [1-9]\d* [1-9]\d* \d+ \d+ 9 9 ',host),'gate count')
+    require('[A38] BILL_LEG 22 3 ' in host,'missing cruise')
+    totals=[]
+    for side,log in logs.items():
+        rows=re.findall(r'\[A38\] BILL \d+ (-?\d+) ([^\r\n]+)',log)
+        require(any(int(v)>0 and '托运行李' in text and '9 / 9' in text for v,text in rows),side+' checked bags')
+        require(any(int(v)>0 and '票款' in text and '9 / 9' in text for v,text in rows),side+' passenger fares')
+        total=sum(int(v) for v,_ in rows)
+        require(re.search(rf'\[A38\] BILL_SUM [^\r\n]+ {total} {total} ',log),side+' ledger mismatch')
+        require(re.search(r'\[A38\] BILL_TURN 0 (1|nil) 2 0 0 false ',log),side+' next day cleanup')
+        totals.append(rows)
+    require(totals[0]==totals[1],'different ledgers')
+    print('PASS native arrival, nine passengers and nine checked bags, identical ledgers and day two cleanup')
+
+
 def verify_flight(logs, copilot):
+    # The pedestal moved with the 05 cockpit. Check both its absolute
+    # placement from the frozen hull and the ball relative to its mount.
+    import json
+    signature=re.search(r'\[A38\] MP_HOST A380/N3/([a-f0-9]+)/',logs['host'])
+    layouts={'8a4cf80552e8':'01','cd0b935328ca':'02','19e6344ce10b':'05','15b130d348e5':'06','dd37f5c5c3da':'07'}
+    require(signature and signature[1] in layouts,'unrecognized layout in flight log')
+    snapshot=HERE.parents[1]/'layouts'/(layouts[signature[1]]+'.json')
+    mount_x=json.loads(snapshot.read_text('utf-8'))['hull']['len']*.414-1153
     for side,log in logs.items():
         require('[A38] DECK_ERROR' not in log, f'{side}: flight deck error')
         if copilot:
@@ -419,7 +447,7 @@ def verify_flight(logs, copilot):
             ball = tuple(map(float, row[1].split(',')))
             panel = tuple(map(float, row[4].split(',')))
             delta = tuple(a-b for a,b in zip(ball,panel))
-            require(math.dist(panel,(355.76,0,250))<.1 and math.dist(delta,(1256.05,-76.5,114.26))<5,
+            require(math.dist(panel,(mount_x,0,250))<.1 and math.dist(delta,(1256.05,-76.5,114.26))<5,
                     f'{side}: attitude display off panel {row}')
     contact = re.search(r'\[A38\] LANDING (着陆 [^\r\n]*?) 落点 ', logs['host'])
     require(contact and '[A38] DECK_TOUCH guest ' + contact[1] in logs['guest'],
@@ -490,6 +518,10 @@ def main():
         host.start(body,lib,port)
         ready='[A38] JOIN_READY both_stowed' if case=='late' else '[A38] MP_HOST '
         done='[A38] JOIN_DONE ' if case=='late' else '[A38] FIXED_DONE '
+        if case=='delivery':
+            done='[A38] TEST_DONE'
+        if case=='aircase':
+            done='[A38] ULD_END'
         if case=='boarding':
             done='[A38] BOARD_DONE '
         if case in ('awake','ecosystem'):
@@ -507,7 +539,8 @@ def main():
         if case=='events':
             done='[A38] EVENT_DONE '
         start=time.monotonic()
-        while time.monotonic()-start<(110 if case in ('capacity','bank','basin','events','ecosystem') else 62):
+        timeout=360 if case=='delivery' else 110 if case in ('capacity','bank','basin','events','ecosystem') else 62
+        while time.monotonic()-start<timeout:
             host.refresh()
             if guest is None:
                 if ('[A38] BANK_RESULT ' if case=='bank' else '[A38] CARGO_END') in host.text:
@@ -541,7 +574,25 @@ def main():
         print('PASS cargo slots, original items, cells, shelf cells, webs:',expected)
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='rails':
+    if case=='delivery':
+        verify_delivery(logs)
+    elif case=='aircase':
+        pad=re.search(r'\[A38\] ULD_PAD ([-\d.,]+) -1 0',host.text)
+        require(pad and math.dist(tuple(map(float,pad[1].split(','))),(1550,-850,-98.5))<1,'supply pad')
+        for expected in ('ULD_RESTOCK true 2 ',
+                         'ULD_DROP 1 true','ULD_FULL 8 false','ULD_FIXED 12,13,34,35 0 0 8 9',
+                         'ULD_AFTER 7 - true true','ULD_EMPTY 8 8 0 true','ULD_REJECT 2 true true','ULD_OFF true true 1'):
+            require('[A38] '+expected in host.text, 'missing '+expected)
+        for side,log in logs.items():
+            require('[A38] ULD_TRAIN true true ' in log, f'{side} two trailer bed positions differ')
+            rows=[line.split('[A38] ULD_STATE ',1)[1].split() for line in log.splitlines()
+                  if '[A38] ULD_STATE ' in line]
+            fixed=[i for i,row in enumerate(rows) if row[1:5]==['2','8','8','8'] and
+                   row[-3:]==['4','0','1'] and math.dist(tuple(map(float,row[5].split(','))),(193,105,148.6))<1]
+            require(fixed and any(r[1:5]==['2','7','7','7'] and r[-3:]==['0','0','0']
+                                  for r in rows[fixed[-1]+1:]), f'{side} positions, visibility or unpack failed')
+        print('PASS aircase: restock, drop, eight pockets, ninth refused, carry, four cells, peer sync, unload and twin trailers')
+    elif case=='rails':
         for side,log in logs.items():
             require('[A38] RAIL_DONE '+side+' 5' in log, f'{side} ladder endpoints')
         require('[A38] RQ GUEST_BACK' in host.text, 'host missed guest return')

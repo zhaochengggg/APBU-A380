@@ -1,7 +1,7 @@
 -- Host owns AP helpers, ATC, mission and career. Aim is local to each seat.
 local Deck={commands=Flight.commands}
 do
- local fields={'stage','guide','radio','cabin','wx','action','speech'}
+ local fields={'stage','guide','radio','cabin','wx','action','speech','floor','terrain'}
  local function clean(v)
   return (tostring(v or ''):gsub('[%c|]',' '))
  end
@@ -9,7 +9,7 @@ do
  -- station. No position, aircraft state, per-item data or weather arrays.
  function Deck.encode(v)
   local a=v.targets
-  local row={'D2',v.selection,a[1],a[2],a[3],a[4],v.vs or '',v.spd or '',
+  local row={'D3',v.selection,a[1],a[2],a[3],a[4],v.vs or '',v.spd or '',
    v.app and 1 or 0,v.descent and 1 or 0,v.severe and 1 or 0,v.serial,v.alt or '',v.edits}
   for _,k in ipairs(fields)do row[#row+1]=clean(v[k])end
   return table.concat(row,'|')
@@ -21,7 +21,7 @@ do
    if #a>=14+#fields or #s>320 then return end
    a[#a+1]=s
   end
-  if #a~=14+#fields or a[1]~='D2'then return end
+  if #a~=14+#fields or a[1]~='D3'then return end
   for i=2,14 do
    if (i==7 or i==8 or i==13) and a[i]==''then a[i]=nil
    else
@@ -34,6 +34,9 @@ do
   local v={selection=a[2],targets={a[3],a[4],a[5],a[6]},vs=a[7],spd=a[8],
    app=a[9]==1,descent=a[10]==1,severe=a[11]==1,serial=a[12],alt=a[13],edits=a[14]}
   for i,k in ipairs(fields)do v[k]=a[14+i]end
+  if not v.floor:match('^%d+$') or not v.terrain:match('^[012]$')then return end
+  v.floor=tonumber(v.floor)
+  if v.floor>100000 then return end
   return v
  end
  local function localVoice(g,on)
@@ -61,7 +64,8 @@ do
   local hint=t<f.untilTime and f.notice or f.guide
   local radio=f.result or (f.radioText~='' and f.radioText or (o.wxSevere and o.action or o.wx))
   local v={selection=f.selection,targets=f.targets,vs=f.vs,spd=f.spd,app=f.app,alt=f.alt,edits=f.edits,
-   descent=f.descent,severe=o.wxSevere,serial=g.voiceSerial or 0,
+   descent=f.descent,severe=o.wxSevere or f.basin or f.blocked,serial=g.voiceSerial or 0,
+   floor=f.floor or 0,terrain=(f.ops.scanAt and not f.ops.strip) and '2' or (f.basin or f.blocked) and '1' or '0',
    stage=f.stage,guide=hint,radio=radio,cabin=o.cabin,wx=o.wx,action=o.action,
    speech=t<(g.speechUntil or 0) and g.speech or ''}
   g.guidance=v
@@ -124,9 +128,10 @@ do
  local function step(g,t,m)
   if m and not m.host then peer(g,t,m)else host(g,t,m)end
  end
- local function approach(f,dx,ref)
-  local delta=f.Alt-Flight.path(dx)
-  return delta,Flight.stable(f,delta,dx,ref)
+ local function approach(f,dx,ref,v)
+  local height=math.max(Flight.path(dx),v and v.floor or 0)
+  local delta=f.Alt-height
+  return delta,(not v or v.terrain=='0') and Flight.stable(f,delta,dx,ref),height
  end
  function Deck.update(g,t,m)
   g.approach=approach
