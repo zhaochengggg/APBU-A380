@@ -5,7 +5,7 @@
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $utf=[Text.UTF8Encoding]::new($false)
-$awake='@EDITION@' -eq 'Ecosystem'
+$awake='@EDITION@' -eq 'Awakening'
 $baseline=Join-Path $env:LOCALAPPDATA 'A380-Native-Crew\27809580'
 $root=if($awake){Join-Path $env:LOCALAPPDATA 'A380-Ecosystem-Crew\27809580'}else{$baseline}
 $game=Join-Path $root 'lab'
@@ -112,7 +112,7 @@ function Test-LocalIP([string]$ip){
  return $addr.ToString() -eq $ip -and $ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|100\.(6[4-9]|[789]\d|1[01]\d|12[0-7])\.)'
 }
 function Start-CrewGame{
- $title=if($awake){'裂壳 / @LAYOUT@ 异星生态版'}else{'R17 / @LAYOUT@ 自动放行版'}
+ $title=if($awake){'R18 Beta 1 / @LAYOUT@ 异星苏醒'}else{'R18 Beta 1 / @LAYOUT@ 常规飞行'}
  Write-Host "A380  $title    36 座 / 60 货位    所有人请使用同一份安装包" -ForegroundColor Cyan
  $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
  Write-Host "联机版本号  $build    请确认每位玩家显示的版本号一致。" -ForegroundColor Cyan

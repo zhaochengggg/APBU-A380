@@ -10,9 +10,15 @@
 python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05 --awake
 ```
 
-解压 `out/A380-Native-Coop-05-Ecosystem-27809580.zip`，双击 `A380-Multiplayer.cmd`，单人选 4。所有机组须用同一个包。每次构建的协议号取自实际脚本和 DLL 的散列值。压缩包只含启动器、脚本、本地编译组件和文档。
+解压 `out/A380-Awakening-05-R18-beta1-27809580.zip`，双击 `A380-Multiplayer.cmd`，单人选 4。所有机组须用同一个包。每次构建的协议号取自实际脚本和 DLL 的散列值。压缩包只含启动器、脚本、本地编译组件和文档。
 
-启动器优先校验现有 R17 的基础程序，再尝试 Steam 试玩版。只适用 27809580。另建 `%LOCALAPPDATA%\A380-Ecosystem-Crew\27809580`，排除旧加载器、旧机组 DLL、配置和存档。需要原航线时全员退出游戏并打开原 R17。普通打包命令不带 `--awake`，不会编入异星地形或追逐事件。
+启动器优先校验现有常规版的基础程序，再尝试 Steam 试玩版。只适用 27809580。另建 `%LOCALAPPDATA%\A380-Ecosystem-Crew\27809580`，排除旧加载器、旧机组 DLL、配置和存档。需要原航线时全员退出游戏并打开 Classic。普通打包命令不带 `--awake`，不会编入异星地形或追逐事件。
+
+## R18 Beta 1 吞星兽体型
+
+以 05 的活星为参照，旧躯干在侧向合围时显得偏小，岩面在白天偏亮。换用深色岩纹，吞星兽以嘴部为基准放大 22%。不含触手的最大宽度约 5.58 公里，标准活星直径仍为 3 公里。触手照活星的实际半径收拢，机翼接触判定跟随模型。低空合围时限制躯干下倾，仍可能遇到远处山峰遮挡。
+
+[查看实拍](screenshots/r18-awakening.png) · [检验和回退记录](native-review.md#r18-beta-1)
 
 ## 吞星兽的岩层外壳与活动喉口
 
@@ -142,8 +148,8 @@ lua tests/check_relief.lua
 在已准备好的双进程隔离目录中，可使用现有 `tests/cargo/check.py` 跑吞噬回归，目录应包含 host、guest 和 logs。标签每次换新，脚本校验程序、加载器与 Mod 包，限本机回环地址。此测试会布置空中起点，并在退出时还原测试用文件。
 
 ```powershell
-python -B tests/cargo/check.py $QA_ROOT awake-05-flight out/A380-Native-Coop-05-Ecosystem-27809580.zip awake
-python -B tests/cargo/check.py $QA_ROOT eco-05-flight out/A380-Native-Coop-05-Ecosystem-27809580.zip ecosystem
+python -B tests/cargo/check.py $QA_ROOT awake-05-flight out/A380-Awakening-05-R18-beta1-27809580.zip awake
+python -B tests/cargo/check.py $QA_ROOT eco-05-flight out/A380-Awakening-05-R18-beta1-27809580.zip ecosystem
 ```
 
 ## 第三版实测范围

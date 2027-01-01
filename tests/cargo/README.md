@@ -7,16 +7,16 @@
 在仓库根目录运行，使用新标签保留之前的日志。第二个位置参数是标签，第三个是本地编译的压缩包。
 
 ```powershell
-python -B tests/cargo/check.py $QaRoot trial1 out/A380-Native-Coop-05-R17-27809580.zip all
-python -B tests/cargo/check.py $QaRoot trial2 out/A380-Native-Coop-05-R17-27809580.zip spills
-python -B tests/cargo/check.py $QaRoot trial3 out/A380-Native-Coop-05-R17-27809580.zip events
-python -B tests/cargo/check.py $QaRoot trial4 out/A380-Native-Coop-05-R17-27809580.zip layers
-python -B tests/cargo/check.py $QaRoot final1 out/A380-Native-Coop-05-R17-27809580.zip flight
-python -B tests/cargo/check.py $QaRoot alps1 out/A380-Native-Coop-05-R17-27809580.zip basin
-python -B tests/cargo/check.py $QaRoot gust1 out/A380-Native-Coop-05-R17-27809580.zip gust
-python -B tests/cargo/check.py $QaRoot gate1 out/A380-Native-Coop-05-R17-27809580.zip boarding
-python -B tests/cargo/check.py $QaRoot awake1 out/A380-Native-Coop-05-Ecosystem-27809580.zip awake
-python -B tests/cargo/check.py $QaRoot eco1 out/A380-Native-Coop-05-Ecosystem-27809580.zip ecosystem
+python -B tests/cargo/check.py $QaRoot trial1 out/A380-Classic-05-R18-beta1-27809580.zip all
+python -B tests/cargo/check.py $QaRoot trial2 out/A380-Classic-05-R18-beta1-27809580.zip spills
+python -B tests/cargo/check.py $QaRoot trial3 out/A380-Classic-05-R18-beta1-27809580.zip events
+python -B tests/cargo/check.py $QaRoot trial4 out/A380-Classic-05-R18-beta1-27809580.zip layers
+python -B tests/cargo/check.py $QaRoot final1 out/A380-Classic-05-R18-beta1-27809580.zip flight
+python -B tests/cargo/check.py $QaRoot alps1 out/A380-Classic-05-R18-beta1-27809580.zip basin
+python -B tests/cargo/check.py $QaRoot gust1 out/A380-Classic-05-R18-beta1-27809580.zip gust
+python -B tests/cargo/check.py $QaRoot gate1 out/A380-Classic-05-R18-beta1-27809580.zip boarding
+python -B tests/cargo/check.py $QaRoot awake1 out/A380-Awakening-05-R18-beta1-27809580.zip awake
+python -B tests/cargo/check.py $QaRoot eco1 out/A380-Awakening-05-R18-beta1-27809580.zip ecosystem
 ```
 
 | 末尾参数 | 复查内容 |

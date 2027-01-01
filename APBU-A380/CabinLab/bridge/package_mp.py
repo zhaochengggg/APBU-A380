@@ -1,4 +1,4 @@
-"""Build an R17 co-op kit, adapted from BIT-ZY/APBU-A380 @ 2fc5989."""
+"""Build an R18 co-op kit, adapted from BIT-ZY/APBU-A380 @ 2fc5989."""
 import argparse
 from hashlib import sha256
 from pathlib import Path
@@ -13,14 +13,16 @@ LAYOUTS = {"02": "cd0b935328ca", "05": "19e6344ce10b"}
 
 
 def package(version="02", *, awake=False):
+    if awake and version != "05":
+        raise ValueError("Awakening requires --layout 05")
     repo = launch.root.parents[1]
     folder = launch.root / "multiplayer"
     credits = repo / "A380-Studio/reference"
     layout = next(v for v in snapshots.saved() if v["id"] == version)
     if snapshots.sig(layout) != LAYOUTS[version]:
-        raise ValueError(f"Unexpected R17 layout {version}")
-    edition = "Ecosystem" if awake else "R17"
-    dest = repo / f"out/A380-Native-Coop-{version}-{edition}-27809580.zip"
+        raise ValueError(f"Unexpected R18 layout {version}")
+    edition = "Awakening" if awake else "Classic"
+    dest = repo / f"out/A380-{edition}-{version}-R18-beta1-27809580.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)
@@ -35,7 +37,7 @@ def package(version="02", *, awake=False):
         if script.count("@EDITION@") != 1:
             raise ValueError("Check the kit edition and isolated data directory")
         script = script.replace("@LAYOUT@", version).replace("@EDITION@", edition)
-        readme = readme.replace("02 布局", f"{version} 布局").replace("A380-Native-Coop-02-R17.zip", dest.name)
+        readme = readme.replace("02 布局", f"{version} 布局").replace("A380-Classic-02-R18-beta1-27809580.zip", dest.name)
         audio = (launch.root / "src/deckAudio.ps1").read_text("utf-8-sig")
         if script.count("# @DECK_AUDIO@") != 1:
             raise ValueError("Expected a single launcher audio include")

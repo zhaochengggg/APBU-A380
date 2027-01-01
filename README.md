@@ -1,20 +1,42 @@
-# 胡闹航班 · A380 CabinLab
+# A380 CabinLab
 
-《All Passengers Buckle Up》试玩版 27809580 的 A380 Mod 和网页布局设计器。开发中，建议从 02 复现问题。退出会结束本局。
+《胡闹航班》（All Passengers Buckle Up）双层 A380 Mod 与网页布局设计器。两层客舱共 36 座，底层货舱有 44 个地绑格和 16 个矮架格。你可以独自飞行，也可以和朋友分工检票、装货、驾驶和维修。
 
-## 02 和 05 联机测试包
+## [R18 · 异星苏醒 Beta 1](https://github.com/zhaochengggg/APBU-A380/releases/tag/r18-beta1)
 
-[开房与加入说明](APBU-A380/CabinLab/multiplayer/README.md) · [联机逻辑](APBU-A380/CabinLab/src/multiplayer.lua) · [实测范围](docs/native-review.md#联机移植)
+**仅支持 Windows 试玩版 27809580**。两包都用 05 布局，选一个下载即可。联机请全员使用同一份压缩包。
 
-玩家使用同一份解压后的包，双击 A380-Multiplayer.cmd。普通单机启动器仍为离线模式。局域网与 Steam 好友房共用同一入口。本机双进程已验证握手和货舱交互，Steam 好友房为实验功能。
+| 模式 | 玩法 | 下载 |
+| --- | --- | --- |
+| A380 Classic | 在原版地形上运营航班，使用九屏驾驶舱、双层客舱和独立货舱 | [普通版 ZIP](https://github.com/zhaochengggg/APBU-A380/releases/download/r18-beta1/A380-Classic-05-R18-beta1-27809580.zip) |
+| A380 Awakening | 飞越大裂谷和环形山，躲避活星、吞星兽与虫洞巨手 | [异星版 ZIP](https://github.com/zhaochengggg/APBU-A380/releases/download/r18-beta1/A380-Awakening-05-R18-beta1-27809580.zip) |
 
-R17 在登机柜台左前角增加「全部放行」。开始检票后空手瞄准按钮按 E，再按一次停止。自动放行不筛选旅客。
+1. 退出游戏，把下载的 ZIP 完整解压到单独的文件夹，双击 `A380-Multiplayer.cmd`。首次启动需要为每个模式预留一份游戏副本的空间。启动器会校验游戏版本并下载 UE4SS v4.0.0。
+2. **单人选 4**。局域网房主选 2、队友选 3。Steam 好友房双方选 1，等同步完成再选航班。跨机 Steam 联机仍在测试中。
+3. 第一次飞异星版，建议选白天、航程超过 35 公里的航班。自动驾驶不会躲避怪物。退出会结束本局，切换模式前请全员退出。
 
-打包者在 Windows 安装下文的 Node 依赖、Python、Visual Studio C++ Build Tools 和 Windows SDK 后运行以下命令。输出在 `out/A380-Native-Coop-02-R17-27809580.zip`，包含本地编译的适配组件，不含游戏文件和 UE4SS。源码目录中的 start.ps1 是打包模板，运行时请用压缩包里的版本。
+[开房与驾驶说明](APBU-A380/CabinLab/multiplayer/README.md) · [异星飞行指南](APBU-A380/CabinLab/multiplayer/Awake.md) · [网页设计器](#先看模型或改布局) · [反馈问题](https://github.com/zhaochengggg/APBU-A380/issues)
+
+### 飞越裂谷
+
+吞星兽盯上追你的活星时，趁它收拢八条腕，把飞机带离包围圈。留意机翼和腕尖之间的距离。虫洞里的巨手也可能把一颗新的活星放到前方。
+
+![05 游戏实拍，吞星兽在裂谷上方合围活星](docs/screenshots/r18-awakening.png)
+
+### 回到跑道
+
+两种模式共用前移的驾驶位与新风挡。下图是 05 驾驶位接近 31 号跑道时的游戏画面。
+
+![05 驾驶舱视角，31 号跑道入口和九屏仪表](docs/screenshots/r18-approach.png)
+
+## 从源码打包
+
+[A380 Studio](A380-Studio) 可编辑座椅、楼梯和货位。下方打包命令在仓库根目录执行，需要先安装[设计器依赖](#先看模型或改布局)、Python、Visual Studio C++ Build Tools 和 Windows SDK。前两条对应本次发布的普通版和异星版，第三条生成 02 普通版。输出在 `out/`，不含游戏文件和 UE4SS。
 
 ```powershell
-python APBU-A380/CabinLab/bridge/package_mp.py
-python APBU-A380/CabinLab/bridge/package_mp.py --layout 05
+python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05
+python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05 --awake
+python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 02
 ```
 
 | 可编辑布局 | 版本标记 | 主舱 + 上舱 | 货位 | 楼梯 |
@@ -23,9 +45,13 @@ python APBU-A380/CabinLab/bridge/package_mp.py --layout 05
 | [05](layouts/05.json)（座椅对齐） | 19e6344ce10b | 18 + 18 | 44 地绑 + 16 矮架 | 前后直梯、机尾横向货梯 |
 | [01](layouts/01.json) | 8a4cf80552e8 | 8 + 18 | 44 地绑 + 16 矮架 | 前直梯、纵向货梯 |
 
-05 输出为 `out/A380-Native-Coop-05-R17-27809580.zip`，保留 02 作为默认布局。联机时所有人需用同一布局和版本。快照保留了早期名称“折返梯 · 8 + 12 座”，实际人数由座位部件计算。快照只保存布局，不含游戏进度。
+快照只保存布局，不含游戏进度。05 保留早期名称“折返梯 · 8 + 12 座”，人数按实际座位部件计算。源码默认布局仍是 02。
 
-**[裂壳 · 异星苏醒](docs/awake.md)** 是方案 05 的独立实验版，适用 27809580。运行 `python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05 --awake` 生成 `out/A380-Native-Coop-05-Ecosystem-27809580.zip`。沿大裂谷避开出巢的活星。吞星兽会来捕猎，虫洞里的巨手会带走或投放活星，也会伏击飞机。启动器另建游戏副本。见[玩法和启动说明](APBU-A380/CabinLab/multiplayer/Awake.md)。
+[异星地形和事件](docs/awake.md) · [联机逻辑](APBU-A380/CabinLab/src/multiplayer.lua) · [验证记录](docs/native-review.md)
+
+## 早期版本
+
+R17 在登机柜台左前角增加「全部放行」。开始检票后空手瞄准按钮按 E，再按一次停止。自动放行不筛选旅客。
 
 R16.3 将自动驾驶的禁用半径从 9 公里缩短到 1 公里。自动进近仍在高度 100 米或剩余 1 公里时交还操纵，以先到者为准。支持直接瞄准中央面板，滚轮预选、中键确认、右键解除。无需 Insert。手飞时，手动收油或加油会自动解除 SPD，保留速度预选值。
 
