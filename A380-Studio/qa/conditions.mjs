@@ -201,3 +201,28 @@ const last=airborne.y
 T.advanceJump(airborne,h,.4);T.movePlanar(airborne,m,[],0,-40)
 assert.equal(airborne.y,last-40)
 console.log('PASS',low,'inhibited jumps,',jumps,'single arcs, stair interlock, wall recovery, 44 cm boundary, curved ceiling')
+
+// Layout 06 has opposite inner rows. Pack every 2x2 footprint, then
+// round-trip the editor's geometry and contents without a legacy upgrade.
+{
+ const layout06=M.normalize(JSON.parse(readFileSync(new URL('../../layouts/06.json',import.meta.url),'utf8')))
+ const banks=layout06.parts.filter(F.isMount)
+ assert.equal(banks.length,2)
+ assert.equal(F.totals(layout06).floor,88)
+ assert.equal(F.totals(layout06).shelf,0)
+ for(const bank of banks){
+  assert.equal(F.unitLabel(bank,0),bank.y<0?'01外':'01内')
+  assert.equal(F.unitLabel(bank,22),bank.y<0?'01内':'01外')
+  bank.loads=[]
+  for(let i=0;i<22;i+=2){
+   const unit=F.load(i,4,true)
+   assert.equal(F.invalid(bank,unit),'')
+   bank.loads.push(unit)
+  }
+  F.syncMount(bank)
+ }
+ const restored=M.normalize(JSON.parse(JSON.stringify(layout06)))
+ assert.equal(F.totals(restored).bound,88)
+ assert.deepEqual(M.inspect(restored).issues,[])
+ console.log('PASS 06 mirrored labels and 22 four-cell loads, 88/88 slots')
+}

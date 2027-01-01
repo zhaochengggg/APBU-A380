@@ -21,5 +21,9 @@ const notices=[
 const bundle=await build({entryPoints:['src/app.js'],bundle:true,loader:{'.svg':'text'},write:false,format:'iife',target:'es2021',legalComments:'inline',minify:!process.argv.includes('--debug'),define:{__ICONS__:JSON.stringify(icons),__NOTICES__:JSON.stringify(notices)}})
 page=page.replace('/*STYLE*/',()=>read('src/style.css')).replace('/*APP*/',()=>bundle.outputFiles[0].text.replaceAll('</script','<\\/script'))
 fs.writeFileSync(process.argv.includes('--test')?'qa/beta.html':'index.html',page)
+if(process.argv.includes('--06')){
+ fs.mkdirSync('../out/06',{recursive:true})
+ fs.writeFileSync('../out/06/A380-Studio-06.html',page.replace('<html lang="zh-CN">','<html lang="zh-CN" data-layout="06">'))
+}
 console.log('CabinLab · offline',Buffer.byteLength(page),'bytes')
 

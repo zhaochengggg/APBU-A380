@@ -37,13 +37,18 @@
 python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05
 python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05 --awake
 python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 02
+python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 06
+python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 06 --awake
 ```
 
 | 可编辑布局 | 版本标记 | 主舱 + 上舱 | 货位 | 楼梯 |
 |---|---|---|---|---|
 | [02](layouts/02.json)（默认） | cd0b935328ca | 18 + 18 | 44 地绑 + 16 矮架 | 前直梯、后旋梯、机尾横向货梯 |
 | [05](layouts/05.json)（座椅对齐） | 19e6344ce10b | 18 + 18 | 44 地绑 + 16 矮架 | 前后直梯、机尾横向货梯 |
+| [06](layouts/06.json)（双侧地绑） | 15b130d348e5 | 18 + 18 | 88 地绑，无矮架 | 同 05 |
 | [01](layouts/01.json) | 8a4cf80552e8 | 8 + 18 | 44 地绑 + 16 矮架 | 前直梯、纵向货梯 |
+
+06 仅调整 05 的底层货舱。两侧各有 22 列双排地绑位，中间留有 50 厘米通道。选择设计器「方案管理 → 06 · 双侧地绑货舱」即可查看。运行 `npm --prefix A380-Studio run build -- --06` 还会生成直接打开货舱的 `out/06/A380-Studio-06.html`。网页试装的货物不会带入游戏。上面的 R18 Beta 1 下载链接仍指向 05，06 需另行构建，所有玩家使用同一份包。
 
 快照只保存布局，不含游戏进度。05 保留早期名称“折返梯 · 8 + 12 座”，人数按实际座位部件计算。源码默认布局仍是 02。
 
@@ -88,7 +93,7 @@ python APBU-A380/CabinLab/bridge/launch.py --list
 python APBU-A380/CabinLab/bridge/launch.py --version 02 --dest preview.local.lua
 ```
 
-`python tests/check_runtime.py` 在临时目录编译三份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。在装有 Visual Studio x64 C++ 工具链的 Windows 上，运行 `python tests/check_runtime.py --native` 还会编译测试楼板遮挡、楼梯开口、离座及回座目标。货舱实机验证另见[隔离副本测试](tests/cargo/README.md)。
+`python tests/check_runtime.py` 在临时目录编译四份布局，核对座位、门扇净空、绑货位置、货架可用空间、翼面支撑、梯口和启动脚本的模块顺序。此项检查无需启动游戏。在装有 Visual Studio x64 C++ 工具链的 Windows 上，运行 `python tests/check_runtime.py --native` 还会编译测试楼板遮挡、楼梯开口、离座及回座目标。货舱实机验证另见[隔离副本测试](tests/cargo/README.md)。
 
 上面的 preview.local.lua 用于离线检查转换结果。实际游戏要使用下方的启动器，它会为所选布局编译原生适配组件。生成脚本只会写新文件，再次编译请换输出文件名。打开生成的 `A380-Studio/index.html`，导入 [02.json](layouts/02.json) 再编辑。网页初始样例与 02 不同。要给朋友共享修改，导出“可编辑方案 · JSON”，以新文件名放进 `layouts/`，例如 `03.json`。网页的本地保存不会自动提交到 Git。仓库版启动器只读这个目录。
 

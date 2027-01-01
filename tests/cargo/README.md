@@ -7,6 +7,8 @@
 在仓库根目录运行，使用新标签保留之前的日志。第二个位置参数是标签，第三个是本地编译的压缩包。
 
 ```powershell
+python -B tests/cargo/check.py $QaRoot grid06 out/A380-Classic-06-R18-beta1-27809580.zip capacity
+python -B tests/cargo/check.py $QaRoot late06 out/A380-Classic-06-R18-beta1-27809580.zip late
 python -B tests/cargo/check.py $QaRoot trial1 out/A380-Classic-05-R18-beta1-27809580.zip all
 python -B tests/cargo/check.py $QaRoot trial2 out/A380-Classic-05-R18-beta1-27809580.zip spills
 python -B tests/cargo/check.py $QaRoot trial3 out/A380-Classic-05-R18-beta1-27809580.zip events

@@ -9,12 +9,12 @@ import launch
 import snapshots
 
 
-LAYOUTS = {"02": "cd0b935328ca", "05": "19e6344ce10b"}
+LAYOUTS = {"02": "cd0b935328ca", "05": "19e6344ce10b", "06": "15b130d348e5"}
 
 
 def package(version="02", *, awake=False):
-    if awake and version != "05":
-        raise ValueError("Awakening requires --layout 05")
+    if awake and version not in ("05", "06"):
+        raise ValueError("Awakening requires --layout 05 or 06")
     repo = launch.root.parents[1]
     folder = launch.root / "multiplayer"
     credits = repo / "A380-Studio/reference"
@@ -38,6 +38,13 @@ def package(version="02", *, awake=False):
             raise ValueError("Check the kit edition and isolated data directory")
         script = script.replace("@LAYOUT@", version).replace("@EDITION@", edition)
         readme = readme.replace("02 布局", f"{version} 布局").replace("A380-Classic-02-R18-beta1-27809580.zip", dest.name)
+        ground=sum(2*o["cols"] for o in layout["model"]["parts"] if o["type"]=="tie")
+        shelf=sum(4 for o in layout["model"]["parts"] if o["type"]=="shelf")
+        script = script.replace("@CELLS@",str(ground+shelf))
+        capacity = f"{ground} 个地绑格" + (f"、{shelf} 个矮架格" if shelf else "，无矮货架")
+        readme = readme.replace("44 个地绑格、16 个矮架格",capacity).replace("方案 05 的",f"方案 {version} 的")
+        if not shelf:
+            readme = readme.replace("地绑和矮架占格数", "地绑占格数")
         audio = (launch.root / "src/deckAudio.ps1").read_text("utf-8-sig")
         if script.count("# @DECK_AUDIO@") != 1:
             raise ValueError("Expected a single launcher audio include")

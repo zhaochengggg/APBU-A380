@@ -98,13 +98,15 @@ def compile_gate(plan, multiplier, folder, *, crew=False, awake=False):
         if not assembler:
             raise RuntimeError("找不到 x64 MASM 编译器")
         frames = ["cargo_frame", "surfaces", "layers", "flight", "boarding"]
+        # Keep the 64-bit table and assembly stride for existing rack layouts.
+        bank_flags = ["/DCABINLAB_DUAL_FLOOR"] if all(m["rail"] for m in plan["mounts"]) else []
         for source in frames:
-            subprocess.run([assembler, "/nologo", "/c", f"/Fo{source}.obj", root/f"native/{source}.asm"],
+            subprocess.run([assembler, "/nologo", "/c", *bank_flags, f"/Fo{source}.obj", root/f"native/{source}.asm"],
                            env=env, cwd=tmp, check=True)
         defines = ["/DCABINLAB_CREW"] if crew else []
         if awake:
             defines.extend(("/DCABINLAB_AWAKE", "/EHsc"))
-        subprocess.run([compiler,*defines,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
+        subprocess.run([compiler,*defines,*bank_flags,"/nologo","/std:c++17","/O2","/W4","/WX","/MT","/LD","/utf-8",
                         "/I.",root/"native/passengers.cpp",*[f"{s}.obj" for s in frames],"/link","/INCREMENTAL:NO","/OUT:gate.dll",
                         "/IMPLIB:gate.lib","onecore.lib"],env=env,cwd=tmp,check=True)
         os.replace(Path(tmp)/'gate.dll',dll)

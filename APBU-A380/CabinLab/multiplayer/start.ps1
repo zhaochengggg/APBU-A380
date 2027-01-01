@@ -113,7 +113,7 @@ function Test-LocalIP([string]$ip){
 }
 function Start-CrewGame{
  $title=if($awake){'R18 Beta 1 / @LAYOUT@ 异星苏醒'}else{'R18 Beta 1 / @LAYOUT@ 常规飞行'}
- Write-Host "A380  $title    36 座 / 60 货位    所有人请使用同一份安装包" -ForegroundColor Cyan
+ Write-Host "A380  $title    36 座 / @CELLS@ 货位    所有人请使用同一份安装包" -ForegroundColor Cyan
  $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
  Write-Host "联机版本号  $build    请确认每位玩家显示的版本号一致。" -ForegroundColor Cyan
  if(!$Mode){

@@ -11,7 +11,8 @@ local function aimSlots()
   if o.rail then nRail=nRail+1 else nRack=nRack+1 end
   for j,pt in ipairs(o.points)do
    local row,idx=math.floor((j-1)/o.cols),(j-1)%o.cols+1
-   local tag=o.rail and ((nRail>1 and ('F'..nRail..'-')or'')..string.format('%02d',idx)..(row==0 and '内'or'外')) or string.char(64+nRack)..j
+   local inner=(row==0)==(o.y>=0)
+   local tag=o.rail and ((nRail>1 and ('F'..nRail..'-')or'')..string.format('%02d',idx)..(inner and '内'or'外')) or string.char(64+nRack)..j
    list[#list+1]={id=#list+1,bank=bank,cols=o.cols,idx=idx,row=row,rail=o.rail,x=pt[1],y=pt[2],z=pt[3],label=tag}
   end
  end

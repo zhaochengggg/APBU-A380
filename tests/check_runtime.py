@@ -225,23 +225,27 @@ def check_panels(lua, plan):
 
 def check_fixed_grid(plan):
     ids, cols, _, _, local, tags, racks = freight.fixed_grid(plan)
-    assert cols == 22 and len(ids) == len(local) == 60
-    assert sorted(ids) == list(range(1, 61))
-    assert ids[16:] == list(range(1,45))
-    assert sorted(k for rack in racks for k in rack) == list(range(16))
-    assert len(tags) == len(set(tags.values())) == 16 + 3*(22+21+20)
-    # Decode independently of solver view order. The entire rectangle must
-    # survive the game's UInt16 field, including IDs above 31 and the far row.
-    by_code = {code: {ids[b] for b in range(60) if mask & (1 << b)}
+    dual=len(plan["mounts"])==2 and all(m["rail"] for m in plan["mounts"])
+    total=88 if dual else 60
+    assert cols == 22 and len(ids) == len(local) == total
+    assert sorted(ids) == list(range(1,total+1))
+    if dual:
+        assert not racks and ids==list(range(1,89))
+    else:
+        assert ids[16:] == list(range(1,45))
+        assert sorted(k for rack in racks for k in rack) == list(range(16))
+    assert len(tags) == len(set(tags.values())) == (378 if dual else 205)
+    by_code = {code: {ids[b] for b in range(total) if mask & (1 << b)}
                for mask,code in tags.items()}
     assert all(0 < t <= 65535 and bool(t & 255) == (min(s) >= 45)
                for t,s in by_code.items())
-    expected = [{i} for i in range(45,61)]
-    for n in (1,2,3):
-        for i in range(1,24-n):
-            front = set(range(i,i+n))
-            back = {c+22 for c in front}
-            expected.extend([front,back,front|back])
+    expected = [] if dual else [{i} for i in range(45,61)]
+    for start in ([1,45] if dual else [1]):
+        for n in (1,2,3):
+            for i in range(start,start+cols-n+1):
+                front = set(range(i,i+n))
+                back = {c+cols for c in front}
+                expected.extend([front,back,front|back])
     assert sorted(map(sorted, expected)) == sorted(map(sorted, by_code.values()))
     for code,(target,query) in enumerate(local):
         assert query[target] == code
@@ -378,8 +382,10 @@ def check_projection(data, version, signature, expected):
     shelves = [point for m in decks if not m["rail"] for point in m["points"]]
     # Check the lower deck width independently of the wing.
     assert max(abs(b[2]) + b[5] / 2 for b in parts("deck2")) < 202
-    assert (len(ground), len(shelves)) == (44, 16)
-    assert len({tuple(point) for point in ground + shelves}) == 60
+    dual = version=="06"
+    total = 88 if dual else 60
+    assert (len(ground),len(shelves)) == ((88,0) if dual else (44,16))
+    assert len({tuple(point) for point in ground + shelves}) == total
     # Each stock cargo operation can address 3x2 floor cells or 4x2 shelf
     # cells. Check both shipped layouts retain the pitches used by the game.
     for bank in decks:
@@ -396,8 +402,8 @@ def check_projection(data, version, signature, expected):
                 assert abs(z - z0 - 80 * row) < 9
     check_fixed_grid(p)
     views = freight.groups(p)
-    assert len(views) == 22
-    assert sorted(set().union(*(set(view[-1]) for view in views))) == list(range(1,61))
+    assert len(views) == (40 if dual else 22)
+    assert sorted(set().union(*(set(view[-1]) for view in views))) == list(range(1,total+1))
     for rail, x, y, z, mask in views:
         assert sorted(mask.values()) == list(range(8,14) if rail else range(8))
         table = freight.floor_data(x,y,z,3) if rail else freight.shelf_data(x,y,z,4)
@@ -407,9 +413,15 @@ def check_projection(data, version, signature, expected):
             projected = [table[0]+pitch*(column+.5), table[5]+80*row-40 if rail else table[3]-40,
                          (table[2] if rail else table[7+row])+.55]
             assert math.dist(projected, (ground+shelves)[cell-1]) < .001
-    for i in range(1,22):
-        assert any({i,i+1,i+22,i+23} <= set(v[-1]) for v in views), "2x2 seam"
-    assert parts("rackTray") and parts("rackPost")
+    for start in ([1,45] if dual else [1]):
+        for i in range(start,start+21):
+            assert any({i,i+1,i+22,i+23} <= set(v[-1]) for v in views), "2x2 seam"
+    if dual:
+        assert not parts("rackTray") and not parts("rackPost")
+        assert {(x,-y,z) for x,y,z in ground[:44]}==set(map(tuple,ground[44:]))
+        assert min(abs(y) for x,y,z in ground)==65
+    else:
+        assert parts("rackTray") and parts("rackPost")
     for x, y, z in shelves:
         for _, a, b, c, length, width, height, *_ in parts("rackTray") + parts("rackPost"):
             if abs(x - a) < length / 2 + 27 and abs(y - b) < width / 2 + 20:
@@ -483,7 +495,7 @@ def check_projection(data, version, signature, expected):
     assert all(abs(x - a) > length / 2 + 20 for _, a, b, _, length, *_ in parts("guard")
                if b > 0 and length > 120)
     assert p["hatch"]["path"][0] == [p["hatch"]["x"], p["hatch"]["y"], p["hull"][1][2]]
-    print(f"PASS {version} {signature}: {len(seats)} seats, 60 cells, matched doors, both service routes")
+    print(f"PASS {version} {signature}: {len(seats)} seats, {total} cells, matched doors, both service routes")
 
 
 def run():
@@ -494,7 +506,7 @@ def run():
         folder = Path(tmp)
         js = folder / "check.cjs"
         subprocess.run(["node", CABIN / "bridge" / "compile.cjs", js], cwd=CABIN, check=True)
-        for version, expected in (("01", [8, 18]), ("02", [18, 18]), ("05", [18, 18])):
+        for version, expected in (("01", [8, 18]), ("02", [18, 18]), ("05", [18, 18]), ("06", [18, 18])):
             layout = layouts[version]
             signature = snapshots.sig(layout)
             source = json.dumps({"model": layout["model"], "sig": signature}).encode("utf-8")
@@ -503,6 +515,15 @@ def run():
             data = json.loads(out.with_suffix(".audit").read_text("utf-8"))
             check_projection(data, version, signature, expected)
             if version == "05":
+                reference = data["plan"]
+            if version == "06":
+                # Apart from the mounts and rack collision pieces the whole plane stays identical.
+                actual = data["plan"]
+                assert actual["mounts"][0] == reference["mounts"][0]
+                assert actual["boxes"] == [b for b in reference["boxes"] if b[0] not in ("rackTray","rackPost")]
+                for k in reference.keys() - {"signature","mounts","boxes"}:
+                    assert actual[k] == reference[k], k
+            if version in ("05","06"):
                 assert not data["report"]["issues"] and not data["report"]["omitted"]
                 for d, start, pitch, cols in [(0, 550, 174, (-145, 40, 135)), (1, 335, 166, (-135, 40, 145))]:
                     actual = [(s["x"], s["y"]) for s in data["plan"]["seats"] if s["d"] == d]

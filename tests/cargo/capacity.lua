@@ -3,23 +3,25 @@ do
 for _,u in ipairs({{0xbfc,"Cell","Int"},{0xc08,"PromptSize","Int"},{0xc00,"AimAction","Str"},{0xc20,"AimKey","Str"}})do
  RegisterCustomProperty({Name="Test"..u[2],BelongsToClass="/Script/TrashJet.TJCrew",OffsetInternal=u[1],Type=PropertyTypes[u[3]..'Property']})
 end
+local dual=#fixedCells==88
 local function aimSlot(game,id)
  local slot=game.hold.slots[id];local c=game.c
- local x,y=slot.x,slot.rail and (slot.row==1 and -25 or -42)or -14
+ local x,y=slot.x,dual and 0 or slot.rail and (slot.row==1 and -25 or -42)or -14
  c.CharacterMovement:StopMovementImmediately()
  move(c,x,y,153)
+ if dual then game.pc:SetControlRotation(R(math.abs(slot.y)>100 and -39 or -62,slot.y>0 and 90 or -90));return end
  game.pc:SetControlRotation(R(slot.rail and (slot.row==1 and -40 or -54) or (slot.row==1 and -1 or -40),slot.rail and 90 or -90))
 end
 local function testObj(game,id,k)
  local v=game.hold.slots[id]
- local a=spawn(game.p,'TJItem',v.x,v.rail and 24 or -68,v.rail and 110 or 141,function(o)o.Kind=k;o.Seed=id+100;o.CargoLot=50 end)
+ local a=spawn(game.p,'TJItem',v.x,dual and (v.y>0 and 56 or -56) or v.rail and 24 or -68,v.rail and 110 or 141,function(o)o.Kind=k;o.Seed=id+100;o.CargoLot=50 end)
  game.c:ServerGrab(a,loc(a))
  return a
 end
 local order={}
 for i=23,44 do order[#order+1]=i end
 for i=1,22 do order[#order+1]=i end
-for i=45,60 do order[#order+1]=i end
+for i=45,#fixedCells do order[#order+1]=i end
 local verified={}
 local stage,idx,at,a,aimed=0,0,0,nil,0
 local function stowed(g,id,ref)
@@ -39,9 +41,9 @@ local function check(g,t)
  end
  if stage==1 then
   idx=idx+1
-  if idx>60 then
+  if idx>#fixedCells then
    local n=0
-   for i=1,60 do
+   for i=1,#fixedCells do
     local b=verified[i]
     if stowed(g,i,b)then n=n+1 else out('GRID_LOST',i)end
    end

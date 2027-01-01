@@ -103,5 +103,16 @@ struct CellPoint { double x,y,z; };
 struct CellBox { CellPoint lo,hi; unsigned char valid,pad[7]; };
 struct CellQuery { int bit,slots[14]; };
 struct RackFace { double offset; int slots[8]; };
-struct TieShape { uint64_t cells; uint16_t tag; };
+// Two-bank membership adapted from BIT-ZY/APBU-A380-FlightDeck f1dbfff.
+#ifdef CABINLAB_DUAL_FLOOR
+struct CargoBits {
+    uint64_t lo,hi;
+    constexpr bool operator==(const CargoBits& rhs) const {return lo==rhs.lo && hi==rhs.hi;}
+    constexpr bool has(int slot) const {return ((slot<64?lo:hi)>>(slot&63))&1;}
+};
+static_assert(sizeof(CargoBits)==16);
+#else
+using CargoBits=uint64_t;
+#endif
+struct TieShape { CargoBits cells; uint16_t tag; };
 static_assert(sizeof(CellBox)==56);

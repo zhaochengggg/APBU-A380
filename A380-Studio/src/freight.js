@@ -20,7 +20,7 @@ export function cells(o,p){
 }
 export const owner=(o,at)=>(o.loads||[]).find(p=>cells(o,p).includes(at))
 export function unitLabel(o,at){
- if(o.type==='tie'&&o.cols>8)return String(at%o.cols+1).padStart(2,'0')+(at<o.cols?'内':'外')
+ if(o.type==='tie'&&o.cols>8)return String(at%o.cols+1).padStart(2,'0')+((at<o.cols)!==(o.y<0)?'内':'外')
  const prefix=/^hold(?:Shelf|Tie)([A-H])$/.exec(o.id)?.[1]||(o.type==='tie'?'F':'S')
  return prefix+(at+1)
 }

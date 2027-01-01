@@ -1,5 +1,5 @@
 """Project the demo's two grids onto adjacent, real cells in the layout."""
-from math import isfinite
+from math import isfinite, dist
 from ladders import fmt
 
 
@@ -73,34 +73,57 @@ def fixed_grid(plan):
     points = [pt for mount in plan["mounts"] for pt in mount["points"]]
     floors = [w for w in windows if w[0]]
     racks = [w for w in windows if not w[0]]
-    if not floors or not racks:
-        raise ValueError("需要一段地板和矮架")
-    floors.sort(key=lambda w:w[1])
-    if any(abs(w[1]-floors[0][1]-88*i)>.01 or w[2:4]!=floors[0][2:4]
-           for i,w in enumerate(floors)):
-        raise ValueError("地绑位必须形成一段连续的双排轨道")
-    if any(w[2:4]!=racks[0][2:4] for w in racks):
-        raise ValueError("各组矮架的正面和底面需要对齐")
-    cols = len(floors)+2
-    shelf_ids = sorted({i for w in racks for i in w[-1]})
-    ground_ids = sorted({i for w in floors for i in w[-1]},
-                        key=lambda i: (points[i-1][1],points[i-1][0]))
-    ids = shelf_ids+ground_ids
-    if len(ground_ids)!=cols*2 or len(ids)>64:
-        raise ValueError("此布局的货位超出固定编号表范围")
-    # Wire codes use a single byte for each class so the stock floor vs
-    # shelf test stays valid. Zero remains untied. The other two bytes of
-    # TJCargoTie (including bTurned) belong exclusively to the game.
+    if not floors:
+        raise ValueError("需要地绑区")
+    if racks:
+        floors.sort(key=lambda w:w[1])
+        if any(abs(w[1]-floors[0][1]-88*i)>.01 or w[2:4]!=floors[0][2:4]
+               for i,w in enumerate(floors)):
+            raise ValueError("地绑位必须形成一段连续的双排轨道")
+        if any(w[2:4]!=racks[0][2:4] for w in racks):
+            raise ValueError("各组矮架的正面和底面需要对齐")
+        cols = len(floors)+2
+        shelf_ids = sorted({i for w in racks for i in w[-1]})
+        ground_ids = sorted({i for w in floors for i in w[-1]},
+                            key=lambda i: (points[i-1][1],points[i-1][0]))
+        ids = shelf_ids+ground_ids
+        if len(ground_ids)!=cols*2 or len(ids)>64:
+            raise ValueError("此布局的货位超出固定编号表范围")
+    else:
+        # Two authored banks. Keep the stock solver facing starboard even
+        # if an editor serializes the port fixture first (BIT-ZY Cargo4).
+        banks=plan["mounts"]
+        if len(banks)!=2 or banks[0]["cols"]!=banks[1]["cols"]:
+            raise ValueError("无矮架布局需要两条等长双排地绑区")
+        cols=banks[0]["cols"]
+        floors.sort(key=lambda w:(-w[2],w[1]))
+        right,left=floors[0],floors[cols-2]
+        if right[2]<40 or left[2]>-120 or right[3]!=left[3] or cols>22:
+            raise ValueError("地绑区必须分居中线两侧、同高，每侧至多 22 列")
+        ids=[]
+        for first in (right,left):
+            for row in range(2):
+                origin=next(k for k,v in first[-1].items() if v==8+3*row)
+                for col in range(cols):
+                    cell=origin+col
+                    if dist(points[cell-1],(first[1]+88*col,first[2]+80*row,first[3]))>.002:
+                        raise ValueError("地绑位间距与原版不一致")
+                    ids.append(cell)
+        shelf_ids=[]
+    # Preserve the original rack and starboard codes. For two floor
+    # banks only, the low bit of the native 16-bit field selects the side.
     tags = {1<<i:i+1 for i in range(len(shelf_ids))}
-    index = 0
-    for width in range(1,4):
-        for rows in ((0,), (1,), (0,1)):
-            for col in range(cols-width+1):
-                mask = sum(1<<(len(shelf_ids)+j*cols+col+i) for i in range(width) for j in rows)
-                index += 1
-                tags[mask]=index<<8
-    if index>255:
-        raise ValueError("连续轨道的矩形占格组合超过编码容量")
+    for side in range(1 if racks else 2):
+        index=0
+        offset=len(shelf_ids)+2*cols*side
+        for width in range(1,4):
+            for rows in ((0,), (1,), (0,1)):
+                for col in range(cols-width+1):
+                    mask=sum(1<<(offset+j*cols+col+i) for i in range(width) for j in rows)
+                    index+=1
+                    tags[mask]=(index<<8)|side
+        if index>255:
+            raise ValueError("连续轨道的矩形占格组合超过编码容量")
     def view(w):
         bits = [-1]*14
         for identifier, bit in w[-1].items():
@@ -129,15 +152,20 @@ def cargo_header(plan):
     points=[pt for mount in plan['mounts'] for pt in mount['points']]
     def box(code,i):
         x,y,z=points[i-1]
-        floor=code>=len(ids)-2*cols
+        floor=not racks or code>=len(ids)-2*cols
         d=44 if floor else 42
         z-=.55
         return "{"+nums([x-d,y-40,z])+","+nums([x+d,y+40,z+(152 if floor else 72)])+",1,{}}"
     geom="constexpr CargoSpace initialCargo="+nums(values)[:-1]+",\n    "
-    geom+=nums(floor_data(*floors[0][1:4],cols),True)+",\n    "+nums(shelf_data(*racks[0][1:4],4))+"};\n"
-    geom+=f"constexpr int cargoCols={cols},cargoRacks={len(ids)-cols*2},cargoCount={len(ids)};\n"
+    rack_origin=racks[0][1:4] if racks else (-9000,-9000,-9000)
+    geom+=nums(floor_data(*floors[0][1:4],cols),True)+",\n    "+nums(shelf_data(*rack_origin,4))+"};\n"
+    geom+=f"constexpr int cargoCols={cols},cargoRacks={len(ids)-cols*2 if racks else 0},cargoCount={len(ids)};\n"
     geom+=arr("CellBox","cargoBoxes",[box(code,i) for code,i in enumerate(ids)])
     geom+=arr("CellQuery","queries",["{"+str(bit)+","+seq(m)+"}" for bit,m in local])
+    if not racks:
+        return geom+arr("TieShape","shapes",[
+            "{{"+hex(mask & ((1<<64)-1))+"ULL,"+hex(mask>>64)+"ULL},"+str(t)+"}"
+            for mask,t in tags.items()])
     geom+=arr("RackFace","rackFaces",["{"+fmt(racks[0][1]-w[1])+","+seq(row)+"}" for w,row in zip(racks,shelves)])
     return geom+arr("TieShape","shapes",["{"+hex(mask)+"ULL,"+str(t)+"}" for mask,t in tags.items()])
 

@@ -207,7 +207,7 @@ def verify(logs, case):
     print(f'PASS {case}: {len(both["host"])} matching item readbacks across both copies',flush=True)
 
 
-def verify_late(logs):
+def verify_late(logs,last):
     require('[A38] JOIN_READY both_stowed' in logs['host'], 'host did not preload both items')
     require('[A38] MP_JOIN ' in logs['host'] and '[A38] MP_CLIENT ' in logs['guest'], 'session failed to handshake')
     before,late=logs['host'].split('[A38] JOIN_READY both_stowed',1)
@@ -220,7 +220,7 @@ def verify_late(logs):
         events=[x.split('[A38] ',1)[1].split() for x in text.splitlines() if '[A38] JOIN_' in x]
         data={(e[2],e[3]):e[4:] for e in events if e[0]=='JOIN_OBS'}
         ids={}
-        for i in ('44','60'):
+        for i in ('44',last):
             phases=['arrival','restored']
             if side=='host': phases+=['before']
             if i=='44': phases+=['held']
@@ -234,17 +234,17 @@ def verify_late(logs):
                 for index,label in ((6,'actor'),(7,'web'),(8,'extents')):
                     a,b=(tuple(map(float,r[index].split(','))) for r in (row,prior))
                     require(math.dist(a,b)<.5,f'{side} {phase} {label} drift: {a} vs {b}')
-        require(ids['44']!=ids['60'], 'collapsed identical items')
+        require(ids['44']!=ids[last], 'collapsed identical items')
         held=[e[2:] for e in events if e[0]=='JOIN_HELD']
-        require(held==[[ids['60'],ids['60'],'0','false']],f'{side} wrong actor in hand {held}')
+        require(held==[[ids[last],ids[last],'0','false']],f'{side} wrong actor in hand {held}')
         aims=[e for e in events if e[0]=='JOIN_AIM']
-        require([(e[2],e[5]) for e in aims]==([('44','0'),('60','0')] if side=='host' else [('60','2'),('60','0')]),f'{side} actions {aims}')
+        require([(e[2],e[5]) for e in aims]==([('44','0'),(last,'0')] if side=='host' else [(last,'2'),(last,'0')]),f'{side} actions {aims}')
         for e in aims:
             require(e[3]==ids[e[2]] and e[6]=='LMB',f'{side} reticle {e}')
             submitted.append((side,ref[e[2]][0],e[4],e[5]))
         if side=='host': received=[tuple(e[1:]) for e in events if e[0]=='JOIN_RX']
     require(received==submitted,f'host did not receive original item and reticle: {received} vs {submitted}')
-    print('PASS late join: two matching signatures, original floor 44 and rack 60, guest removed and replaced the same rack item; actor and web bounds agree.', flush=True)
+    print(f'PASS late join: slots 44 and {last}, guest took and replaced the same item; actor and web bounds agree.', flush=True)
 
 
 
@@ -479,6 +479,9 @@ def main():
     case = sys.argv[4] if len(sys.argv) == 5 else 'all'
     require(re.fullmatch('[A-Za-z0-9_-]{1,60}',label) and case in CASES, __doc__)
     body,lib=load_kit(kit,case)
+    if case in ('capacity','late'):
+        # Use the authored layout signature, independent of the table being checked.
+        dual=b'["signature"]="15b130d348e5"' in body
     host = Copy('host',label)
     guest = None if case=='capacity' else Copy('guest',label)
     try:
@@ -522,7 +525,9 @@ def main():
         finally:
             host.close()
     if guest is None:
-        require('[A38] GRID_END 60 60 60 16 60' in host.text,'not all 60 items and webs survived')
+        expected = '88 88 88 0 88' if dual else '60 60 60 16 60'
+        require('[A38] GRID_END '+expected in host.text,'unexpected slot, item or web count')
+        print('PASS cargo slots, original items, cells, shelf cells, webs:',expected)
         return
     logs={p.side:p.text for p in (host,guest)}
     if case=='ecosystem':
@@ -576,7 +581,7 @@ def main():
     elif case=='spills':
         verify_spills(logs)
     elif case=='late':
-        verify_late(logs)
+        verify_late(logs,'88' if dual else '60')
     else:
         verify(logs,case)
 

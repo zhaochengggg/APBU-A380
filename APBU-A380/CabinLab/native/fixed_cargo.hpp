@@ -9,15 +9,20 @@ using byte=unsigned char;
 struct Tie { uint16_t code; byte turned,reserved; };
 struct Attempt { Tie local; int target; };
 static_assert(sizeof(Tie)==4 && offsetof(Attempt,target)==4);
+#ifdef CABINLAB_DUAL_FLOOR
+constexpr int portCols=cargoCols;
+static_assert(cargoCount<=128 && cargoRacks==0 && cargoCount==4*cargoCols);
+#else
 static_assert(cargoCount<=64 && cargoCount==cargoCols*2+cargoRacks);
+#endif
 static_assert(sizeof(queries)/sizeof(CellQuery)==cargoCount);
-constexpr std::array<uint64_t,65536> membership() {
-    std::array<uint64_t,65536> set{};
+constexpr std::array<CargoBits,65536> membership() {
+    std::array<CargoBits,65536> set{};
     for (const auto& shape:shapes) set[shape.tag]=shape.cells;
     return set;
 }
 extern "C" {
-extern const std::array<uint64_t,65536> CargoMembership=membership();
+extern const std::array<CargoBits,65536> CargoMembership=membership();
 void FitOccupancy(),FitBounds(),UnderCursor(),AtCell(),CanRemove(),LookupCell();
 }
 using FitFn=int(*)(void*,int,Tie*);
@@ -25,22 +30,25 @@ using RayFn=int(*)(const CellPoint*,const CellPoint*,float*);
 inline FitFn stockFit;
 inline RayFn stockRay;
 
-inline uint64_t expand(const CellQuery& query, uint16_t local) {
-    uint64_t mask=0;
+inline CargoBits expand(const CellQuery& query, uint16_t local) {
+    CargoBits mask{};
     for(int bit=0;bit<14;++bit) if (local&(1u<<bit)) {
         const int cell=query.slots[bit];
-        if(cell<0) return 0;
+        if(cell<0) return {};
+#ifdef CABINLAB_DUAL_FLOOR
+        (cell<64?mask.lo:mask.hi)|=1ULL<<(cell&63);
+#else
         mask|=1ULL<<cell;
+#endif
     }
     return mask;
 }
-inline CellBox* merge(CellBox* out,uint64_t bits) {
-    *out={};
+inline void append(CellBox* out,uint64_t bits,unsigned start) {
     while(bits) {
         unsigned long id=0;
         _BitScanForward64(&id,bits);
         bits&=bits-1;
-        const auto& b=cargoBoxes[id];
+        const auto& b=cargoBoxes[start+id];
         if (!out->valid) { *out=b;continue; }
         if(b.lo.x<out->lo.x) out->lo.x=b.lo.x;
         if(b.lo.y<out->lo.y) out->lo.y=b.lo.y;
@@ -49,6 +57,15 @@ inline CellBox* merge(CellBox* out,uint64_t bits) {
         if(b.hi.y>out->hi.y) out->hi.y=b.hi.y;
         if(b.hi.z>out->hi.z) out->hi.z=b.hi.z;
     }
+}
+inline CellBox* merge(CellBox* out,CargoBits bits) {
+    *out={};
+#ifdef CABINLAB_DUAL_FLOOR
+    append(out,bits.lo,0);
+    append(out,bits.hi,64);
+#else
+    append(out,bits,0);
+#endif
     return out;
 }
 // Only called at the two intermediate reads inside the stock placement
@@ -63,7 +80,11 @@ extern "C" unsigned CargoProject(const byte* item,const Attempt* request) {
     unsigned mask=0;
     for(int i=0;i<14;++i) {
         const int slot=view.slots[i];
+#ifdef CABINLAB_DUAL_FLOOR
+        if(slot>=0 && occupied.has(slot)) mask|=1u<<i;
+#else
         if(slot>=0 && ((occupied>>slot)&1)) mask|=1u<<i;
+#endif
     }
     return mask;
 }
@@ -91,6 +112,27 @@ inline CellBox* bounds(CellBox* out,int code) {
 inline CellBox* footprint(CellBox* out,const Tie* tie) {
     return merge(out,CargoMembership[tie->code]);
 }
+#ifdef CABINLAB_DUAL_FLOOR
+// Project the port bank into the stock floor solver. Mirror Y so its
+// inner row faces the aisle, then restore the authored row order.
+inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
+    float d=0;
+    const int first=stockRay(eye,ray,&d)-8;
+    int best=unsigned(first)<2*cargoCols?first:-1;
+    constexpr int start=2*cargoCols;
+    const CellPoint local{eye->x+cargoBoxes[0].lo.x-cargoBoxes[start].lo.x,
+        cargoBoxes[0].lo.y+cargoBoxes[start+portCols].hi.y-eye->y,eye->z};
+    const CellPoint direction{ray->x,-ray->y,ray->z};
+    float other=0;
+    const int hit=stockRay(&local,&direction,&other)-8;
+    if(unsigned(hit)<2*cargoCols && hit%cargoCols<portCols && (best<0 || other<d)){
+        best=start+(1-hit/cargoCols)*portCols+hit%cargoCols;
+        d=other;
+    }
+    if(best>=0) *distance=d;
+    return best;
+}
+#else
 // Each rack has the same face and height. Transform the incoming ray
 // origin only. The game owns distances, sight lines and reach tests.
 inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
@@ -112,6 +154,7 @@ inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
     return -1;
 }
 
+#endif
 // This build calls the solver directly. The adapter owns the three
 // data conversions, never the action or the acceptance path.
 enum Entry { Aim,Bounds,Shape,Fit,Project,Candidate,Hit,Occupied,Remove,Find,Entries };

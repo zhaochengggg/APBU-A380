@@ -1,3 +1,4 @@
+import layout06 from '../../layouts/06.json'
 import {auditView,inLibrary,designNote,standardRacks} from './gameplay.js'
 import {gameHold,gameHoldPanel} from './hold-game.js'
 import {previewGameSection} from './section-preview.js'
@@ -15,15 +16,17 @@ function ic(n,size=16){
  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${data.map(([kind,a])=>'<'+kind+' '+Object.entries(a).filter(([k])=>k!=='key').map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')}</svg>`
 }
 all('[data-ic]').forEach(el=>el.outerHTML=ic(el.dataset.ic))
-const storeKey='cabinlab.draft.1',versionKey='cabinlab.versions.1'
-let m=sync(basic()),versions=[],recovered=false,readable=true
+const start06=document.documentElement.dataset.layout==='06'
+const spaceKey=start06?'.06':''
+const storeKey='cabinlab.draft.1'+spaceKey,versionKey='cabinlab.versions.1'+spaceKey
+let m=start06?normalize(layout06):sync(basic()),versions=[],recovered=false,readable=true
 try{
  let draft=localStorage.getItem(storeKey)
  if(draft){m=normalize(JSON.parse(draft));recovered=true}
  let saved=JSON.parse(localStorage.getItem(versionKey)||'[]')
  if(Array.isArray(saved))versions=saved.slice(0,20).map(v=>({id:String(v.id).replace(/[^a-z0-9]/gi,''),stamp:String(v.stamp),title:String(v.title),model:normalize(v.model)}))
 }catch{readable=false}
-const previousKey='cabinlab.previous.1'
+const previousKey='cabinlab.previous.1'+spaceKey
 let previous=null
 try{const value=localStorage.getItem(previousKey);if(value)previous=normalize(JSON.parse(value))}catch{}
 let first=m.parts.find(o=>o.type==='stair')
@@ -371,6 +374,7 @@ function expandDraft(automatic=false){
 function init(){
  $('#largeSlider').innerHTML='<span>剖切位置</span><input type="range" step="1" aria-label="剖切位置"><output></output>'
  palette();update();saved(readable,recovered?'已恢复':'本地草稿');expandDraft(true)
+ if(start06&&m.hull.hold)level(2)
  if(view.thumbnails){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
    let items=Object.keys(KIND).filter(inLibrary).map(k=>obj(k,0,0,k==='hatch'?1:0,{side:1,y:k==='door'?half(m.hull,0,0):0}))
@@ -910,7 +914,7 @@ function summary(q){
 }
 function versionDialog(){
  const arr=versions.map(v=>`<div class="version"><div><b class="rowtitle">${safe(v.title)}</b><small>${safe(v.stamp)}　${summary(v.model)}</small></div><button class="btn compact" data-compare="${v.id}">对比</button><button class="btn compact" data-use="${v.id}">载入</button><button data-drop="${v.id}" class="icon" aria-label="删除快照">${ic('trash2')}</button></div>`).join('')
- modal('方案管理',`<p>在本机 Codex 浏览器里另存快照，退出上一局后运行 <b>A380-Snapshot.cmd</b> 飞最新版本，或用 <b>A380-Choose.cmd</b> 选历史版本。草稿自动保存，只有快照会进入启动列表。</p><div class="fieldrow"><input id="saveName" class="field" maxlength="40" aria-label="保存的方案名" value="${safe(m.name)} · ${String(versions.length+1).padStart(2,'0')}"><button class="btn main" data-do="save">${ic('save')}保存快照</button></div><div class="notice" role="status"></div><h3>本地快照　${versions.length} / 20</h3>${arr||'<p>暂时没有保存的快照。</p>'}<h3>其他方案</h3><div class="group wrap"><button class="btn compact" data-do="import">${ic('folderOpen')}导入 JSON</button><button class="btn compact" data-do="blank">空白机身</button><button class="btn compact" data-do="sample">直梯 · 10 + 10 座</button></div><button class="download" data-do="cargoPreview">${ic('packageOpen',20)}<div class="flex"><b>对比折返梯 · 8 + 12 座</b><div class="details">主舱右前方放折返梯，底舱有独立货梯和 60 个绑货格。</div></div>${ic('chevronRight')}</button>${previous?'<button class="btn compact" data-do="previous">恢复上次替换前的方案</button> ':''}<span class="hint">载入和新建均可撤销。快照只保存布局和尺寸。</span>`,'versions')
+ modal('方案管理',`<p>在本机 Codex 浏览器里另存快照，退出上一局后运行 <b>A380-Snapshot.cmd</b> 飞最新版本，或用 <b>A380-Choose.cmd</b> 选历史版本。草稿自动保存，只有快照会进入启动列表。</p><div class="fieldrow"><input id="saveName" class="field" maxlength="40" aria-label="保存的方案名" value="${safe(m.name)} · ${String(versions.length+1).padStart(2,'0')}"><button class="btn main" data-do="save">${ic('save')}保存快照</button></div><div class="notice" role="status"></div><h3>本地快照　${versions.length} / 20</h3>${arr||'<p>暂时没有保存的快照。</p>'}<h3>项目方案</h3><button class="download" data-do="load06">${ic('packageOpen',20)}<div class="flex"><b>06 · 双侧地绑货舱</b><div class="details">主舱和上舱各 18 座，货舱左右各 44 格。</div></div>${ic('chevronRight')}</button><h3>其他方案</h3><div class="group wrap"><button class="btn compact" data-do="import">${ic('folderOpen')}导入 JSON</button><button class="btn compact" data-do="blank">空白机身</button><button class="btn compact" data-do="sample">直梯 · 10 + 10 座</button></div><button class="download" data-do="cargoPreview">${ic('packageOpen',20)}<div class="flex"><b>对比折返梯 · 8 + 12 座</b><div class="details">主舱右前方放折返梯，底舱有独立货梯和 60 个绑货格。</div></div>${ic('chevronRight')}</button>${previous?'<button class="btn compact" data-do="previous">恢复上次替换前的方案</button> ':''}<span class="hint">载入和新建均可撤销。快照只保存布局和尺寸。</span>`,'versions')
 }
 function storeVersions(next){
  try{localStorage.setItem(versionKey,JSON.stringify(next));versions=next;return true}
@@ -1068,6 +1072,7 @@ function dialogAction(k){
  if(k==='versions')versionDialog()
  if(k==='sample'||k==='blank')fresh(sync(basic(k==='blank')))
  if(k==='cargoPreview')compareVersion('cargo-example')
+ if(k==='load06'){fresh(normalize(layout06));level(2)}
  if(k==='cargoLoad')fresh(cargoExample())
  if(k==='previous'&&previous)fresh(clone(previous))
  if(k==='import')$('#import').click()

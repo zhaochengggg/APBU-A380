@@ -110,7 +110,7 @@ export function cargoPanel(o,m,safe,ic,walker=null,local=null){
    const cls=[cargo?cargo.tall?'tall':'short':'free',indices.includes(i)?why?'blocked':'glow':'',u.at===i?'current':''].join(' ')
    grid+=`<button class="${cls}" data-cell="${i}" title="${tag} · ${cargo?labelFor(cargo):'空格'}" aria-pressed="${u.at===i}"><b>${tag}</b><small>${caption}</small></button>`
   }
-  rows+=`<div class="cells" style="--columns:${visible}"><small>${g.shelf?(j?'上':'下'):long?(j?'外':'内'):(j?'②':'①')}</small>${grid}</div>`
+  rows+=`<div class="cells" style="--columns:${visible}"><small>${g.shelf?(j?'上':'下'):long?unitLabel(o,j*g.cols).slice(-1):(j?'②':'①')}</small>${grid}</div>`
  }
  const options=`<div class="pick-type"><div class="seg">${button('tall','矮货',0,!u.tall)}${button('tall','高货',1,u.tall)}</div><div class="seg">${[1,2,4].map(n=>button('size',n+'格',n,u.n===n)).join('')}</div></div>`+
  (u.n===2?`<div class="seg turn">${button('turn','横向 2 × 1',0,!u.turned)}${button('turn','纵向 1 × 2',1,u.turned)}</div>`:'')

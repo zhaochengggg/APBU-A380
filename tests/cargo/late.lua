@@ -6,7 +6,9 @@ local function installJoinCheck()
   RegisterCustomProperty({Name="JoinQA"..u[2],BelongsToClass="/Script/TrashJet.TJCrew",
    OffsetInternal=u[1],Type=PropertyTypes[u[3]..'Property']})
  end
- assert(#fixedCells==60,'60 cell version required')
+ local last=#fixedCells
+ local dual=last==88
+ assert(dual or last==60,'unsupported cell count')
  local K,S,L=20,181,50
  local q={stage='idle',refs={},names={},side='?',masks={}}
  local slots={}
@@ -15,7 +17,7 @@ local function installJoinCheck()
    slots[#slots+1]={x=p[1],y=p[2],z=p[3],rail=o.rail,row=math.floor((j-1)/o.cols)}
   end
  end
- assert(slots[44].rail and slots[44].row==1 and not slots[60].rail and slots[60].row==1)
+ assert(slots[44].rail and slots[44].row==1 and slots[last].rail==dual and slots[last].row==1)
  local function setStage(label,t)
   q.stage=label;q.start=t;q.nextReport=t+.6;q.stable=nil
   out('JOIN_STAGE',q.side,label,t)
@@ -34,13 +36,18 @@ local function installJoinCheck()
  local function crew(c,i,pc)
   local s=slots[i]
   c.CharacterMovement:StopMovementImmediately()
+  if dual then
+   move(c,s.x,0,153)
+   if pc then pc:SetControlRotation(s.y>0 and R(-39,90) or R(-62,-90))end
+   return
+  end
   move(c,s.x,s.rail and -25 or -14,153)
   if pc then pc:SetControlRotation(s.rail and R(-40,90)or R(-1,-90))end
  end
  local function spawnCase(g,i,t)
   local s=slots[i]
   crew(g.c,i,g.pc)
-  local a=spawn(g.p,'TJItem',s.x,s.rail and 24 or -68,s.rail and 110 or 141,
+  local a=spawn(g.p,'TJItem',s.x,dual and (s.y>0 and 56 or -56) or s.rail and 24 or -68,s.rail and 110 or 141,
    function(o)o.Kind=K;o.Seed=S;o.CargoLot=L end)
   assert(same(a),'fixture metadata mismatch')
   assert(not q.names[i],'duplicate fixture')
@@ -87,11 +94,11 @@ local function installJoinCheck()
   for _,a in ipairs(list)do
    if not valid(a.CargoWeb)then return false end
    local v=loc(a)
-   for _,i in ipairs({44,60})do if near(v,slots[i])then refs[i]=a end end
+   for _,i in ipairs({44,last})do if near(v,slots[i])then refs[i]=a end end
   end
-  if not refs[44] or not refs[60] or name(refs[44])==name(refs[60]) then return false end
+  if not refs[44] or not refs[last] or name(refs[44])==name(refs[last]) then return false end
   for i,a in pairs(refs)do q.refs[i]=a;q.names[i]=name(a)end
-  out('JOIN_DISTINCT',q.side,q.names[44],q.names[60])
+  out('JOIN_DISTINCT',q.side,q.names[44],q.names[last])
   return true
  end
  local function inspect(i,phase)
@@ -111,12 +118,12 @@ local function installJoinCheck()
   return true
  end
  local function record(phase)
-  assert(#targets()==2 and q.names[44]~=q.names[60],'fixture count / identity mismatch')
-  assert(inspect(44,phase) and inspect(60,phase),'readback failed')
+  assert(#targets()==2 and q.names[44]~=q.names[last],'fixture count / identity mismatch')
+  assert(inspect(44,phase) and inspect(last,phase),'readback failed')
  end
  local function untied(c,save)
-  local a=q.refs[60]
-  if not (same(a) and name(a)==q.names[60] and name(c.Held)==name(a) and
+  local a=q.refs[last]
+  if not (same(a) and name(a)==q.names[last] and name(c.Held)==name(a) and
           not valid(a.CargoWeb) and a.CargoTie.Cells==0)then return false end
   if save then
    assert(inspect(44,'held'),'other case moved')
@@ -166,7 +173,7 @@ local function installJoinCheck()
    assert(not next(m.users),'guest arrived during preloading')
    if stable(t,inspect(q.focus),.27)then
     if q.focus==44 then
-     assert(inspect(44,'floor'));spawnCase(g,60,t)
+     assert(inspect(44,'floor'));spawnCase(g,last,t)
     else
      record('before')
      g.c.CharacterMovement:StopMovementImmediately()
@@ -175,10 +182,10 @@ local function installJoinCheck()
     end
    end
   elseif q.stage=='peer' then
-   assert(inspect(44) and inspect(60),'preloaded item lost while waiting')
+   assert(inspect(44) and inspect(last),'preloaded item lost while waiting')
    local c=remote(g)
    if next(m.users) and valid(c)then
-    q.remote=c;crew(c,60)
+    q.remote=c;crew(c,last)
     record('arrival')
     setStage('take',t);signal(m,'late-take')
    end
@@ -188,7 +195,7 @@ local function installJoinCheck()
     setStage('replace',t);signal(m,'late-replace')
    end
   elseif q.stage=='replace'then
-   if stable(t,inspect(60),.32)then
+   if stable(t,inspect(last),.32)then
     record('restored');signal(m,'late-confirm')
     q.done=true;out('JOIN_DONE','host')
    end
@@ -200,19 +207,19 @@ local function installJoinCheck()
   if q.stage=='idle' then q.side='guest';setStage('locate',t)end
   if q.stage=='locate' then
    if msg=='late-take' and locate()then
-    crew(g.c,60,g.pc);setStage('read',t)
+    crew(g.c,last,g.pc);setStage('read',t)
    end
   elseif q.stage=='read' then
-   if stable(t,inspect(44)and inspect(60),.48)then
-    record('arrival');bindOrTake(g,60,2);setStage('held',t)
+   if stable(t,inspect(44)and inspect(last),.48)then
+    record('arrival');bindOrTake(g,last,2);setStage('held',t)
    end
   elseif q.stage=='held'then
    if stable(t,msg=='late-replace' and untied(g.c),.42)then
     assert(untied(g.c,true))
-    bindOrTake(g,60,0);setStage('restore',t)
+    bindOrTake(g,last,0);setStage('restore',t)
    end
   elseif q.stage=='restore'then
-   if stable(t,msg=='late-confirm' and inspect(60),.25)then
+   if stable(t,msg=='late-confirm' and inspect(last),.25)then
     record('restored')
     q.done=true;out('JOIN_DONE','guest')
    end
