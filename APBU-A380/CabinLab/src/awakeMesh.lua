@@ -93,7 +93,8 @@ do
   assert(valid(tex),'planet atlas import')
   local mat=o:CreateDynamicMaterialInstance(0,v.emissive,FName('None'))
   mat:SetTextureParameterValue(FName('SlateUI'),tex)
-  local tint=kind=='visitors' and {R=1.46,G=1.74,B=1.95,A=1}
+  local tint=kind=='stone05' and {R=6.25,G=6.25,B=6.25,A=1}
+   or kind=='visitors' and {R=1.46,G=1.74,B=1.95,A=1}
    or kind=='arch' and {R=1.12,G=1.45,B=1.52,A=1}
    or kind=='ash' and {R=1.21,G=1.89,B=2.03,A=1}
    or kind=='parent' and {R=.91,G=1.36,B=1.67,A=1} or {R=1.59,G=1.81,B=1.88,A=1}

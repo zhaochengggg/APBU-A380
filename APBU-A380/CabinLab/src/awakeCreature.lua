@@ -9,6 +9,12 @@ do
  local group,pose,scale,skin=A.meshGroup,A.meshPose,A.meshScale,A.meshSkin
 
  local function chart(tile,u,v)
+  if tile>=2 and tile<=4 then
+   -- Two top islands for the body and eight arms, short dark throat below.
+   local x=(tile%2)*512+2+507*u
+   local y=(tile//2-1)*512+2+507*v
+   return {X=(2*x+.5)/2048,Y=(min(1279,2*y)+.5)/1280}
+  end
   return {X=((tile%2)*512+2.5+507*u)/1024,Y=((tile//2)*512+2.5+507*v)/1536}
  end
  local function sheet(mesh)
@@ -122,7 +128,7 @@ do
     z=join(z0,z1,z-reach*(nextJoint[3]-prevJoint[3]),z,s)
     if collar then
      local a=(id-.5+(step/6-.5)*(1-.66*t))/A.armCount
-     local v=.375+(row/20-.375)*(1-.82*t)
+     local v=.375+((row-1)/20-.375)*(1-.82*t)
      return x,y,z,a,v
     end
    end
@@ -302,7 +308,7 @@ do
    local mesh=A.visitorSurface(g,part,k.mesh)
    if not k.mesh then
     k.o:CreateMeshSection(0,mesh.p,mesh.ix,{},mesh.uv,{},{},false)
-    skin(v,k.o,'visitors')
+    skin(v,k.o,(part=='bell' or part=='arms') and 'stone05' or 'visitors')
     v.triangles=v.triangles+#mesh.ix/6
     k.mesh=mesh
    else k.o:UpdateMeshSection(0,mesh.p,{},mesh.uv,{},{})end

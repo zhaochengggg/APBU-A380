@@ -1,5 +1,6 @@
 """Bake procedural planetary textures when building the optional Awake kit."""
 import csv
+from hashlib import sha256
 import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -134,5 +135,17 @@ def bake():
         maps.append("arch='" + arch_texture(raw.read_bytes()).hex() + "'")
         raw = folder / "visitors.bin"
         subprocess.run([tool, "--visitors", raw], check=True, cwd=folder)
-        maps.append("visitors='" + visitor_texture(raw.read_bytes()).hex() + "'")
+        # Compound atlas reserved for the gauntlet and portal. Leave their
+        # regions untouched, compress the unused old predator tiles to zero.
+        hand = bytearray(raw.read_bytes())
+        stride = 1024 * 3
+        hand[512*stride:1024*stride] = bytes(512*stride)
+        for row in range(1024, 1536):
+            hand[row*stride:row*stride+1536] = bytes(1536)
+        maps.append("visitors='" + visitor_texture(hand).hex() + "'")
+        # Prebaked for the creature UVs below. Only needed by the Awake build.
+        material = (ROOT / "bridge/stone05.png").read_bytes()
+        if sha256(material).hexdigest() != "3712d2be7fbce98bbc91738651e34a7771a989e8626a54eed5a8a4ca9d3b25c8":
+            raise ValueError("Wrong predator atlas for the stone UV chart")
+        maps.append("stone05='" + material.hex() + "'")
     return "local awakeCatalogue=[[" + src + "]]\nlocal awakeMaps={\n" + ",\n".join(maps) + "\n}\n"

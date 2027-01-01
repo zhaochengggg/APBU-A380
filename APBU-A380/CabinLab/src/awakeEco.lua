@@ -22,9 +22,22 @@ do
   return t<12.6 and t*.5 or t-6.3
  end
  A.huntClock=huntClock
+ -- Both render and contact use hunter units. Prey and the other visitor
+ -- keep their original metre scales. Raise the rear when hunting low.
+ A.hunterScale=1.22
+ function A.hunterClearance(z)return z-min(1480,z*.59)end
+ local function hunterPitch(height)
+  -- Conservative support point for the lower mantle during a full gape,
+  -- in hunter units relative to the grip centre. Keep the normal pitch
+  -- wherever this point already clears the local altitude limit.
+  local x,r=1.30,1.42
+  local room=A.hunterClearance(height)/(A.radius*A.hunterScale)
+  return math.atan(r,x)-math.asin(clamp(room/sqrt(x*x+r*r),0,1))
+ end
  local function axis(e)
   local h=rad(e.heading)
   local p=rad(e.op=='snare' and 7 or e.patrol and 12 or e.op=='feed' and 28 or 24)
+  if e.op=='feed' then p=max(p,hunterPitch(e.z))end
   local cp,sp,cy,sy=cos(p),sin(p),cos(h),sin(h)
   return cp*cy,cp*sy,sp,cp,cy,sy
  end
@@ -250,7 +263,7 @@ do
   local drop=e.op=='place'
   local appear=ramp(0,3,t)
   if snare then t=graspClock(t)else t=huntClock(e,t)end
-  local r=snare and A.gripRadius or A.radius
+  local r=snare and A.gripRadius or fed and A.radius*A.hunterScale or A.radius
   local nx,ny,nz,cp,cy,sy=axis(e)
   local enter=ramp(2,11.4,t)
   local close=ramp(7.7,13.35,t)
@@ -261,6 +274,10 @@ do
    local escape=e.result=='miss' and ramp(7,19,t) or ramp(21,27,t)
    palm=8.2*(1-ramp(-1,11,t))+9*escape
    fold=ramp(0,6,t)*(1-escape)
+   -- Anchor expansion to the leading lip, including during unfold and exit.
+   -- This keeps the mouth on the existing approach and ingestion track.
+   local lip=A.bellShape[1][1]*fold
+   palm=(palm+lip)*A.radius/r-lip
    close=close*(1-ramp(21,26,t))
   elseif drop then
    palm=travel(e,t)+4.66*ramp(15,19.8,t)
@@ -276,7 +293,8 @@ do
     cp=cp,cy=cy,sy=sy,palm=palm,close=close,fold=fold,portal=appear*(1-gone),
     pitch=deg(math.asin(nz)),heading=e.heading,
     gape=fed and e.result=='locked' and ramp(13.3,17.42,t)*(1-ramp(18.33,21.31,t)) or 0,
-    meal=fed and e.result=='locked' and sizeAt(e,t) or 0,
+    meal=fed and e.result=='locked' and sizeAt(e,t)*A.radius/r or 0,
+    mealX=fed and travel(e,t)*A.radius/r or 0,
     pursuing=fed and e.result=='seek', missed=fed and e.result=='miss',
     squeeze=snare and ramp(10.8,14,t)*(1-ramp(14.5,16,t)) or
      (drop or e.op=='pluck') and .56*(1-sizeAt(e,t)) or 0}
@@ -360,9 +378,10 @@ do
   local lag=.43*sin(phase*2+.34)+sweep*.39
   local grip=g.missed and 0 or ramp(6.5+lag,12.54+lag,t)*(1-ramp(16.1+lag,21.45+lag,t))
   local pull=ramp(14,20,t)
-  local meal=g.pursuing and 1 or g.meal
-  local centre=2.13*ramp(14,23,t)
-  local floor=((min(1480,g.z*.59)-g.z)/g.r-g.palm*g.nz)/max(.001,g.fold)
+  local prey=A.radius/g.r
+  local meal=g.pursuing and prey or g.meal
+  local centre=g.mealX
+  local floor=(-A.hunterClearance(g.z)/g.r-g.palm*g.nz)/max(.001,g.fold)
   -- Extremely low, shallow approaches squeeze the arm fan towards
   -- the upper hemisphere. Taper the roots before the lanes converge.
   local bulk=.86+.14*ramp(.62,1.09,-floor+g.nz)
@@ -379,6 +398,11 @@ do
    x=blend(x,s[3]+pull*1.56*u,grip)+depth*(1-flex)
    r=blend(r,s[4]*(1-.23*pull*u),grip)
    local radius=s[5]*bulk*(1+.051*sin(phase)+.036*sin(wave*1.5))
+   -- Wrap the distal arc back around the actual prey. Keep the larger
+   -- shoulder and tube thickness, with a smooth transition at the elbow.
+   local tuck=grip*ramp(.22,.58,u)*(1-prey)
+   x=blend(x,A.bellShape[1][1],tuck)
+   r=blend(r,radius,tuck)
    p[j]={x,r,twist,radius}
   end
   local nodes={}
@@ -389,7 +413,7 @@ do
    x=max(x,cap/g.nz)
    if meal>0 then
     local dx=g.palm+x-centre
-    r=max(r,sqrt(max(0,(meal+radius)^2-dx*dx)))
+    r=max(r,sqrt(max(0,(meal+1.042*radius)^2-dx*dx)))
    end
    -- For 0..1 radii of headroom, c + c^3/6 underestimates asin(c).
    -- Reserve a little of that arc for writhing past the outermost root.

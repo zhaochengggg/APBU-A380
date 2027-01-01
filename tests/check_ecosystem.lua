@@ -124,6 +124,19 @@ local function world(g,x,y,z)
  return g.x+g.r*(x*g.nx-y*g.sy-z*g.nz*g.cy),
         g.y+g.r*(x*g.ny+y*g.cy-z*g.nz*g.sy),g.z+g.r*(x*g.nz+z*g.cp)
 end
+-- Check an independently carried, unscaled star against the scaled rig.
+local function meal(g,q,t)
+ assert(A.radius==1500 and g.r==A.hunterScale*1500)
+ local target={}
+ A.syncCarry(target,q.event,t)
+ local x,y,z=A.localPoint(g,target.x,target.y,target.z)
+ assert(math.abs(y)+math.abs(z)<1e-8 and math.abs(g.mealX-x)<1e-8)
+ assert(math.abs(g.r*x-1500*2.13*A.ramp(14,23,t))<1e-6)
+ if q.event.result=='locked' then
+  assert(math.abs(g.meal*g.r-target.size*1500)<1e-6)
+ end
+ return x
+end
 local function vertex(q,rig,p)
  local x,y,z=world(rig,p.X,p.Y,p.Z)
  assert(A.nearRig(q,plane(x,y,z)),'broad phase culled an active digit')
@@ -152,6 +165,10 @@ do
   if p.X<1.85 then assert(r>.32,'obstruction at the mouth')end
  end
  assert(lip/wide<.4 and lip/wide>.2,'mouth overwhelms the resting body')
+ local left,right=math.huge,-math.huge
+ for _,p in ipairs(mesh.p)do left=math.min(left,p.Y);right=math.max(right,p.Y) end
+ local ratio=(right-left)*g.r*g.fold/(2*A.radius)
+ assert(ratio>1.80 and ratio<1.94,'unexpected mantle to prey width ratio')
  local low,high=math.huge,-math.huge
  local function contact(x,y,z)
   local a,b,c=world(g,g.palm+x,y,z)
@@ -221,8 +238,9 @@ do
   local radius=math.sqrt(body.p[1].Y^2+body.p[1].Z^2)
   if t==17.8 then assert(radius>.9,'opening did not stretch')
   elseif t==6 or t==22.4 then assert(radius<.65,'opening did not relax')end
+  local centre=meal(g,q,t)
   for _,p in ipairs(body.p)do
-   assert((p.X-2.13*A.ramp(14,23,t))^2+p.Y^2+p.Z^2>g.meal^2,'body clips visible star')
+   assert((g.palm+g.fold*p.X-centre)^2+g.fold^2*(p.Y^2+p.Z^2)>g.meal^2,'body clips visible star')
   end
   if g.fold==1 then
    for i,line in ipairs(A.limbs(g))do
@@ -287,6 +305,30 @@ for _,height in ipairs({1000,2200,4000})do
     result=t<13 and 'seek' or t<22.2 and 'locked' or 'eaten'}}
    local g=A.ecoRig(q)
    local lines=A.limbs(g)
+   local centre=meal(g,q,t)
+   local clearance=math.min(1480,height*.59)
+   for _,part in ipairs({'bell','arms'})do
+    local points=A.visitorSurface(g,part).p
+    local stride=(#lines[1]+1)*(A.armSides+1)
+    local closest={}
+    for idx,p in ipairs(points)do
+     local x=g.palm+g.fold*(p.X-(part=='arms' and g.palm or 0))
+     local y,z=p.Y*g.fold,p.Z*g.fold
+     local _,_,alt=world(g,x,y,z)
+     assert(alt>=clearance-.01,'lower skin below local clearance')
+     if part=='arms' and t==13.5 then
+      local arm=1+(idx-1)//stride
+      local gap=(math.sqrt((x-centre)^2+y*y+z*z)-g.meal)*g.r
+      closest[arm]=math.min(closest[arm] or math.huge,gap)
+     end
+    end
+    if part=='arms' and t==13.5 then
+     assert(#closest==8)
+     for _,gap in ipairs(closest)do
+      assert(gap>=-.01 and gap<55,'grip not wrapped around true prey size')
+     end
+    end
+   end
    for i,line in ipairs(lines)do
     local nextArm=lines[i%8+1]
     for j,p in ipairs(line)do
@@ -296,7 +338,7 @@ for _,height in ipairs({1000,2200,4000})do
      assert(h-g.r*r>=math.min(1480,height*.59),'low arm below clearance')
      assert(A.nearRig(q,plane(a,b,h)),'arm outside broad phase')
      if g.meal>0 then
-      local dx=x-2.13*A.ramp(14,23,t)
+      local dx=x-centre
       assert(dx*dx+y*y+z*z+1e-6>=(g.meal+r)^2,'arm inside prey')
      end
      local n=nextArm[j]
@@ -310,6 +352,7 @@ end
 for _,op in ipairs({'snare','pluck','place','feed'})do
  local q={age=op=='snare' and 21 or 13,event={op=op,at=0,x=9000,y=-350,z=2178,heading=-47,result='locked'}}
  local g=A.ecoRig(q)
+ assert(g.r==(op=='feed' and 1500*A.hunterScale or op=='snare' and 385 or 1500))
  local part=g.feed and 'arms' or 'hand'
  local mesh=A.visitorSurface(g,part)
  validMesh(mesh)
