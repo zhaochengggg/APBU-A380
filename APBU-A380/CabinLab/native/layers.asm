@@ -2,13 +2,35 @@
 ; the indirect call is aligned. Nested calls include 32 bytes home space.
 OPTION CASEMAP:NONE
 EXTERN FitFlightPath:PROC
+EXTERN FitStand:PROC
 EXTERN CrossesFloor:PROC
 EXTERN MainDeckZ:QWORD
 EXTERN UpperDeckZ:QWORD
 .CONST
 OutsideRange DWORD 7f7fffffh
 .CODE
-PUBLIC WalkPath, FireRange, SlipHeight, FloodPassengers, BinPassengers
+PUBLIC StandSurface, WalkPath, FireRange, SlipHeight, FloodPassengers, BinPassengers
+
+; Stock get-up keeps the physical torso point and its proposed standing
+; centre separate. Adapt that one local value before native capsule restore.
+StandSurface PROC FRAME
+    sub rsp,28h
+    .allocstack 28h
+    .endprolog
+    mov rax,[rbx+338h]
+    test rax,rax
+    jz standDone
+    lea rcx,[rbp-68h]
+    lea rdx,[rsp+0a8h]
+    movss xmm2,dword ptr [rbx+75ch]
+    movss xmm3,dword ptr [rax+59ch]
+    call FitStand
+standDone:
+    add rsp,28h
+    xor r9d,r9d
+    mov byte ptr [rsp+28h],1
+    ret
+StandSurface ENDP
 
 WalkPath PROC FRAME
     sub rsp,28h

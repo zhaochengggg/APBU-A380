@@ -75,15 +75,18 @@ def fixed_grid(plan):
     racks = [w for w in windows if not w[0]]
     if not floors:
         raise ValueError("需要地绑区")
-    if racks:
+    banks=[m for m in plan["mounts"] if m["rail"]]
+    if racks and any(w[2:4]!=racks[0][2:4] for w in racks):
+        raise ValueError("各组矮架的正面和底面需要对齐")
+    shelf_ids = sorted({i for w in racks for i in w[-1]})
+    if len(shelf_ids)>255:
+        raise ValueError("矮架超出占格编号范围")
+    if len(banks)==1:
         floors.sort(key=lambda w:w[1])
         if any(abs(w[1]-floors[0][1]-88*i)>.01 or w[2:4]!=floors[0][2:4]
                for i,w in enumerate(floors)):
             raise ValueError("地绑位必须形成一段连续的双排轨道")
-        if any(w[2:4]!=racks[0][2:4] for w in racks):
-            raise ValueError("各组矮架的正面和底面需要对齐")
         cols = len(floors)+2
-        shelf_ids = sorted({i for w in racks for i in w[-1]})
         ground_ids = sorted({i for w in floors for i in w[-1]},
                             key=lambda i: (points[i-1][1],points[i-1][0]))
         ids = shelf_ids+ground_ids
@@ -92,15 +95,14 @@ def fixed_grid(plan):
     else:
         # Two authored banks. Keep the stock solver facing starboard even
         # if an editor serializes the port fixture first (BIT-ZY Cargo4).
-        banks=plan["mounts"]
         if len(banks)!=2 or banks[0]["cols"]!=banks[1]["cols"]:
-            raise ValueError("无矮架布局需要两条等长双排地绑区")
+            raise ValueError("双侧布局需要两条等长双排地绑区")
         cols=banks[0]["cols"]
         floors.sort(key=lambda w:(-w[2],w[1]))
         right,left=floors[0],floors[cols-2]
         if right[2]<40 or left[2]>-120 or right[3]!=left[3] or cols>22:
             raise ValueError("地绑区必须分居中线两侧、同高，每侧至多 22 列")
-        ids=[]
+        ids=shelf_ids.copy()
         for first in (right,left):
             for row in range(2):
                 origin=next(k for k,v in first[-1].items() if v==8+3*row)
@@ -109,11 +111,15 @@ def fixed_grid(plan):
                     if dist(points[cell-1],(first[1]+88*col,first[2]+80*row,first[3]))>.002:
                         raise ValueError("地绑位间距与原版不一致")
                     ids.append(cell)
-        shelf_ids=[]
+        # Native loop bounds compare signed byte immediates.
+        if len(ids)>127:
+            raise ValueError("双侧地绑和矮架总格数不能超过 127")
+    if sorted(ids)!=list(range(1,len(points)+1)):
+        raise ValueError("货位未能一一对应")
     # Preserve the original rack and starboard codes. For two floor
     # banks only, the low bit of the native 16-bit field selects the side.
     tags = {1<<i:i+1 for i in range(len(shelf_ids))}
-    for side in range(1 if racks else 2):
+    for side in range(len(banks)):
         index=0
         offset=len(shelf_ids)+2*cols*side
         for width in range(1,4):
@@ -150,23 +156,26 @@ def cargo_header(plan):
     def arr(kind,name,rows):
         return f"constexpr {kind} {name}[]={{\n    "+",\n    ".join(rows)+"};\n"
     points=[pt for mount in plan['mounts'] for pt in mount['points']]
+    rack_count=sum(len(m["points"]) for m in plan["mounts"] if not m["rail"])
     def box(code,i):
         x,y,z=points[i-1]
-        floor=not racks or code>=len(ids)-2*cols
+        floor=code>=rack_count
         d=44 if floor else 42
         z-=.55
         return "{"+nums([x-d,y-40,z])+","+nums([x+d,y+40,z+(152 if floor else 72)])+",1,{}}"
     geom="constexpr CargoSpace initialCargo="+nums(values)[:-1]+",\n    "
     rack_origin=racks[0][1:4] if racks else (-9000,-9000,-9000)
     geom+=nums(floor_data(*floors[0][1:4],cols),True)+",\n    "+nums(shelf_data(*rack_origin,4))+"};\n"
-    geom+=f"constexpr int cargoCols={cols},cargoRacks={len(ids)-cols*2 if racks else 0},cargoCount={len(ids)};\n"
+    geom+=f"constexpr int cargoCols={cols},cargoRacks={rack_count},cargoCount={len(ids)};\n"
     geom+=arr("CellBox","cargoBoxes",[box(code,i) for code,i in enumerate(ids)])
     geom+=arr("CellQuery","queries",["{"+str(bit)+","+seq(m)+"}" for bit,m in local])
-    if not racks:
+    # Keep a harmless empty projection for a floor-only layout.
+    faces=["{"+fmt(racks[0][1]-w[1])+","+seq(row)+"}" for w,row in zip(racks,shelves)]
+    geom+=arr("RackFace","rackFaces",faces or ["{0,"+seq([-1]*8)+"}"])
+    if len(ids)-rack_count==4*cols:
         return geom+arr("TieShape","shapes",[
             "{{"+hex(mask & ((1<<64)-1))+"ULL,"+hex(mask>>64)+"ULL},"+str(t)+"}"
             for mask,t in tags.items()])
-    geom+=arr("RackFace","rackFaces",["{"+fmt(racks[0][1]-w[1])+","+seq(row)+"}" for w,row in zip(racks,shelves)])
     return geom+arr("TieShape","shapes",["{"+hex(mask)+"ULL,"+str(t)+"}" for mask,t in tags.items()])
 
 

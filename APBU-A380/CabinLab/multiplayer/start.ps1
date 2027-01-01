@@ -112,7 +112,7 @@ function Test-LocalIP([string]$ip){
  return $addr.ToString() -eq $ip -and $ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|100\.(6[4-9]|[789]\d|1[01]\d|12[0-7])\.)'
 }
 function Start-CrewGame{
- $title=if($awake){'R18 Beta 1 / @LAYOUT@ 异星苏醒'}else{'R18 Beta 1 / @LAYOUT@ 常规飞行'}
+ $title=if($awake){'R19 / @LAYOUT@ 异星苏醒'}else{'R19 / @LAYOUT@ 常规飞行'}
  Write-Host "A380  $title    36 座 / @CELLS@ 货位    所有人请使用同一份安装包" -ForegroundColor Cyan
  $build=$luaHash.Substring(0,12)+'-'+$dllHash.Substring(0,12)
  Write-Host "联机版本号  $build    请确认每位玩家显示的版本号一致。" -ForegroundColor Cyan

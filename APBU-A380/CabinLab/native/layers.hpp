@@ -3,6 +3,7 @@
 #pragma once
 namespace layers {
 struct Point { double x,y,z; };
+struct StandingFace { double left,right,ny,nz,offset,floor; };
 struct Lane { double rear,front,center,jitter,floor; };
 struct Solid {
     double left,right,nearY,farY,bottom,top;

@@ -25,7 +25,12 @@ constexpr Reference points[] = {
     {0x49f2de2,0x796b3b8,offsetof(Rail,upper)+8},{0x49f2deb,0x85f8df0,offsetof(Rail,upper)},
     {0x49f411f,0x85f9010,offsetof(Rail,upper)}, {0x49f412c,0x85f8aa8,offsetof(Rail,upper)+16},
     {0x49f413c,0x85f9030,offsetof(Rail,lower)}, {0x49f4149,0x79a9758,offsetof(Rail,lower)+16},
-    {0x49fab4f,0x7d457b0,offsetof(Rail,split)},
+    // 27809580 added separate lateral gates before the HUD trace (130 cm)
+    // and the authority grab (160 cm). Both measure from the active rail.
+    {0x4a0d1ba,0x85f8df0,offsetof(Rail,x)},
+    {0x49faa1c,0x85f8df0,offsetof(Rail,x)},
+    {0x49fab4f,0x7d457b0,offsetof(Rail,split)}, // authority
+    {0x4a10878,0x7d457b0,offsetof(Rail,split)}, // OnRep_Climb, owning client
     // First-person aim trace and the short set of handholds above the roof.
     {0x4b16e91,0x8624780,800}, {0x4b16e99,0x85ed590,offsetof(Rail,negativeX)},
     {0x4b16eed,0x8624474,20}, {0x4b16faf,0x85f8df0,offsetof(Rail,x)},
@@ -55,6 +60,7 @@ constexpr Reference points[] = {
     {0x4b1e5d0,0x8627298,offsetof(Rail,length)}, {0x4b1e732,0x8627298,offsetof(Rail,length)}
 };
 constexpr int railX[] = {0x4b174c9,0x4b17653};
+constexpr int grabInside=0x49faa0a, grabExit=0x49fa9b6;
 constexpr int label=0x4a0d258;
 constexpr int approach=0x4a0d16e, sameExit=0x4a0d1e9;
 // Stock approach: no plane -> skip. Inside the plane -> skip.
@@ -76,6 +82,10 @@ inline bool matches(const byte *base) {
     }
     for (auto at:railX)
         if (memcmp(base+at,"\x48\xb8\0\0\0\0\0\xc0\x5c\xc0",10)) return false;
+    if (memcmp(base+grabInside-5,"\xe8\xb6\x14\x09\x00\x84\xc0\x0f\x85\xc4\x01\x00\x00",13) ||
+        memcmp(base+grabExit,"\x0f\x85\x1a\x02\x00\x00",6) ||
+        memcmp(base+0x49faa18,"\xf2\x0f\x5c\x05",4) ||
+        memcmp(base+0x4a0d1b6,"\xf2\x0f\x5c\x05",4)) return false;
     if (memcmp(base+approach,checkApproach,sizeof checkApproach) ||
         memcmp(base+sameExit,"\x0f\x84\xbb\x01\x00\x00",6)) return false;
     return !memcmp(base+label,"\x48\x8d\x95\xd8\x0e\x00\x00\x48\x8b\xcb\xe8\xb9\xa4\xfd\xff\x66\x44\x0f\x2f\x40\x10",21);
@@ -117,6 +127,16 @@ inline void fit(byte *base, Rail *slot, const Rail &wing) {
     code[41]=0x84;code[42]=0x05;
     int exteriorRule=rail+int(offsetof(Rail,exteriorOnly))-end;
     memcpy(code+43,&exteriorRule,4);
+
+    // The authority also tests whether the character is inside. Apply
+    // the same exterior-only rule as the HUD. Both JNEs lead to the
+    // original exit, and neither changes flags. Keep the native distance,
+    // capsule, free-hand and movement checks on both ladders.
+    static_assert(grabExit-(grabInside+8)>=-128 && grabExit<grabInside);
+    const int rule=rail+int(offsetof(Rail,exteriorOnly))-(grabInside+6);
+    byte guard[]={0x84,0x05,0,0,0,0,0x75,byte(grabExit-grabInside-8)};
+    memcpy(guard+2,&rule,4);
+    memcpy(base+grabInside,guard,sizeof guard);
 
     // Trace origin is at rsp+48h, direction at rsp+78h.
     // The HUD shared a 250 cm Z threshold with its general trace length.

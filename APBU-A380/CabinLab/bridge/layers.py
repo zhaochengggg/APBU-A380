@@ -1,5 +1,5 @@
 """Generate the same deck solids as buildPhysics, with the stair voids left open."""
-from math import isfinite
+from math import isfinite, radians, cos, sin
 from ladders import fmt
 
 
@@ -43,9 +43,27 @@ def layer_header(plan):
             raise ValueError("舱层坐标无效")
         return f"constexpr {kind} {name}[]={{\n" + "".join(
             "    {" + ",".join(map(fmt, row)) + "},\n" for row in rows) + "};\n"
+    # Outward normals of the actual sloping inner faces (UE roll).
+    # A standing capsule needs more clearance than a fallen body.
+    faces=[]
+    for kind,x,y,z,length,width,height,_,_,roll in plan["boxes"]:
+        if kind not in ("skin0","skin1","crown"):
+            continue
+        r=radians(roll)
+        if kind=="crown":
+            ny,nz,thickness=sin(r),cos(r),height
+        else:
+            side=1 if y>0 else -1
+            ny,nz,thickness=side*cos(r),-side*sin(r),width
+        faces.append((x-length/2,x+length/2,ny,nz,y*ny+z*nz-thickness/2,
+                      plan["hull"][kind!="skin0"][2]))
+    if not faces:
+        raise ValueError("起身定位缺少机舱侧壁")
     solids, lanes, targets = cabin_layers(plan)
     return (table("layers::Solid", "slabs", solids) + table("layers::Lane", "lanes", lanes)
             + table("layers::Point", "approaches", targets)
+            + table("layers::StandingFace","standingFaces",faces)
+            + "constexpr double upperCeiling=" + fmt(plan["hull"][1][3]) + ";\n"
             + "constexpr double holdCeiling=" + fmt(plan["hull"][2][3]) + ";\n"
             + "constexpr double mainCeiling=" + fmt(plan["hull"][0][3]) + ";\n"
             + "constexpr double wingExitX=" + fmt(plan["service"]["ex"]) + ";\n")

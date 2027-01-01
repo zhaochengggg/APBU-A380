@@ -21,6 +21,49 @@ struct Route { Point* data; int count, max, cursor; };
 static_assert(sizeof(Point)==24 && offsetof(Route,cursor)==16);
 inline double limit(double x,double lo,double hi) { return x<lo?lo:x>hi?hi:x; }
 
+// A stock get-up trace starts 40 cm above the fallen torso. Near the
+// upper sidewall it can hit the curved shell. Just under a deck it can
+// hit the floor above. Test the proposed upright capsule on the actual
+// supporting panel before the native get-up consumes the landing point.
+// No running pose, ticket, timer or movement state is touched.
+extern "C" void FitStand(const Point* hip,Point* result,float half,float radius) {
+    if(!(radius>0 && half>=radius && half<120)) return;
+    const bool upper=hip->z>=geometry.upperFloor;
+    const double floor=upper?geometry.upperFloor:geometry.mainFloor;
+    const double ceiling=upper?upperCeiling:mainCeiling;
+    if(!(hip->z>=floor && hip->z<ceiling)) return;
+    const Solid* support=nullptr;
+    for(const auto& s:slabs) {
+        if(s.top==floor && hip->x>=s.left && hip->x<=s.right &&
+           hip->y>=s.nearY && hip->y<=s.farY) {support=&s;break;}
+    }
+    if(!support) return; // No floor under the torso: stairs and exterior.
+    const double standZ=floor+half+2.5;
+    if(standZ+half>=ceiling) return;
+    bool invalid=result->z<floor+half-.5 || result->z+half>ceiling;
+    double lo=support->nearY,hi=support->farY;
+    bool left=false,right=false;
+    for(const auto& panel:standingFaces) {
+        if(panel.floor!=floor || hip->x<panel.left || hip->x>panel.right) continue;
+        const double ny=panel.ny,nz=panel.nz;
+        if(hip->y*ny+hip->z*nz>panel.offset+1) return;
+        const double margin=radius+(half-radius)*(nz<0?-nz:nz)+1.5;
+        if(result->y*ny+result->z*nz+margin>panel.offset) invalid=true;
+        const double free=panel.offset-margin-standZ*nz;
+        if(ny>.00001) {
+            right=true;
+            if(hi>free/ny) hi=free/ny;
+        } else if(ny<-.00001) {
+            left=true;
+            if(lo<free/ny) lo=free/ny;
+        } else if(free<0) return;
+    }
+    if(!invalid || !left || !right || lo>hi) return;
+    // Use the stock settling allowance and the nearest point on the
+    // same continuous slab. Do not cross a stair cut or pull in a fall.
+    *result={hip->x,limit(hip->y,lo,hi),standZ};
+}
+
 // The first path read follows the native state transition and path builder.
 // The same points are used for steering and the native 3.5 s stuck check.
 // No allocation, insertion or changes to path length, cursor or timers.

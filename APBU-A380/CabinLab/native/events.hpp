@@ -12,6 +12,7 @@ extern "C" {
     void FloodNormal();
     void FlapSound();
     void WalkPath();
+    void StandSurface();
     void FireRange();
     void ItemRange();
     void CrewRange();
@@ -35,7 +36,7 @@ struct EventLayout {
     HeightFn path=WalkPath, aim=FireRange, slip=SlipHeight;
     HeightFn loose=ItemRange, crew=CrewRange, passenger=PassengerRange;
     HeightFn splash=FloodPassengers, overhead=BinPassengers;
-    HeightFn shelf=CheckBinHeight, drop=DropBinBag;
+    HeightFn shelf=CheckBinHeight, drop=DropBinBag, stand=StandSurface;
 };
 namespace events {
 using byte=unsigned char;
@@ -81,6 +82,7 @@ constexpr Surface surfaces[]={
     // ownership, side, selection order, random scatter and item count.
     {0x4a89192,11,E(shelf),"\x66\x0f\x2f\xc7\x0f\x10\x89\x10\x01\x00\x00"},
     {0x4a89434,8,E(drop),"\xf3\x0f\x58\x05\x00\xa7\xb8\x03"},
+    {0x49d3a00,8,E(stand),"\x45\x33\xc9\xc6\x44\x24\x20\x01"},
     {0x4a647d0,7,E(path),"\x48\x63\x93\x78\x0b\x00\x00"},
     {0x4a025bd,8,E(aim),"\x66\x0f\x51\xc2\x66\x0f\x5a\xd8"},
     {0x4a0273a,8,E(loose),"\xf2\x0f\x51\xc2\x66\x0f\x5a\xf0"},
@@ -104,6 +106,12 @@ constexpr Surface surfaces[]={
 };
 #undef E
 inline bool matches(const byte* base) {
+    // Check torso, capsule size fields and the landing argument together.
+    if(memcmp(base+0x49d360d,"\x48\x8d\x55\x98",4) ||
+       memcmp(base+0x49d39a4,"\x48\x8b\x83\x38\x03\x00\x00",7) ||
+       memcmp(base+0x49d39b8,"\xf3\x0f\x10\x9b\x5c\x07\x00\x00",8) ||
+       memcmp(base+0x49d39db,"\xf3\x0f\x10\x80\x9c\x05\x00\x00",8) ||
+       memcmp(base+0x49d3a08,"\x45\x33\xc0\x48\x8d\x54\x24\x78",8)) return false;
     for(auto r:reads) {
         int delta;
         memcpy(&delta,base+r.at,4);

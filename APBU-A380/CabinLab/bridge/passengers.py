@@ -99,7 +99,7 @@ def compile_gate(plan, multiplier, folder, *, crew=False, awake=False):
             raise RuntimeError("找不到 x64 MASM 编译器")
         frames = ["cargo_frame", "surfaces", "layers", "flight", "boarding"]
         # Keep the 64-bit table and assembly stride for existing rack layouts.
-        bank_flags = ["/DCABINLAB_DUAL_FLOOR"] if all(m["rail"] for m in plan["mounts"]) else []
+        bank_flags = ["/DCABINLAB_DUAL_FLOOR"] if sum(bool(m["rail"]) for m in plan["mounts"])==2 else []
         for source in frames:
             subprocess.run([assembler, "/nologo", "/c", *bank_flags, f"/Fo{source}.obj", root/f"native/{source}.asm"],
                            env=env, cwd=tmp, check=True)

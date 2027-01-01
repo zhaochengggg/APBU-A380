@@ -10,8 +10,7 @@ struct Tie { uint16_t code; byte turned,reserved; };
 struct Attempt { Tie local; int target; };
 static_assert(sizeof(Tie)==4 && offsetof(Attempt,target)==4);
 #ifdef CABINLAB_DUAL_FLOOR
-constexpr int portCols=cargoCols;
-static_assert(cargoCount<=128 && cargoRacks==0 && cargoCount==4*cargoCols);
+static_assert(cargoCount<=127 && cargoCount==4*cargoCols+cargoRacks);
 #else
 static_assert(cargoCount<=64 && cargoCount==cargoCols*2+cargoRacks);
 #endif
@@ -112,34 +111,13 @@ inline CellBox* bounds(CellBox* out,int code) {
 inline CellBox* footprint(CellBox* out,const Tie* tie) {
     return merge(out,CargoMembership[tie->code]);
 }
-#ifdef CABINLAB_DUAL_FLOOR
-// Project the port bank into the stock floor solver. Mirror Y so its
-// inner row faces the aisle, then restore the authored row order.
-inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
-    float d=0;
-    const int first=stockRay(eye,ray,&d)-8;
-    int best=unsigned(first)<2*cargoCols?first:-1;
-    constexpr int start=2*cargoCols;
-    const CellPoint local{eye->x+cargoBoxes[0].lo.x-cargoBoxes[start].lo.x,
-        cargoBoxes[0].lo.y+cargoBoxes[start+portCols].hi.y-eye->y,eye->z};
-    const CellPoint direction{ray->x,-ray->y,ray->z};
-    float other=0;
-    const int hit=stockRay(&local,&direction,&other)-8;
-    if(unsigned(hit)<2*cargoCols && hit%cargoCols<portCols && (best<0 || other<d)){
-        best=start+(1-hit/cargoCols)*portCols+hit%cargoCols;
-        d=other;
-    }
-    if(best>=0) *distance=d;
-    return best;
-}
-#else
-// Each rack has the same face and height. Transform the incoming ray
-// origin only. The game owns distances, sight lines and reach tests.
-inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
+// The original ray uses 0..7 for a rack face and 8+ for the floor.
+// Keep those two spaces separate, including on a short rack with holes.
+inline int primary(const CellPoint* eye,const CellPoint* ray,float* distance) {
     const int first=stockRay(eye,ray,distance);
-    if(first>=8) return cargoRacks+first-8;
-    if(first>=0 && rackFaces[0].slots[first]>=0) return rackFaces[0].slots[first];
-    if(ray->y>=-.025) return -1;
+    if(first>=8 && first<8+2*cargoCols) return cargoRacks+first-8;
+    if(unsigned(first)<8 && rackFaces[0].slots[first]>=0) return rackFaces[0].slots[first];
+    if(!cargoRacks || ray->y>=-.025) return -1;
     for(const auto& rack:rackFaces) {
         if(rack.offset==0) continue;
         CellPoint local=*eye;
@@ -153,8 +131,25 @@ inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
     }
     return -1;
 }
-
+inline int aim(const CellPoint* eye,const CellPoint* ray,float* distance) {
+    float d=0;
+    int best=primary(eye,ray,&d);
+#ifdef CABINLAB_DUAL_FLOOR
+    // Mirror only the port floor, never a duplicate of the rack face.
+    constexpr int start=cargoRacks+2*cargoCols;
+    const CellPoint local{eye->x+cargoBoxes[cargoRacks].lo.x-cargoBoxes[start].lo.x,
+        cargoBoxes[cargoRacks].lo.y+cargoBoxes[start+cargoCols].hi.y-eye->y,eye->z};
+    const CellPoint direction{ray->x,-ray->y,ray->z};
+    float other=0;
+    const int hit=stockRay(&local,&direction,&other)-8;
+    if(unsigned(hit)<2*cargoCols && (best<0 || other<d)){
+        best=start+(1-hit/cargoCols)*cargoCols+hit%cargoCols;
+        d=other;
+    }
 #endif
+    if(best>=0) *distance=d;
+    return best;
+}
 // This build calls the solver directly. The adapter owns the three
 // data conversions, never the action or the acceptance path.
 enum Entry { Aim,Bounds,Shape,Fit,Project,Candidate,Hit,Occupied,Remove,Find,Entries };

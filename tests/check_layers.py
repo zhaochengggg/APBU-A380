@@ -43,6 +43,30 @@ int main() {
     for x, y, z0, z1, blocked in cases:
         code += f"    ray({{{x},{y},{z0}}},{{{x},{y},{z1}}},{int(blocked)});\n"
     code += """
+    // Upper sidewall and lower ceiling repros from the same closed-door
+    // roll. Original trace hit the shell or the floor of the next cabin.
+    for(double sign:{-1.,1.}) {
+        Point body{-371.73,242.28*sign,548.51}, hit{body.x,body.y,647.34};
+        FitStand(&body,&hit,66,22.5);
+        CHECK(hit.x==body.x && hit.y*sign>190 && hit.y*sign<240);
+        CHECK(hit.z==geometry.upperFloor+68.5);
+        for(const auto& panel:standingFaces) {
+            if(panel.floor!=geometry.upperFloor || body.x<panel.left || body.x>panel.right) continue;
+            CHECK(panel.ny*hit.y+panel.nz*hit.z+22.5+43.5*std::abs(panel.nz)<panel.offset);
+        }
+        body={-77,sign*255.70,445.38};hit={body.x,body.y,543.0};
+        FitStand(&body,&hit,66,22.5);
+        CHECK(hit.z==geometry.mainFloor+68.5 && std::abs(hit.y-sign*252.43)<.05);
+    }
+    // Do not move valid stock targets, a fall outside the shell, a
+    // body over the stair cut, in the hold, or above the roof.
+    for(const auto& hip:{Point{0,25,319},Point{0,310,544},Point{910,-5,542},
+                         Point{-372,244,652},Point{0,0,150},Point{0,0,760}}) {
+        Point dest{hip.x,hip.y,hip.z==319?318.15:805};
+        Point copy=dest;
+        FitStand(&hip,&dest,66,22.5);
+        CHECK(!memcmp(&dest,&copy,sizeof dest));
+    }
     unsigned char actor[0xc00]{}, root[0x240]{};
     const auto component=root;
     memcpy(actor+0x1b8,&component,sizeof component);

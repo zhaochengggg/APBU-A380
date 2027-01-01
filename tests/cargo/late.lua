@@ -7,7 +7,7 @@ local function installJoinCheck()
    OffsetInternal=u[1],Type=PropertyTypes[u[3]..'Property']})
  end
  local last=#fixedCells
- local dual=last==88
+ local dual=last>=88
  assert(dual or last==60,'unsupported cell count')
  local K,S,L=20,181,50
  local q={stage='idle',refs={},names={},side='?',masks={}}
@@ -17,7 +17,7 @@ local function installJoinCheck()
    slots[#slots+1]={x=p[1],y=p[2],z=p[3],rail=o.rail,row=math.floor((j-1)/o.cols)}
   end
  end
- assert(slots[44].rail and slots[44].row==1 and slots[last].rail==dual and slots[last].row==1)
+ assert(slots[44].rail and slots[44].row==1 and slots[last].rail==(last==88) and slots[last].row==1)
  local function setStage(label,t)
   q.stage=label;q.start=t;q.nextReport=t+.6;q.stable=nil
   out('JOIN_STAGE',q.side,label,t)
@@ -36,7 +36,7 @@ local function installJoinCheck()
  local function crew(c,i,pc)
   local s=slots[i]
   c.CharacterMovement:StopMovementImmediately()
-  if dual then
+  if dual and s.rail then
    move(c,s.x,0,153)
    if pc then pc:SetControlRotation(s.y>0 and R(-39,90) or R(-62,-90))end
    return
@@ -47,7 +47,7 @@ local function installJoinCheck()
  local function spawnCase(g,i,t)
   local s=slots[i]
   crew(g.c,i,g.pc)
-  local a=spawn(g.p,'TJItem',s.x,dual and (s.y>0 and 56 or -56) or s.rail and 24 or -68,s.rail and 110 or 141,
+  local a=spawn(g.p,'TJItem',s.x,dual and s.rail and (s.y>0 and 56 or -56) or s.rail and 24 or -68,s.rail and 110 or 141,
    function(o)o.Kind=K;o.Seed=S;o.CargoLot=L end)
   assert(same(a),'fixture metadata mismatch')
   assert(not q.names[i],'duplicate fixture')

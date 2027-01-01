@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONUTF8: '1'
-      KIT: out/A380-Native-Coop-05-R17-27809580.zip
+      KIT: out/A380-Classic-07-R19-27809580.zip
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -34,7 +34,7 @@ jobs:
       - run: npm test
         working-directory: A380-Studio
       - run: python -B tests/check_runtime.py --native
-      - run: python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 05
+      - run: python -B APBU-A380/CabinLab/bridge/package_mp.py --layout 07
       - name: Verify portable kit, embedded audio and component hashes
         shell: python
         run: |
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'workflow_dispatch' && inputs.upload_kit
         with:
-          name: A380-Native-Coop-05-R17-27809580
+          name: A380-Classic-07-R19-27809580
           path: ${{ env.KIT }}
           compression-level: 0
           if-no-files-found: error

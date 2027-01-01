@@ -1,5 +1,5 @@
 """Run a targeted regression in two *prepared, isolated* local copies.
-Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding|awake|ecosystem]
+Usage: python tests/cargo/check.py QA_ROOT LABEL ZIP [all|rails|bank|capacity|edge|late|rotate|parallel|bike|piano|race|spills|events|layers|flight|basin|gust|boarding|awake|ecosystem]
 """
 from __future__ import annotations
 from pathlib import Path
@@ -18,7 +18,7 @@ ROOT: Path
 SIDES = ("host", "guest")
 CASES = {
     "flight": (), "basin": (), "gust": (), "boarding": (), "awake": (), "ecosystem": (),
-    "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
+    "rails": (), "bank": (), "layers": (), "events": (), "spills": (), "edge": ("piano",), "late": (), "capacity": (),
     "parallel": ("parallel", "take", "reload"),
     "bike": ("bike",),
     "piano": ("piano",),
@@ -31,7 +31,7 @@ HASHES = {
     "dwmapi.dll": "21fafb3e49958e2b16721d57d5c1af3efcaaae6d91a430bb6124a67e80f5fb42",
     "ue4ss/UE4SS.dll": "3843d81a8280096b0de3c750eebf15507e374c250dc551cbf07e7be7acc1e2ba",
 }
-STOP = ("[A38] JOIN_FAIL", "[A38] GRID_FAIL", "[A38] FIXED_FAIL", "[A38] EXCEPTION", "[A38] MP_ERROR", "[A38] MP_INPUT_ERROR",
+STOP = ("[A38] BANK_STUCK", "[A38] JOIN_FAIL", "[A38] GRID_FAIL", "[A38] FIXED_FAIL", "[A38] EXCEPTION", "[A38] MP_ERROR", "[A38] MP_INPUT_ERROR",
         "[A38] MP_LEFT", "[A38] MP_PUBLIC", "[A38] MP_MISMATCH", "[A38] MP_UPDATE_RETRY",
         "[A38] MP_CARGO_MISMATCH", "[A38] MP_CARGO_REPROJECT", "Error executing Lua script",
         "LUA_ERRRUN", "Ref was not function", "[A38] BOARD_ERROR", "[A38] AW_ERROR")
@@ -58,7 +58,7 @@ def load_kit(path, case):
             require(b"function Deck.awake(" in lua and b"AwakeSwallow" in lib, "expected --awake kit")
     preamble = ("local mpMode,mpAddress,mpBuild='steam','','" + "-".join(h[:12] for h in hashes) + "'\n").encode()
     source = {"late":"late.lua", "capacity":"capacity.lua", "spills":"../spills.lua", "boarding":"../boarding.lua",
-              "events":"../events.lua", "layers":"../layers.lua", "flight":"../flight.lua",
+              "events":"../events.lua", "rails":"../rails.lua", "bank":"../passengers.lua", "layers":"../layers.lua", "flight":"../flight.lua",
               "basin":"../flight.lua", "gust":"../turbulence.lua", "awake":"../awake.lua", "ecosystem":"../awake.lua"}.get(case, "concurrent.lua")
     probe = (HERE / source).read_text('utf-8-sig').replace('@@CASE@@', case)
     if case == "events":
@@ -481,9 +481,10 @@ def main():
     body,lib=load_kit(kit,case)
     if case in ('capacity','late'):
         # Use the authored layout signature, independent of the table being checked.
+        mixed=b'["signature"]="dd37f5c5c3da"' in body
         dual=b'["signature"]="15b130d348e5"' in body
     host = Copy('host',label)
-    guest = None if case=='capacity' else Copy('guest',label)
+    guest = None if case in ('bank','capacity') else Copy('guest',label)
     try:
         port=freeport()
         host.start(body,lib,port)
@@ -495,6 +496,8 @@ def main():
             done='[A38] AW_DONE '
         if case in ('flight','basin'):
             done='[A38] FLT_END '
+        if case=='rails':
+            done='[A38] RAIL_DONE '
         if case=='gust':
             done='[A38] GUST_DONE '
         if case=='spills':
@@ -504,10 +507,10 @@ def main():
         if case=='events':
             done='[A38] EVENT_DONE '
         start=time.monotonic()
-        while time.monotonic()-start<(110 if case in ('capacity','basin','events','ecosystem') else 62):
+        while time.monotonic()-start<(110 if case in ('capacity','bank','basin','events','ecosystem') else 62):
             host.refresh()
             if guest is None:
-                if '[A38] CARGO_END' in host.text:
+                if ('[A38] BANK_RESULT ' if case=='bank' else '[A38] CARGO_END') in host.text:
                     break
             else:
                 if not guest.child and ready in host.text:
@@ -524,13 +527,26 @@ def main():
                 guest.close()
         finally:
             host.close()
+    if case=='bank':
+        match=re.search(r'\[A38\] BANK_RESULT (\d+) (\d+) (\d+) false 3',host.text)
+        require(match,'flight did not survive the manoeuvre')
+        aboard,thrown,returned=map(int,match.groups())
+        require(aboard>0 and thrown>0 and returned==aboard,'no throw or missing passengers')
+        require('[A38] BANK_LOST' not in host.text,'wrong deck, seat or loss')
+        print(f'PASS {aboard} real passengers returned to their seats after {thrown} ejections')
+        return
     if guest is None:
-        expected = '88 88 88 0 88' if dual else '60 60 60 16 60'
+        expected = '92 92 92 4 92' if mixed else '88 88 88 0 88' if dual else '60 60 60 16 60'
         require('[A38] GRID_END '+expected in host.text,'unexpected slot, item or web count')
         print('PASS cargo slots, original items, cells, shelf cells, webs:',expected)
         return
     logs={p.side:p.text for p in (host,guest)}
-    if case=='ecosystem':
+    if case=='rails':
+        for side,log in logs.items():
+            require('[A38] RAIL_DONE '+side+' 5' in log, f'{side} ladder endpoints')
+        require('[A38] RQ GUEST_BACK' in host.text, 'host missed guest return')
+        print('PASS guest roof hatch and host wing ladder, up and down via stock gamepad axes')
+    elif case=='ecosystem':
         require('[A38] AW_HIT snare ' in host.text and '[A38] AW_HIT ' not in guest.text,
                 'expected host-only snare')
         contacts, outcomes = [], []
@@ -581,7 +597,7 @@ def main():
     elif case=='spills':
         verify_spills(logs)
     elif case=='late':
-        verify_late(logs,'88' if dual else '60')
+        verify_late(logs,'92' if mixed else '88' if dual else '60')
     else:
         verify(logs,case)
 

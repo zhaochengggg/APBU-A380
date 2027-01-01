@@ -33,7 +33,9 @@ local function selectRail(A,c,q)
  if not selectHatch then return end
  local climbing=valid(c.ClimbLadder)
  local h=plan.hatch
- if not climbing then
+ -- A spectator may be looking at the other ladder when replication
+ -- starts. Select the observed climber's rail, leaving local travel alone.
+ if not climbing or not c:IsLocallyControlled()then
   local inner=h and math.abs(q.X-h.x)<350 and math.abs(q.Y-h.y)<234 and q.Z>h.q-14 or false
   if inner~=A.innerRail then
    if inner then assert(selectHatch(true))else assert(selectWing(true))end

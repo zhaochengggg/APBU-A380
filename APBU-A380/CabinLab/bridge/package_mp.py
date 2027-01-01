@@ -1,4 +1,4 @@
-"""Build an R18 co-op kit, adapted from BIT-ZY/APBU-A380 @ 2fc5989."""
+"""Build an R19 co-op kit, adapted from BIT-ZY/APBU-A380 @ 2fc5989."""
 import argparse
 from hashlib import sha256
 from pathlib import Path
@@ -9,20 +9,20 @@ import launch
 import snapshots
 
 
-LAYOUTS = {"02": "cd0b935328ca", "05": "19e6344ce10b", "06": "15b130d348e5"}
+LAYOUTS = {"02": "cd0b935328ca", "05": "19e6344ce10b", "06": "15b130d348e5", "07": "dd37f5c5c3da"}
 
 
 def package(version="02", *, awake=False):
-    if awake and version not in ("05", "06"):
-        raise ValueError("Awakening requires --layout 05 or 06")
+    if awake and version not in ("05", "06", "07"):
+        raise ValueError("Awakening requires --layout 05, 06 or 07")
     repo = launch.root.parents[1]
     folder = launch.root / "multiplayer"
     credits = repo / "A380-Studio/reference"
     layout = next(v for v in snapshots.saved() if v["id"] == version)
     if snapshots.sig(layout) != LAYOUTS[version]:
-        raise ValueError(f"Unexpected R18 layout {version}")
+        raise ValueError(f"Unexpected R19 layout {version}")
     edition = "Awakening" if awake else "Classic"
-    dest = repo / f"out/A380-{edition}-{version}-R18-beta1-27809580.zip"
+    dest = repo / f"out/A380-{edition}-{version}-R19-27809580.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)
@@ -37,7 +37,7 @@ def package(version="02", *, awake=False):
         if script.count("@EDITION@") != 1:
             raise ValueError("Check the kit edition and isolated data directory")
         script = script.replace("@LAYOUT@", version).replace("@EDITION@", edition)
-        readme = readme.replace("02 布局", f"{version} 布局").replace("A380-Classic-02-R18-beta1-27809580.zip", dest.name)
+        readme = readme.replace("02 布局", f"{version} 布局").replace("A380-Classic-02-R19-27809580.zip", dest.name)
         ground=sum(2*o["cols"] for o in layout["model"]["parts"] if o["type"]=="tie")
         shelf=sum(4 for o in layout["model"]["parts"] if o["type"]=="shelf")
         script = script.replace("@CELLS@",str(ground+shelf))
